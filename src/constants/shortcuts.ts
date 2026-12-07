@@ -24,7 +24,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { label: "快速新建（速记）", keys: "Ctrl Shift T" },
       { label: "新建事项", keys: "Ctrl N" },
       { label: "折叠 / 展开侧栏", keys: "Ctrl B" },
-      { label: "聚焦搜索", keys: "Ctrl F" },
+      { label: "搜索任务", keys: "Ctrl F" },
     ],
   },
   {

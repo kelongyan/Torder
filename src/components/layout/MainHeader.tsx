@@ -1,26 +1,21 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownUp,
-  CheckSquare,
+  ClipboardList,
   Cloud,
   CloudAlert,
   CloudOff,
   Command,
   Filter,
-  Flame,
+  ListChecks,
   Menu,
   MoreHorizontal,
   Moon,
   Plus,
   RefreshCw,
+  Search,
   Sun,
-  TrendingUp,
+  Timer,
 } from "lucide-react";
 import logoUrl from "../../assets/torder-logo.png";
 import { layoutOptions } from "../../constants/taskConfig";
@@ -51,6 +46,7 @@ export function MainHeader({
   batchMode,
   onOpenSidebar,
   onOpenCreate,
+  onOpenSearch,
   onLayoutChange,
   onThemeToggle,
   onMenuToggle,
@@ -90,6 +86,7 @@ export function MainHeader({
   batchMode: boolean;
   onOpenSidebar?: () => void;
   onOpenCreate?: () => void;
+  onOpenSearch: () => void;
   onLayoutChange: (layout: TaskLayout) => void;
   onThemeToggle: () => void;
   onMenuToggle: () => void;
@@ -124,28 +121,6 @@ export function MainHeader({
   const filterPresence = usePresence(filterOpen, 280);
   const sortAnchorRef = useRef<HTMLDivElement>(null);
   const filterAnchorRef = useRef<HTMLDivElement>(null);
-
-  // D11 滑动拇指分段：拇指滑到当前选中项下方（非列表/看板视图无选中时隐藏）
-  const segRef = useRef<HTMLDivElement>(null);
-  const [thumb, setThumb] = useState({ x: 0, w: 0, on: false });
-  useLayoutEffect(() => {
-    const el = segRef.current;
-    if (!el) return;
-    const update = () => {
-      const active = el.querySelector<HTMLButtonElement>(
-        ".layout-tabs button.active",
-      );
-      if (!active) {
-        setThumb((prev) => ({ ...prev, on: false }));
-        return;
-      }
-      setThumb({ x: active.offsetLeft, w: active.offsetWidth, on: true });
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [layout, showLayoutControls]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -271,40 +246,30 @@ export function MainHeader({
       <div
         className={`header-actions ${showLayoutControls ? "" : "no-layout-tabs"}`}
       >
-        {/* 分组一：视图工具（布局分段 / 排序 / 筛选 / 批量 / 命令 / 未开发占位）。
-            桌面端 display:contents 保持既有展平布局；移动端独立为工具行（M1.1）。 */}
         <div className="header-tools">
           {showLayoutControls && (
-            <div className="header-view-toolbar">
-              <div className="layout-tabs" aria-label="布局切换" ref={segRef}>
-                {/* D11 滑动拇指：选中项浮起卡片，切换时 160ms 平移 */}
-                <span
-                  className="seg-thumb"
-                  aria-hidden="true"
-                  style={{
-                    transform: `translateX(${thumb.x}px)`,
-                    width: `${thumb.w}px`,
-                    opacity: thumb.on ? 1 : 0,
-                  }}
-                />
-                {/* D10（用户拍板，推翻 D9）：5 种布局全部分段展示，按设计稿 seg 规格收紧排布 */}
-                {layoutOptions.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.value}
-                      type="button"
-                      className={layout === item.value ? "active" : ""}
-                      onClick={() => onLayoutChange(item.value)}
-                      aria-label={`切换到${item.label}`}
-                      title={item.label}
-                    >
-                      <Icon aria-hidden="true" className="tab-icon" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <div
+              className="header-view-toolbar"
+              role="group"
+              aria-label="布局切换"
+            >
+              {layoutOptions.map((item) => {
+                const Icon = item.icon;
+                const active = layout === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className={active ? "icon-button active" : "icon-button"}
+                    onClick={() => onLayoutChange(item.value)}
+                    aria-label={`切换到${item.label}`}
+                    aria-pressed={active}
+                    title={item.label}
+                  >
+                    <Icon aria-hidden="true" className="menu-icon" />
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -367,7 +332,7 @@ export function MainHeader({
               title="批量选择 (B)"
               aria-pressed={batchMode}
             >
-              <CheckSquare aria-hidden="true" className="menu-icon" />
+              <ListChecks aria-hidden="true" className="menu-icon" />
             </button>
           )}
 
@@ -391,7 +356,7 @@ export function MainHeader({
             aria-label="专注模式"
             title="专注模式"
           >
-            <Flame aria-hidden="true" className="menu-icon" />
+            <Timer aria-hidden="true" className="menu-icon" />
           </button>
 
           {/* T-04 每日回顾：纯前端聚合，移动端保留 */}
@@ -402,7 +367,7 @@ export function MainHeader({
             aria-label="每日回顾"
             title="每日回顾"
           >
-            <TrendingUp aria-hidden="true" className="menu-icon" />
+            <ClipboardList aria-hidden="true" className="menu-icon" />
           </button>
         </div>
 
@@ -472,17 +437,30 @@ export function MainHeader({
           </div>
         </div>
 
-        {showLayoutControls && onOpenCreate && (
+        <div className="header-task-actions" role="group" aria-label="任务操作">
+          {showLayoutControls && onOpenCreate && (
+            <button
+              type="button"
+              className="icon-button header-create-button"
+              onClick={onOpenCreate}
+              aria-label="新建事项"
+              title="新建事项（Ctrl+N）"
+            >
+              <Plus aria-hidden="true" className="menu-icon" />
+            </button>
+          )}
           <button
             type="button"
-            className="header-create-button"
-            onClick={onOpenCreate}
-            aria-label="新建事项"
-            title="新建事项（Ctrl+N）"
+            className="icon-button header-search-button"
+            onClick={onOpenSearch}
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Control+F"
+            aria-label="搜索任务"
+            title="搜索任务（Ctrl+F）"
           >
-            <Plus aria-hidden="true" />
+            <Search aria-hidden="true" className="menu-icon" />
           </button>
-        )}
+        </div>
       </div>
     </header>
   );

@@ -8,12 +8,8 @@ interface KeyboardShortcutsHandlers {
   onOpenShortcuts: () => void;
   onToggleBatchMode: () => void;
   onOpenCommandPalette: () => void;
+  onOpenSearch: () => void;
   onEscape: () => void;
-}
-
-/** R3：Ctrl F 聚焦侧栏搜索框（设计稿快捷键表，视觉迁移先行，行为为本体真实聚焦）。 */
-function focusSidebarSearch(): void {
-  document.getElementById("sidebar-search-input")?.focus();
 }
 
 export function useKeyboardShortcuts({
@@ -21,6 +17,7 @@ export function useKeyboardShortcuts({
   onOpenShortcuts,
   onToggleBatchMode,
   onOpenCommandPalette,
+  onOpenSearch,
   onEscape,
 }: KeyboardShortcutsHandlers) {
   useEffect(() => {
@@ -50,10 +47,10 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      // R2：Ctrl F 聚焦搜索（含输入中，与浏览器查找一致的习惯）
+      // Ctrl F 打开任务搜索，输入时也可唤起。
       if (event.ctrlKey && !event.altKey && !event.shiftKey && key === "f") {
         event.preventDefault();
-        focusSidebarSearch();
+        onOpenSearch();
         return;
       }
 
@@ -97,6 +94,7 @@ export function useKeyboardShortcuts({
     onOpenShortcuts,
     onToggleBatchMode,
     onOpenCommandPalette,
+    onOpenSearch,
     onEscape,
   ]);
 }

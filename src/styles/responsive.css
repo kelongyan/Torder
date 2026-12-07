@@ -100,18 +100,6 @@
   color: var(--text-secondary);
 }
 
-.window-frame.mobile .search-box {
-  height: 38px;
-  margin: 0 14px 10px;
-  border-radius: var(--radius-sm);
-  padding: 0 10px;
-}
-
-.window-frame.mobile .search-box input {
-  font-size: 13px;
-  line-height: 19px;
-}
-
 .window-frame.mobile .sidebar-nav {
   min-height: 0;
   flex: 1;
@@ -248,28 +236,6 @@
 
 .window-frame.mobile .header-create-button {
   display: none;
-}
-
-.window-frame.mobile .layout-tabs {
-  display: none;
-}
-
-.window-frame.mobile .layout-tabs button {
-  flex: 1;
-  min-width: 0;
-  min-height: 34px;
-  justify-content: center;
-  gap: 0;
-  padding: 0 6px;
-}
-
-.window-frame.mobile .layout-tabs button span {
-  display: none;
-}
-
-.window-frame.mobile .layout-tabs button .tab-icon {
-  width: 17px;
-  height: 17px;
 }
 
 .window-frame.mobile .theme-toggle-btn {
@@ -439,18 +405,6 @@
   flex-wrap: wrap;
 }
 
-@media (min-width: 560px) {
-  .window-frame.mobile .layout-tabs button {
-    gap: 6px;
-    padding-right: 10px;
-    padding-left: 10px;
-  }
-
-  .window-frame.mobile .layout-tabs button span {
-    display: inline;
-  }
-}
-
 @media (min-width: 768px) {
   .window-frame.mobile .sidebar {
     position: relative;
@@ -614,18 +568,6 @@
     color: var(--text-secondary);
   }
 
-  .search-box {
-    height: 38px;
-    margin: 0 14px 10px;
-    border-radius: var(--radius-sm);
-    padding: 0 10px;
-  }
-
-  .search-box input {
-    font-size: 13px;
-    line-height: 19px;
-  }
-
   .sidebar-nav {
     min-height: 0;
     flex: 1;
@@ -684,15 +626,11 @@
   .main-header {
     display: grid;
     min-height: auto;
-    grid-template-columns: 36px minmax(0, 1fr) 34px 34px;
-    grid-template-areas: "nav title theme menu";
+    grid-template-columns: 36px minmax(0, 1fr) repeat(3, 34px);
+    grid-template-areas: "nav title theme menu search";
     align-items: center;
     gap: 4px;
     padding: 8px 10px;
-  }
-
-  .main-header.no-layout-tabs {
-    grid-template-areas: "nav title theme menu";
   }
 
   .mobile-nav-toggle {
@@ -734,26 +672,20 @@
     display: none;
   }
 
-  .layout-tabs {
-    display: none;
+  .header-task-actions {
+    grid-area: search;
   }
 
-  .layout-tabs button {
-    flex: 1;
-    min-width: 0;
-    min-height: 34px;
-    justify-content: center;
-    gap: 0;
-    padding: 0 6px;
+  .header-task-actions:has(.header-create-button) {
+    border: 0;
+    background: transparent;
+    padding: 0;
   }
 
-  .layout-tabs button span {
-    display: none;
-  }
-
-  .layout-tabs button .tab-icon {
-    width: 17px;
-    height: 17px;
+  .header-task-actions .header-search-button {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
   }
 
   .theme-toggle-btn {
@@ -917,18 +849,6 @@
   }
 }
 
-@media (min-width: 560px) and (max-width: 720px) {
-  .layout-tabs button {
-    gap: 6px;
-    padding-right: 10px;
-    padding-left: 10px;
-  }
-
-  .layout-tabs button span {
-    display: inline;
-  }
-}
-
 @media (max-width: 420px) {
   .window-titlebar-brand {
     padding: 0 8px;
@@ -939,7 +859,6 @@
   }
 
   .main-header {
-    grid-template-columns: 36px minmax(0, 1fr) 34px 34px;
     gap: 8px 4px;
     padding: 8px 10px;
   }
@@ -1481,10 +1400,6 @@
     min-height: 40px;
   }
 
-  .search-box {
-    height: 40px;
-  }
-
   .task-check,
   .batch-check {
     position: relative;
@@ -1498,6 +1413,21 @@
   }
 }
 
+@media (720px < width <= 960px) {
+  .main-header {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .header-actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-left: auto;
+  }
+}
+
 /* R3：≤1080 视图标题 25→22px、副标题隐藏（设计稿 responsive.css，仅桌面宽度段） */
 @media (max-width: 1080px) and (min-width: 721px) {
   .main-header h1 {
@@ -1505,17 +1435,6 @@
   }
 
   .main-header-copy p {
-    display: none;
-  }
-}
-
-/* R3/D10：≤1080 分段按钮只留图标（设计稿 responsive 降级，副标题同步隐藏） */
-@media (max-width: 1080px) and (min-width: 721px) {
-  .layout-tabs button {
-    padding: 0 9px;
-  }
-
-  .layout-tabs button span {
     display: none;
   }
 }
@@ -1606,7 +1525,6 @@
 }
 
 .window-frame.mobile .header-tools .header-view-toolbar,
-.window-frame.mobile .header-tools .layout-tabs,
 .window-frame.mobile .header-tools .tool-group--soon,
 .window-frame.mobile .batch-toggle-btn {
   display: none;

@@ -46,7 +46,6 @@ export function Sidebar({
   onTagToggle,
   onClearTags,
   onOpenTagManager,
-  onSearchChange,
   onScopeChange,
   onSavedViewOpen,
   onSavedViewAdd,
@@ -59,7 +58,6 @@ export function Sidebar({
   recurringCount,
   onOpenRecurring,
   searchActive = false,
-  onSearchSubmit,
   onClose,
 }: {
   lists: TaskList[];
@@ -78,7 +76,6 @@ export function Sidebar({
   onClearTags: () => void;
   /** 阶段 C · T-07 二期：标签管理弹窗。 */
   onOpenTagManager: () => void;
-  onSearchChange: (query: string) => void;
   onScopeChange: (scope: TaskScope) => void;
   onSavedViewOpen: (view: SavedTaskView) => void;
   onSavedViewAdd: () => void;
@@ -92,8 +89,6 @@ export function Sidebar({
   onOpenRecurring: () => void;
   /** T-08：独立全库搜索结果页激活状态。 */
   searchActive?: boolean;
-  /** T-08：回车或点击触发全库搜索。 */
-  onSearchSubmit?: (query: string) => void;
   onClose?: () => void;
 }) {
   const collapsed = useSidebarCollapsed();
@@ -134,70 +129,6 @@ export function Sidebar({
           </button>
         )}
       </div>
-
-      {collapsed ? (
-        <button
-          type="button"
-          className="search-box collapsed-search"
-          onClick={toggleSidebarCollapsed}
-          aria-label="展开侧栏并搜索"
-          title="展开侧栏并搜索"
-        >
-          <Search aria-hidden="true" className="search-icon" />
-        </button>
-      ) : (
-        <div className="search-box">
-          <Search aria-hidden="true" className="search-icon" />
-          <input
-            id="sidebar-search-input"
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                searchQuery.trim() &&
-                onSearchSubmit
-              ) {
-                event.preventDefault();
-                onSearchSubmit(searchQuery.trim());
-              }
-            }}
-            placeholder="搜索 (Enter 全库)"
-            aria-label="搜索任务"
-          />
-          {searchQuery ? (
-            <div className="search-actions-inline">
-              {onSearchSubmit && (
-                <button
-                  type="button"
-                  className="search-submit-btn"
-                  onClick={() => onSearchSubmit(searchQuery.trim())}
-                  aria-label="全库搜索"
-                  title="全库搜索 (Enter)"
-                >
-                  ↵
-                </button>
-              )}
-              <button
-                type="button"
-                className="search-clear"
-                onClick={() => onSearchChange("")}
-                aria-label="清空搜索"
-                title="清空搜索"
-              >
-                <X aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            /* 安卓端：无物理键盘，Ctrl F 提示无意义（搜索入口直接在侧栏内可见） */
-            !isMobile() && (
-              <kbd className="search-kbd" aria-hidden="true">
-                Ctrl F
-              </kbd>
-            )
-          )}
-        </div>
-      )}
 
       <nav className="sidebar-nav" aria-label="任务视图">
         <div className="nav-group-header">

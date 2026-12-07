@@ -84,6 +84,7 @@ import { FocusDialog } from "../components/dialog/FocusDialog";
 import { ReviewDialog } from "../components/dialog/ReviewDialog";
 import { ProjectHeader } from "../components/project/ProjectHeader";
 import { SearchResultView } from "../components/search/SearchResultView";
+import { TaskSearchDialog } from "../components/search/TaskSearchDialog";
 import { searchAllTasks } from "../components/search/searchUtils";
 import { TagManagerDialog } from "../components/dialog/TagManagerDialog";
 import { notifyFocusFinished } from "../services/focusService";
@@ -154,6 +155,9 @@ function App() {
   const tagManagerPresence = usePresence(tagManagerOpen, 280);
   // 阶段 D-3：独立全库搜索结果页（T-08）。
   const [searchViewActive, setSearchViewActive] = useState(false);
+  const searchReturnQuery = useRef("");
+  const [taskSearchOpen, setTaskSearchOpen] = useState(false);
+  const taskSearchPresence = usePresence(taskSearchOpen, 280);
   const [createTaskInitialTitle, setCreateTaskInitialTitle] = useState("");
   // 阶段 E：原生现代更新弹窗
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
@@ -556,9 +560,14 @@ function App() {
       showCompleted,
     ],
   );
+  const exitSearchResults = useCallback(() => {
+    setSearchViewActive(false);
+    void setSearchQuery(searchReturnQuery.current);
+  }, [setSearchQuery]);
+
   const openRecurringView = useCallback(() => {
     setRecurringViewActive(true);
-    setSearchViewActive(false);
+    if (searchViewActive) exitSearchResults();
     setMenuOpen(false);
     setMobileSidebarOpen(false);
     selectTask(null);
@@ -566,7 +575,9 @@ function App() {
     void loadRecurringRules();
   }, [
     clearBatchSelection,
+    exitSearchResults,
     loadRecurringRules,
+    searchViewActive,
     selectTask,
     setMenuOpen,
     setMobileSidebarOpen,
@@ -574,6 +585,7 @@ function App() {
 
   const handleOpenSearch = useCallback(
     (queryToSearch: string) => {
+      if (!searchViewActive) searchReturnQuery.current = searchQuery;
       void setSearchQuery(queryToSearch);
       setSearchViewActive(true);
       setRecurringViewActive(false);
@@ -584,6 +596,8 @@ function App() {
     },
     [
       clearBatchSelection,
+      searchQuery,
+      searchViewActive,
       selectTask,
       setMenuOpen,
       setMobileSidebarOpen,
@@ -595,10 +609,17 @@ function App() {
     closeDialogs();
     setSavedViewDialogOpen(false);
     setRecurringViewActive(false);
-    setSearchViewActive(false);
+    setTaskSearchOpen(false);
+    if (searchViewActive) exitSearchResults();
     selectTask(null);
     clearBatchSelection();
-  }, [closeDialogs, clearBatchSelection, selectTask, setRecurringViewActive]);
+  }, [
+    closeDialogs,
+    clearBatchSelection,
+    exitSearchResults,
+    searchViewActive,
+    selectTask,
+  ]);
 
   // M1.5 移动端系统返回：按弹层栈从内到外逐层关闭，返回 false 表示无层可关
   // （此时 WebView 可自行后退/退出）。
@@ -670,7 +691,7 @@ function App() {
       return true;
     }
     if (searchViewActive) {
-      setSearchViewActive(false);
+      exitSearchResults();
       return true;
     }
     if (selectedTask) {
@@ -691,6 +712,7 @@ function App() {
     mobileSidebarOpen,
     recurringViewActive,
     searchViewActive,
+    exitSearchResults,
     savedViewDialogOpen,
     focusOpen,
     reviewOpen,
@@ -757,6 +779,11 @@ function App() {
   const openCommandPalette = useCallback(() => {
     setCommandPaletteOpen(true);
   }, [setCommandPaletteOpen]);
+
+  const openTaskSearch = useCallback(() => {
+    setMenuOpen(false);
+    setTaskSearchOpen(true);
+  }, [setMenuOpen]);
 
   useAppInit(
     setSettings,
@@ -939,6 +966,7 @@ function App() {
     onOpenShortcuts: handleOpenShortcuts,
     onToggleBatchMode: toggleBatchMode,
     onOpenCommandPalette: openCommandPalette,
+    onOpenSearch: openTaskSearch,
     onEscape: closeEverything,
   });
 
@@ -1473,7 +1501,6 @@ function App() {
               activeTags={filter.tags}
               onTagToggle={(tag) => void toggleFilterTag(tag)}
               onClearTags={() => void clearFilterTags()}
-              onSearchChange={(query) => void setSearchQuery(query)}
               onScopeChange={(nextScope) => void handleSelectScope(nextScope)}
               onSavedViewOpen={(view) => {
                 setSearchViewActive(false);
@@ -1489,7 +1516,6 @@ function App() {
               recurringCount={recurringRules.length}
               onOpenRecurring={openRecurringView}
               searchActive={searchViewActive}
-              onSearchSubmit={handleOpenSearch}
               onClose={closeMobileSidebar}
             />
 
@@ -1518,6 +1544,7 @@ function App() {
                 batchMode={batchMode}
                 onOpenSidebar={openMobileSidebar}
                 onOpenCreate={() => openTaskCreateDialog()}
+                onOpenSearch={openTaskSearch}
                 onLayoutChange={setLayout}
                 onThemeToggle={() => void handleThemeToggle()}
                 onOpenCommandPalette={openCommandPalette}
@@ -1592,7 +1619,7 @@ function App() {
                         void requestPermanentDeleteTask(task)
                       }
                       onToggleBatchSelected={toggleBatchSelected}
-                      onExitSearch={() => setSearchViewActive(false)}
+                      onExitSearch={exitSearchResults}
                       onOpenCreateDialog={(initialTitle) =>
                         openTaskCreateDialog("", initialTitle)
                       }
@@ -1625,15 +1652,12 @@ function App() {
                       batchSelectedIds={batchSelectedIds}
                       searchQuery={searchQuery}
                       scope={scope}
-                      defaultListId={defaultListId}
                       trashRetentionDays={settings.trashRetentionDays}
                       attachmentCounts={attachmentCounts}
-                      parseNaturalLanguage={settings.quickAddNaturalLanguage}
                       moveCompletedImmediately={
                         settings.moveCompletedImmediately
                       }
                       onOpenCreateDialog={() => openTaskCreateDialog()}
-                      onQuickCreate={handleQuickCreate}
                       onOpen={(task) => selectTask(task.id)}
                       onToggle={(task) => void handleToggleTask(task)}
                       onDelete={requestDeleteTask}
@@ -1768,6 +1792,20 @@ function App() {
           presence={commandPalettePresence.phase}
           onClose={() => setCommandPaletteOpen(false)}
           onSearchGlobal={handleOpenSearch}
+        />
+      )}
+
+      {!mobile && taskSearchPresence.rendered && (
+        <TaskSearchDialog
+          tasks={allTasks}
+          lists={lists}
+          filter={filter}
+          showCompleted={showCompleted}
+          initialQuery={searchViewActive ? searchQuery : ""}
+          presence={taskSearchPresence.phase}
+          onClose={() => setTaskSearchOpen(false)}
+          onOpenTask={(task) => selectTask(task.id)}
+          onShowAll={handleOpenSearch}
         />
       )}
 

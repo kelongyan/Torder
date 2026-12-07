@@ -1,21 +1,19 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import type { CreateTaskInput, TaskList } from "../../types/database";
 import { localDateKey } from "../../services/taskQuery";
 import { parseQuickAddText } from "../../utils/taskHelpers";
 
 /**
- * F1 · T-05/T-13 快速新建 composer。
+ * 看板列内快速新建。
  *
  * 收起态是一行「+ 快速新建」，点开变输入行；Enter 创建、Esc 收起、空值失焦自动收起。
  * 文本走 `parseQuickAddText`（与便签速记同一解析器），所以 `明天 15:00 交周报 #工作 !高`
- * 与 `从今天到下周一 写周报` 这类写法在两处行为一致。列表底部与看板列头共用本组件，
- * 差异只在 `variant` 与调用方给的 `overrides`。
+ * 与 `从今天到下周一 写周报` 这类写法在两处行为一致。
  */
 export function TaskQuickComposer({
   lists,
   defaultListId,
-  variant = "list",
   placeholder = "快速新建",
   inputPlaceholder = "输入任务，回车创建",
   defaultOpen = false,
@@ -26,10 +24,9 @@ export function TaskQuickComposer({
 }: {
   lists: TaskList[];
   defaultListId: string;
-  variant?: "list" | "board";
   placeholder?: string;
   inputPlaceholder?: string;
-  /** 落位补丁：列表视图用来继承当前视图日期，看板用来带上列语义（状态/优先级）。 */
+  /** 看板列设置的优先级等默认值。 */
   overrides?: Partial<CreateTaskInput>;
   /** 看板列内联新建：由列头 + 号唤起，挂载即展开输入行。 */
   defaultOpen?: boolean;
@@ -41,8 +38,6 @@ export function TaskQuickComposer({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  /** 「Enter 创建」提示的 id：语法示例对读屏是噪音，只有这条提示值得播报 */
-  const submitHintId = useId();
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
@@ -108,7 +103,7 @@ export function TaskQuickComposer({
     return (
       <button
         type="button"
-        className={`task-composer task-composer--${variant}`}
+        className="task-composer task-composer--board"
         onClick={() => setOpen(true)}
       >
         <span className="task-composer-plus" aria-hidden="true">
@@ -120,7 +115,7 @@ export function TaskQuickComposer({
   }
 
   return (
-    <div className={`task-composer task-composer--${variant} is-open`}>
+    <div className="task-composer task-composer--board is-open">
       <span className="task-composer-plus" aria-hidden="true">
         <Plus />
       </span>
@@ -134,7 +129,6 @@ export function TaskQuickComposer({
           value={text}
           placeholder={inputPlaceholder}
           aria-label="快速新建事项"
-          aria-describedby={variant === "list" ? submitHintId : undefined}
           disabled={busy}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -156,25 +150,6 @@ export function TaskQuickComposer({
             if (!text.trim()) setOpen(false);
           }}
         />
-        {variant === "list" && (
-          <div className="task-composer-meta">
-            <span className="task-composer-chip" aria-hidden="true">
-              #清单
-            </span>
-            <span className="task-composer-chip" aria-hidden="true">
-              !优先级
-            </span>
-            <span className="task-composer-chip" aria-hidden="true">
-              明天 15:00
-            </span>
-            <span className="task-composer-chip" aria-hidden="true">
-              到下周一
-            </span>
-            <span className="task-composer-submit-hint" id={submitHintId}>
-              Enter 创建
-            </span>
-          </div>
-        )}
       </div>
     </div>
   );

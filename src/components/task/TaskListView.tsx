@@ -1,17 +1,10 @@
 import { useMemo, useState } from "react";
 import { Check, Pencil, Trash2 } from "lucide-react";
-import type {
-  CreateTaskInput,
-  Task,
-  TaskList,
-  TaskScope,
-} from "../../types/database";
+import type { Task, TaskList, TaskScope } from "../../types/database";
 import { useAnimatedTasks } from "../../hooks/useAnimatedTasks";
-import { toDateKey } from "../../utils/taskDates";
 import { isMobile } from "../../utils/platform";
 import { EmptyState } from "../common/EmptyState";
 import { SectionHeader } from "../common/SectionHeader";
-import { TaskQuickComposer } from "./TaskQuickComposer";
 import { TaskRow } from "./TaskRow";
 import { TaskTodayAgenda } from "./TaskTodayAgenda";
 
@@ -25,13 +18,10 @@ export function TaskListView({
   batchSelectedIds,
   searchQuery,
   scope,
-  defaultListId = "work",
   trashRetentionDays,
   attachmentCounts = {},
-  parseNaturalLanguage = true,
   moveCompletedImmediately = true,
   onOpenCreateDialog,
-  onQuickCreate,
   onOpen,
   onToggle,
   onDelete,
@@ -57,20 +47,14 @@ export function TaskListView({
   batchSelectedIds: string[];
   searchQuery: string;
   scope: TaskScope;
-  /** T-05 composer 落位用：当前视图推导出的默认清单。 */
-  defaultListId?: string;
   /** T-14 回收站保留策略提示；null 表示未开启自动清理。 */
   trashRetentionDays?: number | null;
   /** T-15：`task_id -> 附件数` 映射（App 层透传 store.attachmentCounts）。 */
   attachmentCounts?: Record<string, number>;
-  /** T-10 甲组：识别自然语言速记开关。 */
-  parseNaturalLanguage?: boolean;
   /** T-10 甲组：关闭时刚打勾的事项暂留原位，不立刻跳到「已完成」段。 */
   moveCompletedImmediately?: boolean;
   /** T-12：空工作区引导的主动作（打开新建事项弹窗）。 */
   onOpenCreateDialog?: () => void;
-  /** 不传则不渲染 composer（回收站等场景）。 */
-  onQuickCreate?: (input: CreateTaskInput) => Promise<void>;
   onOpen: (task: Task) => void;
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
@@ -386,20 +370,6 @@ export function TaskListView({
             </>
           )}
         </>
-      )}
-      {!deletedView && !batchMode && onQuickCreate && (
-        <div className="task-composer-dock">
-          <TaskQuickComposer
-            lists={lists}
-            defaultListId={defaultListId}
-            parseNaturalLanguage={parseNaturalLanguage}
-            overrides={
-              // 今天视图里新建的事项要留在当前视图，否则建完就"消失"
-              todayView ? { scheduledDate: toDateKey(new Date()) } : undefined
-            }
-            onCreate={onQuickCreate}
-          />
-        </div>
       )}
     </div>
   );

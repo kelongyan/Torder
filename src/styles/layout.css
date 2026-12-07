@@ -211,132 +211,6 @@
   letter-spacing: 0;
 }
 
-.search-box {
-  position: relative;
-  display: flex;
-  height: 32px;
-  align-items: center;
-  gap: 8px;
-  margin: 0 12px 14px;
-  border: 1px solid var(--stroke);
-  border-radius: 8px;
-  background: var(--sunken);
-  padding: 0 8px 0 10px;
-  color: var(--text-3);
-  transition:
-    border-color var(--motion-fast) var(--ease-standard),
-    background-color var(--motion-fast) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard);
-}
-
-.search-box:focus-within {
-  border-color: var(--accent);
-  background: var(--sunken);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.search-box.collapsed-search {
-  width: 36px;
-  height: 36px;
-  justify-content: center;
-  margin: 0 auto 14px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-}
-
-.search-box.collapsed-search:hover {
-  background: var(--hover);
-  color: var(--text-1);
-}
-
-.search-box .search-clear {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  opacity: 0.75;
-  transition:
-    background-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard),
-    opacity var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-spring);
-}
-
-.search-box .search-clear:hover {
-  background: var(--danger-bg);
-  color: var(--red);
-  opacity: 1;
-}
-
-.search-box .search-clear:active {
-  transform: scale(0.92);
-}
-
-.search-box .search-clear svg {
-  width: 14px;
-  height: 14px;
-}
-
-.search-box .search-icon {
-  width: 14px;
-  height: 14px;
-  color: var(--text-3);
-  flex-shrink: 0;
-  transition:
-    color var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-spring);
-}
-
-.search-box:focus-within .search-icon {
-  color: var(--accent);
-  transform: scale(1.08);
-}
-
-/* R2：Ctrl F 键位提示（输入或已有关键词时让位） */
-.search-kbd {
-  position: absolute;
-  right: 8px;
-  display: inline-block;
-  border: 1px solid var(--stroke-mid);
-  border-radius: 4px;
-  background: var(--hover);
-  padding: 1px 5px;
-  color: var(--text-3);
-  font-size: 10.5px;
-  font-weight: 400;
-  font-family: inherit;
-  letter-spacing: 0.3px;
-  line-height: 14px;
-  pointer-events: none;
-}
-
-.search-box:focus-within .search-kbd,
-.search-box:has(.search-clear) .search-kbd {
-  display: none;
-}
-
-.search-box input {
-  width: 100%;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.search-box input::placeholder {
-  color: var(--text-muted);
-}
-
 .sidebar-nav {
   min-height: 0;
   flex: 1;
@@ -687,7 +561,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   /* 用户拍板：工具组整体靠右，紧邻「新建事项」（main-header space-between 承担推右） */
 }
 
@@ -696,24 +570,30 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .tool-group--app::before {
   content: "";
   display: block;
   width: 1px;
-  height: 18px;
-  margin-right: 7px;
+  height: 14px;
+  margin-right: 4px;
   background: var(--stroke-mid);
 }
 
 .header-view-toolbar {
+  display: contents;
+}
+
+.header-task-actions {
   display: inline-flex;
   min-width: 0;
   flex-shrink: 0;
   align-items: center;
-  gap: 2px;
+}
+
+.header-task-actions:has(.header-create-button) {
   border: 1px solid var(--stroke);
   border-radius: 8px;
   background: var(--sunken);
@@ -723,130 +603,26 @@
     border-color var(--motion-theme) var(--ease-standard);
 }
 
-/* R3：新建事项 = 设计稿 .btn-primary（accent 渐变实心）
-   icon-only 变体：移除文字与轴向 padding，改为正方形图标按钮（32×32），
-   aria-label + title 承担无障碍与 hover tooltip（与 .icon-button 系列一致）。 */
-.header-create-button {
-  display: inline-flex;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 8px;
-  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
-  padding: 0;
-  color: var(--on-accent);
-  white-space: nowrap;
-  transition:
-    filter var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-spring);
-}
-
-.header-create-button:hover {
-  filter: brightness(1.08);
-}
-
-.header-create-button:active {
-  transform: scale(0.96);
-}
-
-.header-create-button svg {
-  width: 16px;
-  height: 16px;
-  color: currentcolor;
-}
-
-.layout-tabs {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
+.header-task-actions {
   gap: 2px;
-  border: 0;
+}
+
+.header-task-actions:where(:has(.header-create-button)) .icon-button {
+  height: var(--control-sm);
   border-radius: 6px;
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
-  transition:
-    background-color var(--motion-theme) var(--ease-standard),
-    border-color var(--motion-theme) var(--ease-standard);
 }
 
-/* D11 滑动拇指：浮起卡片在选中项下方滑动，按钮文字浮在其上 */
-.seg-thumb {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  border-radius: 6px;
-  background: var(--hover-strong);
-  box-shadow:
-    var(--shadow-card),
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-  transition:
-    transform var(--motion-fast) var(--ease-out),
-    width var(--motion-fast) var(--ease-out),
-    opacity var(--motion-fast) var(--ease-standard);
-  will-change: transform;
-  pointer-events: none;
-}
-
-.layout-tabs button {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  height: 26px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  padding: 0 10px;
-  color: var(--text-2);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-spring);
-}
-
-.layout-tabs button .tab-icon {
-  width: 14px;
-  height: 14px;
-  opacity: 0.7;
-  transition:
-    opacity var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
-}
-
-.layout-tabs button:hover {
-  color: var(--text-1);
-  background: var(--hover);
-}
-
-.layout-tabs button:hover .tab-icon {
-  opacity: 0.9;
-}
-
-/* D11：选中态交给拇指卡片，按钮自身只做亮字 + accent 图标 */
-.layout-tabs button.active {
-  color: var(--text-1);
-  font-weight: 600;
-}
-
-.layout-tabs button.active .tab-icon {
+.header-task-actions .icon-button:hover {
+  background: var(--accent-soft);
   color: var(--accent);
-  opacity: 1;
 }
 
-.layout-tabs button:active {
-  transform: scale(0.96);
+.header-task-actions .icon-button:focus-visible {
+  outline-offset: -2px;
+}
+
+.header-actions .icon-button > svg {
+  stroke-width: 1.75;
 }
 
 /* R3：工具图标钮 30×30 扁平无框（设计稿 .icon-btn） */

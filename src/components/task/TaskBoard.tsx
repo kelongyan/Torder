@@ -279,7 +279,6 @@ function BoardColumn({
           <TaskQuickComposer
             lists={lists}
             defaultListId={defaultListId}
-            variant="board"
             inputPlaceholder="事项标题，Enter 创建"
             defaultOpen
             parseNaturalLanguage={parseNaturalLanguage}

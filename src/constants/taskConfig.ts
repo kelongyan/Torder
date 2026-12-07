@@ -3,15 +3,14 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarRange,
-  CalendarX2,
   CheckCircle2,
   Clock,
   Flag,
+  Grid3X3,
   GripVertical,
   Inbox,
-  Kanban,
-  List,
   ListTodo,
+  SquareKanban,
   Star,
   Trash2,
   type LucideIcon,
@@ -37,11 +36,11 @@ export const layoutOptions: Array<{
   label: string;
   icon: LucideIcon;
 }> = [
-  { value: "list", label: "列表", icon: List },
-  { value: "board", label: "看板", icon: Kanban },
+  { value: "list", label: "列表", icon: ListTodo },
+  { value: "board", label: "看板", icon: SquareKanban },
   { value: "calendar", label: "日历", icon: Calendar },
-  { value: "month", label: "月历", icon: CalendarRange },
-  { value: "week", label: "周视图", icon: CalendarX2 },
+  { value: "month", label: "月历", icon: Grid3X3 },
+  { value: "week", label: "周视图", icon: CalendarRange },
 ];
 
 export const sortOptions: Array<{

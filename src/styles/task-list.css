@@ -133,14 +133,13 @@ kbd {
   max-height: 120px;
   min-height: 48px;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--pop) 40%, transparent);
-  margin-bottom: 6px;
-  padding: calc(var(--space-2) + 2px) var(--space-3) calc(var(--space-2) + 2px)
-    calc(var(--space-6) + 2px);
+  margin-bottom: var(--space-1);
+  padding: 6px var(--space-3) 6px var(--space-6);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
   transition:
     background-color 180ms var(--ease-standard),
@@ -373,7 +372,7 @@ kbd {
 
 .task-grip {
   position: absolute;
-  top: 12px;
+  top: 50%;
   left: 6px;
   display: grid;
   width: 14px;
@@ -382,6 +381,7 @@ kbd {
   color: var(--text-muted);
   opacity: 0;
   cursor: grab;
+  transform: translateY(-50%);
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
@@ -441,7 +441,7 @@ kbd {
   grid-template-rows: auto auto;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  row-gap: 4px;
+  row-gap: 2px;
 }
 
 /* 标题行：标题 + 备注（· 分隔）行内接排，备注先截断（提案 §3-A） */
@@ -459,7 +459,7 @@ kbd {
   color: var(--text-primary);
   font-size: calc(var(--text-md) - 0.5px);
   font-weight: 600;
-  line-height: 22px;
+  line-height: 20px;
   letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -823,22 +823,20 @@ mark {
   font-size: calc(var(--text-xs) + 0.5px);
 }
 
-/* 快速新建：收起态是一条低存在感的「添加任务」行，展开后升为输入卡片。
-   宽度用 calc：左右各 20px 安全边距，按钮/div 都保持满宽，避免收起态
-   变成左侧一截小胶囊（2026-11-02 视觉重做）。 */
+/* 看板列内快速新建。 */
 .task-composer {
   display: flex;
-  width: calc(100% - 40px);
-  min-height: 46px;
+  width: 100%;
+  min-height: 34px;
   align-items: center;
-  gap: 10px;
-  margin: 6px 20px 16px;
+  gap: 8px;
+  margin: 0 0 8px;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--mica-side) 58%, transparent);
-  padding: 0 12px;
+  padding: 0 8px;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
   transition:
@@ -846,56 +844,6 @@ mark {
     background-color var(--motion-fast) var(--ease-standard),
     box-shadow var(--motion-fast) var(--ease-standard),
     color var(--motion-fast) var(--ease-standard);
-}
-
-/* 桌面端列表视图：快速新建始终停在可视区底部，不再随长列表滚到屏幕外。
-   content-motion 高度是 auto + min-height:100%，孙级（list-container）的百分比
-   高度解析不到，所以把链路显式 flex 化：content-motion-list → list-container
-   走列布局，list-container flex:1 拉伸占满；短列表用 margin-top:auto 下沉，
-   长列表用 sticky bottom 吸底。content-reveal 用 backwards 填充，不会留下
-   恒等 transform 困住 sticky（见 layout.css）。
-   board variant 嵌在列内不参与；mobile 端由 responsive.css 接管。 */
-.window-frame:not(.mobile) .content-motion-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.window-frame:not(.mobile) .content-motion-list .list-container {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-.window-frame:not(.mobile)
-  .content-motion-list
-  .list-container
-  > .task-composer-dock {
-  position: sticky;
-  /* 抵消 content-panel 的底部内衬，避免最后 20px 露出滚动的任务行 */
-  bottom: calc(var(--space-5) * -1);
-  z-index: 4;
-  margin-top: auto;
-  padding: 12px 0 calc(16px + var(--space-5));
-  /* 吸底时任务行会滚到 composer 下方，用与内容区同材质的渐隐底遮住过渡带 */
-  background: linear-gradient(
-    to top,
-    var(--mica) 0%,
-    var(--mica) 72%,
-    transparent 100%
-  );
-  /* 渐隐区只是视觉过渡：整层不吃指针，否则滚到 dock 底下的任务行
-     在渐隐带里点不动（交互重新落回下方任务行与 composer 本身） */
-  pointer-events: none;
-}
-
-/* 底部留白由 dock 的 padding 承担，避免 composer 的外边距塌出背景层 */
-.window-frame:not(.mobile)
-  .content-motion-list
-  .list-container
-  > .task-composer-dock
-  > .task-composer {
-  margin-bottom: 0;
-  pointer-events: auto;
 }
 
 .task-composer:not(.is-open):hover {
@@ -912,7 +860,7 @@ mark {
 
 .task-composer.is-open {
   align-items: flex-start;
-  padding: 10px 12px;
+  padding: 6px 8px;
   border-color: var(--accent-line);
   background: var(--pop);
   color: var(--text-primary);
@@ -932,21 +880,6 @@ mark {
   background: var(--accent);
   color: var(--on-accent);
   transform: none;
-}
-
-/* T-13 看板列内联新建：无外边距、更矮、圆角对齐列内卡片 */
-.task-composer--board {
-  width: 100%;
-  min-height: 34px;
-  margin: 0 0 8px;
-  border-radius: 10px;
-  padding: 0 8px;
-  gap: 8px;
-  font-size: 12.5px;
-}
-
-.task-composer--board.is-open {
-  padding: 6px 8px;
 }
 
 .task-composer-field {
@@ -977,33 +910,6 @@ mark {
 .task-composer-label {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 语法提示：收起态完全不占空间，展开后才出现；chip 用低对比底，
-   不抢输入框的注意力。 */
-.task-composer-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--text-3);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.task-composer-chip {
-  flex: 0 0 auto;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--text-3) 10%, transparent);
-  padding: 1px 6px;
-}
-
-.task-composer-submit-hint {
-  flex: 0 0 auto;
-  margin-left: auto;
-  color: var(--text-3);
   white-space: nowrap;
 }
 
