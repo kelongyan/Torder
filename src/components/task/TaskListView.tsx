@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { Check, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Trash2 } from "lucide-react";
 import type { Task, TaskList, TaskScope } from "../../types/database";
 import { useAnimatedTasks } from "../../hooks/useAnimatedTasks";
 import { isMobile } from "../../utils/platform";
 import { EmptyState } from "../common/EmptyState";
+import { HoverFrame } from "../common/HoverFrame";
 import { SectionHeader } from "../common/SectionHeader";
 import { TaskRow } from "./TaskRow";
 import { TaskTodayAgenda } from "./TaskTodayAgenda";
@@ -19,6 +20,7 @@ export function TaskListView({
   searchQuery,
   scope,
   trashRetentionDays,
+  trashFiltered,
   attachmentCounts = {},
   moveCompletedImmediately = true,
   onOpenCreateDialog,
@@ -35,6 +37,7 @@ export function TaskListView({
   onBatchEdit,
   onExitBatch,
   onEmptyTrash,
+  onExitTrash,
   onReorder,
 }: {
   tasks: Task[];
@@ -49,6 +52,7 @@ export function TaskListView({
   scope: TaskScope;
   /** T-14 回收站保留策略提示；null 表示未开启自动清理。 */
   trashRetentionDays?: number | null;
+  trashFiltered: boolean;
   /** T-15：`task_id -> 附件数` 映射（App 层透传 store.attachmentCounts）。 */
   attachmentCounts?: Record<string, number>;
   /** T-10 甲组：关闭时刚打勾的事项暂留原位，不立刻跳到「已完成」段。 */
@@ -68,12 +72,14 @@ export function TaskListView({
   onBatchEdit: () => void;
   onExitBatch: () => void;
   onEmptyTrash: () => void;
+  onExitTrash: () => void;
   onReorder: (sourceId: string, targetId: string) => void;
 }) {
   const deletedView = scope.kind === "view" && scope.view === "deleted";
   const todayView = scope.kind === "view" && scope.view === "today";
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const dragEnabled = !isMobile();
+  const sharedHover = !deletedView && dragEnabled;
   const animatedTasks = useAnimatedTasks(tasks);
   /**
    * T-10 甲组「完成后立刻归入已完成」关闭时的留位行为：记住本次浏览中刚打勾的
@@ -166,6 +172,28 @@ export function TaskListView({
     );
   }
 
+  if (tasks.length === 0 && deletedView) {
+    const filtered = trashFiltered || Boolean(searchQuery.trim());
+
+    return (
+      <section className="trash-empty" aria-labelledby="trash-empty-title">
+        <span className="trash-empty-icon" aria-hidden="true">
+          <Trash2 />
+        </span>
+        <div className="trash-empty-copy">
+          <h2 id="trash-empty-title">
+            {filtered ? "没有匹配的事项" : "回收站为空"}
+          </h2>
+          {filtered && <p>试试调整筛选条件。</p>}
+        </div>
+        <button type="button" className="btn-secondary" onClick={onExitTrash}>
+          <ArrowLeft aria-hidden="true" className="icon-sm" />
+          返回全部任务
+        </button>
+      </section>
+    );
+  }
+
   if (tasks.length === 0) {
     return (
       <div className="list-container">
@@ -179,7 +207,9 @@ export function TaskListView({
   }
 
   return (
-    <div className={`list-container ${batchMode ? "batching" : ""}`}>
+    <div
+      className={`list-container${deletedView ? " trash-list" : ""}${batchMode ? " batching" : ""}${sharedHover ? " hover-frame-host" : ""}`}
+    >
       {batchMode && (
         <div className="batch-bar">
           <span>已选 {batchSelectedIds.length} 项</span>
@@ -238,13 +268,16 @@ export function TaskListView({
       {deletedView ? (
         <>
           <div className="trash-toolbar">
-            <SectionHeader label={`回收站 · ${animatedTasks.length}`} />
-            {/* T-14：读 settings.trashRetentionDays，让保留策略在现场可见 */}
-            <span className="trash-retention-note">
-              {trashRetentionDays === null || trashRetentionDays === undefined
-                ? "未开启自动清理"
-                : `${trashRetentionDays} 天后自动清理`}
-            </span>
+            <div className="trash-summary">
+              <strong>
+                {trashFiltered ? "符合筛选" : "已删除"} {tasks.length} 项
+              </strong>
+              <span>
+                {trashRetentionDays == null
+                  ? "未开启自动清理"
+                  : `保留 ${trashRetentionDays} 天`}
+              </span>
+            </div>
             <button type="button" className="btn-danger" onClick={onEmptyTrash}>
               <Trash2 aria-hidden="true" className="icon-sm" />
               清空回收站
@@ -252,8 +285,10 @@ export function TaskListView({
           </div>
           {/* F1 · T-14：按删除时间分组（今天 / 本周 / 更早），组内保持原顺序 */}
           {trashGroups.map((group) => (
-            <div key={group.key} className="trash-group">
-              <SectionHeader label={`${group.label} · ${group.items.length}`} />
+            <section key={group.key} className="trash-group">
+              <h2 className="trash-group-title">
+                {group.label} <span>{group.items.length}</span>
+              </h2>
               {group.items.map((item, index) => (
                 <TaskRow
                   key={item.task.id}
@@ -275,7 +310,7 @@ export function TaskListView({
                   onToggleBatchSelected={onToggleBatchSelected}
                 />
               ))}
-            </div>
+            </section>
           ))}
         </>
       ) : todayView ? (
@@ -370,6 +405,9 @@ export function TaskListView({
             </>
           )}
         </>
+      )}
+      {sharedHover && (
+        <HoverFrame targetSelector=".task-item:not(.deleted, .is-dragging, .is-leaving)" />
       )}
     </div>
   );

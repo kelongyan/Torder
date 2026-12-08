@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   getWidgetSettings,
   patchWidgetSettings,
@@ -14,22 +8,20 @@ import {
   isGlassNoteTheme,
   listSystemFonts,
   MIN_NOTE_GLASS_OPACITY,
-  noteFontOptions,
   noteThemeOptions,
   type NoteThemeId,
   type WidgetAppearance,
 } from "../../services/widgetAppearance";
-import { FontPicker, type FontPickerOption } from "../common/FontPicker";
+import { FontPicker } from "../common/FontPicker";
 import type { ToastKind } from "../../types/ui";
 import { isMobile } from "../../utils/platform";
 import { Check, RotateCcw } from "lucide-react";
 
-const NOTE_THEME_DETAILS: Record<NoteThemeId, { title: string; desc: string }> =
-  {
-    sky: { title: "海蓝纸面", desc: "经典便签 · 温暖手写" },
-    glass: { title: "深色磨砂", desc: "深色亚克力 · 沉浸融桌" },
-    frost: { title: "浅色磨砂", desc: "浅色亚克力 · 柔和融桌" },
-  };
+const NOTE_THEME_TITLES: Record<NoteThemeId, string> = {
+  sky: "海蓝纸面",
+  glass: "深色磨砂",
+  frost: "浅色磨砂",
+};
 
 /** 滑杆拖动期间只更新本地状态，停顿 300ms 才落库——避免每像素一次 IPC */
 const SLIDER_FLUSH_MS = 300;
@@ -38,7 +30,7 @@ type SliderField = "noteGlassOpacity";
 
 /**
  * 设置 → 外观 → 桌面便签个性化：纸色（海蓝 + 磨砂两卡，2026-09-09 老大定稿）+
- * 字体 + 自定义字体导入；布局规约见 docs/appearance-layout-optimization-plan.md §3。
+ * 常用字体预设、已安装字体与实时预览。
  * 2026-11-03 结构级重构：并入「桌面便签」一个分组——主题是 3 个无边框瓦片
  * （.settings-choice-strip，选中态 = accent-soft 底 + 强调色标题 + 角标对勾），
  * 磨砂浓度、便签字体、恢复默认各占一条设置行。原来 6 张 187×125 描边卡 +
@@ -48,7 +40,7 @@ type SliderField = "noteGlassOpacity";
  * 滑杆全部移除。2026-09-09 定稿：新增深色磨砂（glass）主题卡，透明度归其
  * 专属——磨砂卡下方横向滑杆（2026-11-02 起 15–100%），实时预览并防抖落库。
  * 2026-11-02（issue #13）：新增浅色磨砂（frost），两种磨砂共用同一滑杆；
- * 主题/字体点击立即落库；卸载时 flush 防抖尾值。
+ * 主题与常用字体立即落库，已安装字体确认应用后落库。卸载时 flush 防抖尾值。
  *
  * - 纸面效果以桌面小窗本体为预览（改动经广播实时生效，
  *   不再设设置界面内的预览卡——2026-08-29 用户定稿移除）。
@@ -69,8 +61,9 @@ export function SettingsWidgetAppearanceSection({
 }) {
   const [appearance, setAppearance] = useState<WidgetAppearance | null>(null);
   const [busy, setBusy] = useState(false);
-  /** 系统字体家族名（下拉数据源）；null = 尚未加载 */
+  /** 已安装字体按需加载，null 代表尚未取得结果。 */
   const [systemFonts, setSystemFonts] = useState<string[] | null>(null);
+  const fontRequestStarted = useRef(false);
   /** 最近一次成功落库的外观；写失败时按字段回滚到它 */
   const persistedRef = useRef<WidgetAppearance | null>(null);
   const sliderTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -78,31 +71,6 @@ export function SettingsWidgetAppearanceSection({
   const pendingSliderRef = useRef<Partial<
     Pick<WidgetAppearance, SliderField>
   > | null>(null);
-
-  /**
-   * 字体下拉的数据源：预设组 → 已安装字体组。
-   *
-   * 系统字体在**首次打开下拉时**才拉取（`handleOpenFontList` 触发），
-   * 不随设置面板挂载：多数用户不改字体，没必要每次进设置都去枚举注册表。
-   */
-  const fontPickerOptions = useMemo<FontPickerOption[]>(() => {
-    const options: FontPickerOption[] = noteFontOptions.map((font) => ({
-      value: font.id,
-      label: font.name,
-      group: "预设",
-      preview: false,
-    }));
-    for (const family of systemFonts ?? []) {
-      options.push({
-        value: family,
-        label: family,
-        group: "已安装字体",
-        // 用字体自身渲染名字：选之前就能看出长相，比只列名字有用得多
-        preview: true,
-      });
-    }
-    return options;
-  }, [systemFonts]);
 
   useEffect(() => {
     if (isMobile()) return;
@@ -201,15 +169,10 @@ export function SettingsWidgetAppearanceSection({
     ).finally(() => setBusy(false));
   }
 
-  /**
-   * 首次打开字体下拉时拉取系统字体（惰性）。
-   *
-   * `systemFonts === null` 既表示「未加载」也表示「正在加载」，用 ref 之外的
-   * 状态判定会漏掉「加载失败后再次打开」的场景——失败时回填空数组，
-   * 让 UI 明确退化为「只有预设 + 导入字体」，而不是永远卡在「加载中」。
-   */
+  /** 首次展开时读取已安装字体，连点也只启动一次请求。 */
   function handleOpenFontList() {
-    if (systemFonts !== null) return;
+    if (fontRequestStarted.current) return;
+    fontRequestStarted.current = true;
     void listSystemFonts().then((fonts) => setSystemFonts(fonts));
   }
 
@@ -253,7 +216,6 @@ export function SettingsWidgetAppearanceSection({
         {noteThemeOptions.map((theme) => {
           const active = appearance.noteTheme === theme.id;
           const isGlass = isGlassNoteTheme(theme.id);
-          const detail = NOTE_THEME_DETAILS[theme.id];
           return (
             <label
               key={theme.id}
@@ -268,7 +230,7 @@ export function SettingsWidgetAppearanceSection({
                 disabled={busy}
                 onChange={() => handleThemeChange(theme.id)}
               />
-              <span className="settings-choice-preview">
+              <span className="settings-choice-preview" aria-hidden="true">
                 <span
                   className="note-theme-mini-note"
                   style={
@@ -281,18 +243,14 @@ export function SettingsWidgetAppearanceSection({
                       : undefined
                   }
                 >
-                  {!isGlass && <span className="note-theme-mini-pin" />}
                   <span className="note-theme-mini-line is-title" />
                   <span className="note-theme-mini-line" />
-                  <span className="note-theme-mini-line is-short" />
-                  <span className="note-theme-mini-line is-check" />
-                </span>
-                <span className="settings-choice-check" aria-hidden="true">
-                  <Check />
                 </span>
               </span>
-              <span className="settings-choice-title">{detail.title}</span>
-              <span className="settings-choice-desc">{detail.desc}</span>
+              <span className="settings-choice-title">
+                {NOTE_THEME_TITLES[theme.id]}
+              </span>
+              <Check className="settings-choice-check" aria-hidden="true" />
             </label>
           );
         })}
@@ -330,19 +288,13 @@ export function SettingsWidgetAppearanceSection({
         </div>
       )}
 
-      <div className="settings-row">
-        <span className="settings-row-label">便签字体</span>
-        <div className="settings-row-control">
-          <FontPicker
-            value={appearance.noteFont}
-            options={fontPickerOptions}
-            onChange={handleFontChange}
-            disabled={busy}
-            loading={systemFonts === null}
-            onFirstOpen={handleOpenFontList}
-          />
-        </div>
-      </div>
+      <FontPicker
+        value={appearance.noteFont}
+        fonts={systemFonts}
+        disabled={busy}
+        onChange={handleFontChange}
+        onOpen={handleOpenFontList}
+      />
 
       <div className="settings-row">
         <div className="settings-row-copy">

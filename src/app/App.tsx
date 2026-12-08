@@ -493,7 +493,7 @@ function App() {
     !recurringViewActive &&
     !deletedViewActive &&
     currentList !== null;
-  // R3：视图副标题按设计稿映射（今天=日期、计划=接下来 7 天、已完成=最近 30 天、回收站=保留 30 天）。
+  // R3：视图副标题按设计稿映射（今天=日期、计划=接下来 7 天、已完成=最近 30 天）。
   // 原头部 ViewSummary 进度与分组头进度重复且挤压标题，撤掉后由 MainHeader 显示「N 项 · 布局」兜底。
   // D4 今日已完成段：从 allTasks 筛 completedAt 在今天的任务（不动 taskQuery/Rust 查询语义）。
   const completedTodayTasks = useMemo(
@@ -535,7 +535,6 @@ function App() {
     }
     if (scope.view === "planned") return "接下来 7 天";
     if (scope.view === "completed") return "最近 30 天";
-    if (scope.view === "deleted") return "保留 30 天";
     return null;
   }, [recurringViewActive, scope]);
   const contentKey = useMemo(
@@ -1653,6 +1652,7 @@ function App() {
                       searchQuery={searchQuery}
                       scope={scope}
                       trashRetentionDays={settings.trashRetentionDays}
+                      trashFiltered={filterCount > 0}
                       attachmentCounts={attachmentCounts}
                       moveCompletedImmediately={
                         settings.moveCompletedImmediately
@@ -1671,6 +1671,9 @@ function App() {
                       onBatchEdit={() => setBatchEditOpen(true)}
                       onExitBatch={clearBatchSelection}
                       onEmptyTrash={requestEmptyTrash}
+                      onExitTrash={() =>
+                        void handleSelectScope({ kind: "view", view: "all" })
+                      }
                       onReorder={(sourceId, targetId) =>
                         void handleReorderTask(sourceId, targetId)
                       }

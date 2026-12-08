@@ -9,8 +9,7 @@
         控件共用一个右边界（.settings-row-control 统一 justify-self:end，
         Select 统一 --settings-control-w），也就是尾缘对齐。
      2) 每分组一个容器——分组外壳 .settings-section 是唯一容器，用
-        --surface-raised 底色 + 圆角 12 表达，**不描边**；行与行之间是内缩
-        12px 的发丝线（.settings-row + .settings-row::before）。
+        --surface-raised 底色 + 圆角 12 表达，桌面端用留白区分设置行。
      3) 选中态只用一个强调色——accent-soft 底 + 强调色文字 + 对勾，
         不用「描边框 + 3px 光晕」。
      4) 同心圆角——外层 12、内层 8，差值 4 正好是外壳内边距
@@ -28,6 +27,12 @@
   /* 控件列宽度单点：同一面板内所有 Select 等宽，尾缘自然对齐 */
   --settings-control-w: 176px;
   --settings-row-h: 40px;
+}
+
+.settings-dialog-desktop {
+  --settings-content-pad: var(--space-6);
+  --settings-control-w: 192px;
+  --settings-row-h: 48px;
 }
 
 .settings-dialog .dialog-card {
@@ -67,27 +72,45 @@
   justify-self: end;
 }
 
-/* 壳：左导航 168px（设计稿 .set-nav；原 R7 补丁块已并入，避免声明后置
-   压过 @media (max-width: 720px) 的窄屏改写。186 → 168：最长导航标题
-   「事项默认值」实测 117px 宽，186 有 69px 空转，让给内容区） */
+.settings-dialog-desktop .dialog-card {
+  height: min(664px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+}
+
+.settings-dialog-desktop .dialog-header {
+  grid-template-columns: var(--control-md) minmax(0, 1fr) var(--control-lg);
+  padding: 12px 16px;
+}
+
+.settings-dialog-desktop .dialog-header > div {
+  text-align: left;
+}
+
+.settings-dialog-desktop .dialog-icon {
+  width: var(--control-md);
+  min-width: var(--control-md);
+  height: var(--control-md);
+  border-radius: var(--radius-sm);
+}
+
 .settings-layout {
   display: grid;
   min-height: 0;
   flex: 1;
-  grid-template-columns: 168px minmax(0, 1fr);
+  grid-template-columns: 176px minmax(0, 1fr);
 }
 
 .settings-sidebar {
   min-width: 0;
   overflow-y: auto;
   border-right: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-tertiary) 58%, transparent);
-  padding: 14px 12px;
+  background: color-mix(in srgb, var(--surface-raised) 78%, var(--mica));
+  padding: 16px 12px;
 }
 
 .settings-side-nav {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 .settings-side-nav-item {
@@ -95,7 +118,7 @@
   display: grid;
   width: 100%;
   min-height: var(--control-lg);
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   border: 1px solid transparent;
@@ -117,28 +140,22 @@
   color: var(--text-primary);
 }
 
+@media (hover: hover) {
+  .settings-side-nav.hover-frame-host
+    .settings-side-nav-item:hover:not(.is-active) {
+    background-color: transparent;
+  }
+}
+
 .settings-side-nav-item:focus-visible {
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-/* 设计稿 .set-nav item is-on：主色软底 + 左缘 3×16 accent 药丸 */
 .settings-side-nav-item.is-active {
   border-color: transparent;
   background: var(--accent-soft);
-  color: var(--text-1);
+  color: var(--accent);
   font-weight: 600;
-}
-
-.settings-side-nav-item.is-active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
-  background: var(--accent);
-  transform: translateY(-50%);
 }
 
 .settings-side-nav-item svg {
@@ -162,53 +179,75 @@
 
 .settings-side-nav-item strong {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 18px;
 }
 
 .settings-content {
+  display: flex;
+  min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  /* 面板有的滚有的不滚（外观 860 / 常规 596）：不预留滚动条槽位时，
-     切面板会让右侧内容与右对齐控件横跳 10px */
-  scrollbar-gutter: stable;
-  padding: 16px 20px 20px;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-/* 面板头部：长面板滚动时靠粘性头部保留「我在哪个面板」的锚点。
-   底色必须与对话框卡面（--mica）一致，否则内容会从头部下方透出。 */
 .settings-content-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: grid;
+  flex: none;
   gap: 4px;
-  margin-bottom: 4px;
-  background: var(--mica);
-  padding-bottom: var(--space-2);
+  padding: 20px var(--settings-content-pad) 16px;
 }
 
 .settings-content-head h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: var(--text-xl);
+  font-size: 22px;
   font-weight: 700;
-  line-height: 26px;
+  line-height: 29px;
   letter-spacing: 0;
 }
 
-/* 面板描述：settingsPanels 里的 description 此前只用于移动端列表与搜索关键词，
-   桌面端补上后，单节面板（提醒 / 快捷键 / 关于）不写分节标题也讲得清自己是干什么的 */
 .settings-content-desc {
   margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.settings-content-scroll {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 16px var(--settings-content-pad) 24px;
+}
+
+.settings-empty-search {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: var(--settings-content-pad);
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: center;
+}
+
+.settings-empty-search svg {
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
 }
 
 .settings-panel {
   display: grid;
   gap: var(--space-3);
+}
+
+.settings-dialog-desktop .settings-panel {
+  gap: var(--space-4);
 }
 
 .settings-dialog .dialog-footer {
@@ -230,6 +269,22 @@
 .settings-dialog .btn-primary .icon-sm {
   width: 14px;
   height: 14px;
+}
+
+.settings-dialog-desktop .settings-footer {
+  padding: 10px 16px;
+}
+
+.settings-dialog-desktop .settings-footer > .btn-secondary {
+  min-height: var(--control-lg);
+  border-color: transparent;
+  background: var(--accent-soft);
+  padding-inline: 16px;
+  color: var(--accent);
+}
+
+.settings-dialog-desktop .settings-footer > .btn-secondary:hover {
+  background: color-mix(in srgb, var(--accent) 24%, var(--mica));
 }
 
 /* ===== 分组外壳：唯一容器。底色表达层级，不描边 ===== */
@@ -279,7 +334,7 @@
   line-height: 19px;
 }
 
-/* 行间发丝线：内缩 12px，不顶到分组外壳边缘 */
+/* 非桌面设置页的行间分隔。 */
 .settings-row + .settings-row::before,
 .settings-choice-strip + .settings-row::before {
   content: "";
@@ -289,6 +344,24 @@
   left: 12px;
   height: 1px;
   background: var(--stroke);
+}
+
+.settings-dialog-desktop .settings-row::before {
+  content: none;
+}
+
+.settings-dialog-desktop
+  :is(
+    .sync-confirm-row,
+    .sync-conflict-diff,
+    .sync-conflict-diff-row,
+    .shortcut-group + .shortcut-group
+  ) {
+  border-top: 0;
+}
+
+.settings-dialog-desktop .license-row {
+  border-bottom: 0;
 }
 
 /* 带说明的标签（主行 13 + 说明 11）：说明紧贴所属行，不再游离成独立段落 */
@@ -311,6 +384,36 @@
   line-height: 16px;
 }
 
+.settings-dialog-desktop .settings-section-title {
+  padding: 10px 12px 5px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0;
+}
+
+.settings-dialog-desktop .settings-row {
+  padding-block: 7px;
+}
+
+.settings-dialog-desktop .settings-row-copy {
+  gap: 3px;
+}
+
+.settings-dialog-desktop .settings-row-label {
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.settings-dialog-desktop :is(.settings-row-desc, .settings-section-hint) {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 /* 控件列：默认贴右缘；Select 统一 176px 宽 ⇒ 同面板内宽度与右边界都一致 */
 .settings-row-control {
   display: flex;
@@ -325,15 +428,80 @@
   width: var(--settings-control-w);
 }
 
-.settings-row-control .font-picker {
-  width: var(--settings-control-w);
+.settings-dialog-desktop
+  .settings-row-control
+  > :is(
+    input[type="text"],
+    input[type="number"],
+    input[type="url"],
+    input[type="password"]
+  ) {
+  min-height: var(--control-lg);
 }
 
-/* 字体下拉比触发器宽：长字体名要看得清，向左展开 */
-.settings-row-control .font-picker-panel {
-  right: 0;
-  left: auto;
-  width: 300px;
+.settings-dialog-desktop .select-trigger {
+  min-height: var(--control-lg);
+  border-color: transparent;
+  background: var(--hover);
+  padding-inline: 10px;
+}
+
+.settings-dialog-desktop .select-trigger > span:not(.select-dot) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-dialog-desktop .select-trigger:where(:hover, .active):not(:disabled) {
+  border-color: transparent;
+  background: var(--hover-strong);
+  box-shadow: none;
+}
+
+.settings-dialog-desktop .select-trigger.active:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.settings-dialog-desktop .select-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.settings-dialog-desktop .select-trigger:disabled {
+  color: var(--text-muted);
+  opacity: 0.65;
+}
+
+.settings-dialog-desktop .select-chevron {
+  color: var(--text-2);
+}
+
+.settings-dialog-desktop .select-trigger.active .select-chevron {
+  color: var(--accent);
+}
+
+.settings-dialog-desktop .select-panel {
+  border-color: var(--pop-line);
+  border-radius: var(--radius-lg);
+  background: var(--pop);
+  backdrop-filter: none;
+  padding: 4px;
+  box-shadow: var(--shadow-card);
+}
+
+.settings-dialog-desktop .select-option {
+  min-height: var(--control-md);
+}
+
+.settings-dialog-desktop .select-option.highlighted {
+  background: var(--accent-soft);
+}
+
+.settings-dialog-desktop .select-option.selected {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .settings-row-control.is-wide {
@@ -813,6 +981,16 @@
 }
 
 @media (max-width: 720px) {
+  .settings-dialog-desktop {
+    --settings-content-pad: var(--space-3);
+    --settings-control-w: min(152px, 42vw);
+  }
+
+  .settings-dialog-desktop .settings-choice-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
   .settings-dialog .dialog-card {
     width: min(92vw, 430px);
     height: min(82dvh, calc(var(--app-viewport-height, 100dvh) - 28px));
@@ -869,16 +1047,6 @@
     transform: none;
   }
 
-  /* 横向条形态下左缘药丸会压住图标，改回纯软底 */
-  .settings-side-nav-item.is-active {
-    border-color: color-mix(in srgb, var(--accent) 18%, transparent);
-    background: color-mix(in srgb, var(--accent) 13%, var(--bg-primary));
-  }
-
-  .settings-side-nav-item.is-active::before {
-    content: none;
-  }
-
   .settings-side-nav-item svg {
     width: 14px;
     height: 14px;
@@ -890,18 +1058,22 @@
     line-height: 15px;
   }
 
-  .settings-content {
-    padding: 12px;
-  }
-
   .settings-content-head {
-    gap: 1px;
-    margin-bottom: 10px;
+    gap: 3px;
+    padding-block: 12px 10px;
   }
 
   .settings-content-head h3 {
-    font-size: 16px;
-    line-height: 23px;
+    font-size: 19px;
+    line-height: 26px;
+  }
+
+  .settings-content-scroll {
+    padding-block: 12px 16px;
+  }
+
+  .settings-dialog-desktop .settings-row-control.is-wide {
+    width: min(240px, 44vw);
   }
 
   .settings-panel {
@@ -934,7 +1106,6 @@
   }
 
   .settings-row:has(.select-root) > .settings-row-control,
-  .settings-row:has(.font-picker) > .settings-row-control,
   .settings-row:has(input) > .settings-row-control,
   .settings-row:has(.segmented-control) > .settings-row-control,
   .settings-row:has(.accent-swatches) > .settings-row-control {
@@ -943,7 +1114,6 @@
   }
 
   .settings-row-control > .select-root,
-  .settings-row-control .font-picker,
   .settings-row-control input[type="number"],
   .settings-row-control input[type="text"],
   .settings-row-control input[type="url"],
@@ -1269,215 +1439,161 @@
    2026-11-03 结构级重构：主题瓦片走 .settings-choice-strip（无边框，选中态只用
    一个强调色 + 角标对勾），磨砂浓度与字体改回设置行。 */
 
-/* 字体选择器（FontPicker）：触发器 + 可搜索下拉面板 */
+/* 便签字体：行内预设与可展开的已安装字体预览。 */
 
-.font-picker {
-  position: relative;
-}
-
-.font-picker-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--control-md);
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-tertiary);
-  cursor: pointer;
-  text-align: left;
-  transition:
-    border-color var(--motion-fast) var(--ease-standard),
-    background-color var(--motion-fast) var(--ease-standard);
-}
-
-.font-picker-trigger:hover:not(:disabled) {
-  border-color: var(--border-light);
-  background: var(--bg-hover);
-}
-
-.font-picker-trigger.is-open,
-.font-picker-trigger:focus-visible {
-  border-color: var(--accent-border);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.font-picker-trigger:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.font-picker-trigger-label {
+.font-picker-current,
+.font-picker-preview-name {
+  max-width: 100%;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--text-primary);
+  color: var(--text-2);
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.font-picker-caret {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-right: 1.5px solid var(--text-muted);
-  border-bottom: 1.5px solid var(--text-muted);
-  transform: rotate(45deg) translateY(-2px);
+.font-picker-current {
+  max-width: var(--settings-control-w);
 }
 
-.font-picker-panel {
-  position: absolute;
-  z-index: 30;
-  right: 0;
-  left: 0;
-  margin-top: 4px;
-  border: 1px solid var(--border-light);
-  border-radius: 12px;
-  background: var(--bg-secondary);
-  box-shadow: var(--shadow-floating);
-  overflow: hidden;
+.font-picker-workspace {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: 4px 12px 12px;
+}
+
+.font-picker-browser {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-2);
 }
 
 .font-picker-search {
-  position: relative;
   display: flex;
+  min-height: var(--control-lg);
   align-items: center;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  padding: 0 8px;
 }
 
-.font-picker-search-icon {
-  position: absolute;
-  left: 18px;
-  color: var(--text-muted);
-  pointer-events: none;
+.font-picker-search:focus-within {
+  background: var(--hover-strong);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 
-.font-picker-search-input {
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 26px 4px 20px;
-  border: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-  line-height: 18px;
+.font-picker-search > svg {
+  flex: none;
+  color: var(--text-2);
 }
 
-.font-picker-search-input:focus {
+.font-picker-search input {
+  min-width: 0;
+  min-height: var(--control-md);
+  flex: 1;
+  border: 0;
   outline: none;
-}
-
-.font-picker-search-clear {
-  position: absolute;
-  right: 14px;
-  display: inline-flex;
-  padding: 3px;
-  border: none;
-  border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
+  padding: 0;
+  color: var(--text-1);
+  font-size: var(--text-base);
 }
 
-.font-picker-search-clear:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+.font-picker-search input::placeholder {
+  color: var(--text-2);
 }
 
-/* 列表高度上限：字体可能几百个，面板不能无限长 */
 .font-picker-list {
-  max-height: 260px;
+  min-height: 0;
+  max-height: 180px;
   margin: 0;
-  padding: 4px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
   list-style: none;
   scrollbar-gutter: stable;
 }
 
-.font-picker-group + .font-picker-group {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
+.font-picker-list:empty {
+  display: none;
 }
 
-.font-picker-group-title {
-  padding: 6px 8px 4px;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.font-picker-group-items {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.font-picker-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 30px;
-  padding: 5px 8px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-  line-height: 18px;
-  cursor: pointer;
-  text-align: left;
-}
-
-/* 悬停与键盘高亮同一视觉，避免鼠标/键盘两套状态 */
-.font-picker-option.is-highlight {
-  background: var(--bg-hover);
-}
-
-.font-picker-option.is-active {
-  color: var(--accent);
-  font-weight: 600;
+.font-picker-list .select-option.selected {
+  background: var(--accent-soft);
 }
 
 .font-picker-option-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.font-picker-option-check {
-  flex: none;
-  width: 5px;
-  height: 9px;
-  border-right: 1.5px solid var(--accent);
-  border-bottom: 1.5px solid var(--accent);
-  transform: rotate(45deg) translateY(-1px);
+.font-picker-empty {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--text-2);
+  font-size: 12px;
 }
 
-.font-picker-empty {
-  padding: 14px 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  text-align: center;
+.font-picker-preview {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  padding: 10px 12px;
+}
+
+.font-picker-sample {
+  max-width: 100%;
+  color: var(--text-1);
+  font-size: 19px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+.font-picker-sample p {
+  margin: 0;
+}
+
+.font-picker-sample span {
+  color: var(--text-2);
+  font-size: var(--text-base);
+}
+
+.font-picker-preview > .btn-primary {
+  justify-self: end;
+}
+
+@media (max-width: 720px) {
+  .settings-dialog-desktop .settings-font-presets,
+  .font-picker-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-dialog-desktop .settings-font-presets .settings-row-control {
+    width: 100%;
+    justify-self: stretch;
+  }
 }
 
 /* 便签主题瓦片的预览（微缩便签）：瓦片样式走 .settings-choice 一套，
    这里只管便签自身的纸面与墨线。 */
 .note-theme-mini-note {
-  position: relative;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
   width: 100%;
   height: 100%;
-  padding: 12px 6px 6px;
-  border-radius: var(--radius-sm);
+  padding: 0 6px;
+  border-radius: 6px;
 }
 
 /* 海蓝微缩便签 */
@@ -1486,23 +1602,6 @@
   box-shadow:
     inset 0 0 0 1px rgba(43, 58, 77, 0.16),
     0 2px 6px rgba(0, 0, 0, 0.08);
-}
-
-.note-theme-mini-pin {
-  position: absolute;
-  top: 3px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 30% 30%,
-    #ff8a4c 0%,
-    #f56b1f 60%,
-    #c44a0e 100%
-  );
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 /* 磨砂微缩便签：深色透明毛玻璃 + 1px 晶莹高光边框。
@@ -1543,7 +1642,7 @@
 
 /* 微缩线条 */
 .note-theme-mini-line {
-  height: 3px;
+  height: 2px;
   border-radius: 2px;
   opacity: 0.75;
 }
@@ -1558,16 +1657,6 @@
   opacity: 1;
 }
 
-[data-note-theme="sky"] .note-theme-mini-line.is-short {
-  width: 80%;
-}
-
-[data-note-theme="sky"] .note-theme-mini-line.is-check {
-  width: 38%;
-  background: #1f8a70;
-  opacity: 1;
-}
-
 [data-note-theme="glass"] .note-theme-mini-line {
   background: rgba(240, 246, 252, 0.7);
 }
@@ -1578,16 +1667,6 @@
   opacity: 1;
 }
 
-[data-note-theme="glass"] .note-theme-mini-line.is-short {
-  width: 80%;
-}
-
-[data-note-theme="glass"] .note-theme-mini-line.is-check {
-  width: 38%;
-  background: #3fb950;
-  opacity: 1;
-}
-
 [data-note-theme="frost"] .note-theme-mini-line {
   background: rgba(31, 41, 55, 0.68);
 }
@@ -1595,16 +1674,6 @@
 [data-note-theme="frost"] .note-theme-mini-line.is-title {
   width: 65%;
   background: #1e4f7a;
-  opacity: 1;
-}
-
-[data-note-theme="frost"] .note-theme-mini-line.is-short {
-  width: 80%;
-}
-
-[data-note-theme="frost"] .note-theme-mini-line.is-check {
-  width: 38%;
-  background: #17705b;
   opacity: 1;
 }
 
@@ -1715,10 +1784,7 @@
   margin-right: auto;
 }
 
-/* === 选择瓦片：便签主题这类「需要预览的 3 选 1」 ===
-   取代旧 .settings-card 的「描边框 + 3px 光晕」卡片。一级是 3 个无边框瓦片，
-   选中态 = accent-soft 底 + 强调色标题 + 预览角上的对勾；整条不需要自己的
-   容器，外壳由 .settings-section 提供（每分组一个容器）。 */
+/* 便签主题以材质样片、标题和选中标记横向排列。 */
 .settings-choice-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1729,11 +1795,14 @@
 .settings-choice {
   position: relative;
   display: grid;
-  gap: 4px;
+  min-height: var(--settings-row-h);
+  grid-template-columns: var(--control-md) minmax(0, 1fr) var(--icon-md);
+  align-items: center;
+  gap: 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  padding: 6px;
+  padding: 6px 10px;
   color: var(--text-2);
   text-align: left;
   cursor: pointer;
@@ -1776,9 +1845,9 @@
 }
 
 .settings-choice-preview {
-  position: relative;
   display: block;
-  height: 48px;
+  width: var(--control-md);
+  height: var(--control-md);
   border-radius: 6px;
   overflow: hidden;
   background: var(--bg-tertiary);
@@ -1786,7 +1855,7 @@
 
 .settings-choice-title {
   color: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 17px;
 }
@@ -1795,25 +1864,10 @@
   color: var(--accent-hover);
 }
 
-.settings-choice-desc {
-  color: var(--text-3);
-  font-size: 11px;
-  line-height: 15px;
-}
-
-/* 选中角标：对勾落在预览右上角，是唯一的「选中」信号 */
 .settings-choice-check {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 1;
-  display: grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--accent);
   opacity: 0;
   transform: scale(0.7);
   transition:
@@ -1856,6 +1910,35 @@
 .accent-swatch:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.settings-dialog-desktop .accent-swatches {
+  gap: 4px;
+}
+
+.settings-dialog-desktop .accent-swatch {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  box-shadow: none;
+}
+
+.settings-dialog-desktop .accent-swatch:hover {
+  background: var(--hover);
+  transform: none;
+}
+
+.settings-dialog-desktop .accent-swatch::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--swatch);
+  content: "";
+}
+
+.settings-dialog-desktop .accent-swatch.is-on::before {
+  outline: 1px solid var(--swatch);
+  outline-offset: 3px;
 }
 
 /* F2 · T-10 甲组：真实开关与快捷键表（开关视觉与设计稿 PhSwitch 同规格） */
@@ -1975,6 +2058,22 @@
 
 .settings-search input::placeholder {
   color: var(--text-3);
+}
+
+.settings-dialog-desktop .settings-search {
+  height: var(--control-lg);
+  margin-bottom: var(--space-3);
+  color: var(--text-2);
+  transition: border-color var(--motion-fast) var(--ease-standard);
+}
+
+.settings-dialog-desktop .settings-search:focus-within {
+  border-color: var(--accent-line);
+}
+
+.settings-dialog-desktop .settings-search input::placeholder,
+.settings-dialog-desktop .settings-reset-button:not(:hover) {
+  color: var(--text-2);
 }
 
 .settings-search-empty {

@@ -1,5 +1,48 @@
 /* ===== 通用控件体系 (Select / SegmentedControl) ===== */
 
+.hover-frame {
+  display: none;
+}
+
+@media (hover: hover) {
+  :where(.hover-frame-host) {
+    position: relative;
+  }
+
+  .hover-frame {
+    --frame-travel: 0ms;
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: 2;
+    display: block;
+    border: 1px solid var(--stroke-mid);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform var(--frame-travel) var(--ease-out),
+      width var(--frame-travel) var(--ease-out),
+      height var(--frame-travel) var(--ease-out),
+      border-radius var(--frame-travel) var(--ease-out),
+      opacity var(--motion-fast) var(--ease-standard) 60ms;
+  }
+
+  .hover-frame[data-sliding] {
+    --frame-travel: var(--motion-fast);
+  }
+
+  .hover-frame[data-active] {
+    opacity: 1;
+    transition-delay: 0s;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  .hover-frame[data-sliding] {
+    --frame-travel: 0ms;
+  }
+}
+
 /* --- Select:毛玻璃下拉 --- */
 .select-root {
   position: relative;

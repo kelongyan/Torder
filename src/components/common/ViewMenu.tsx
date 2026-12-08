@@ -3,6 +3,7 @@ import { layoutOptions, sortOptions } from "../../constants/taskConfig";
 import type { PresencePhase } from "../../hooks/usePresence";
 import type { TaskLayout, TaskSortBy } from "../../types/database";
 import { isMobile } from "../../utils/platform";
+import { HoverFrame } from "./HoverFrame";
 
 export function ViewMenu({
   layout,
@@ -26,10 +27,11 @@ export function ViewMenu({
   onOpenStats: () => void;
 }) {
   const showLayoutMenu = layout !== undefined && onLayoutChange !== undefined;
+  const mobile = isMobile();
 
   return (
     <div
-      className={`view-menu ${presence === "exit" ? "is-exiting" : "is-entering"}`}
+      className={`view-menu${mobile ? "" : " hover-frame-host"} ${presence === "exit" ? "is-exiting" : "is-entering"}`}
       role="menu"
     >
       {showLayoutMenu && (
@@ -93,8 +95,9 @@ export function ViewMenu({
       </button>
       <button type="button" className="menu-item" onClick={onOpenSettings}>
         <Settings aria-hidden="true" className="icon-sm" />
-        <span>{isMobile() ? "设置" : "设置与备份"}</span>
+        <span>{mobile ? "设置" : "设置与备份"}</span>
       </button>
+      {!mobile && <HoverFrame targetSelector=".menu-item:not(:disabled)" />}
     </div>
   );
 }

@@ -26,6 +26,7 @@ import type { SettingsPanelId, ThemePreference } from "../../types/settings";
 import type { SyncStatus } from "../../types/sync";
 import { isMobile } from "../../utils/platform";
 import { FilterPanel } from "../common/FilterPanel";
+import { HoverFrame } from "../common/HoverFrame";
 import { SortMenu } from "../common/SortMenu";
 import { ViewMenu } from "../common/ViewMenu";
 
@@ -114,6 +115,7 @@ export function MainHeader({
   headerHidden?: boolean;
 }) {
   const menuPresence = usePresence(menuOpen, 280);
+  const desktop = !isMobile();
   const menuAnchorRef = useRef<HTMLDivElement>(null);
   const [sortOpen, setSortOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -221,7 +223,7 @@ export function MainHeader({
 
   return (
     <header
-      className={`main-header ${showLayoutControls ? "" : "no-layout-tabs"} ${syncStatus?.configured ? "has-sync-status" : ""} ${headerHidden ? "is-collapsed" : ""}`}
+      className={`main-header${desktop ? " hover-frame-host" : ""} ${showLayoutControls ? "" : "no-layout-tabs"} ${syncStatus?.configured ? "has-sync-status" : ""} ${headerHidden ? "is-collapsed" : ""}`}
     >
       <button
         type="button"
@@ -323,7 +325,7 @@ export function MainHeader({
             )}
           </div>
 
-          {showLayoutControls && !isMobile() && (
+          {showLayoutControls && desktop && (
             <button
               type="button"
               className={`icon-button batch-toggle-btn ${batchMode ? "active" : ""}`}
@@ -337,7 +339,7 @@ export function MainHeader({
           )}
 
           {/* F2 · T-01 命令面板：桌面端键盘驱动，移动端通过侧栏搜索 */}
-          {!isMobile() && (
+          {desktop && (
             <button
               type="button"
               className="icon-button"
@@ -462,6 +464,9 @@ export function MainHeader({
           </button>
         </div>
       </div>
+      {desktop && (
+        <HoverFrame targetSelector=".header-actions .icon-button:not(:disabled), .mobile-nav-toggle:not(:disabled)" />
+      )}
     </header>
   );
 }

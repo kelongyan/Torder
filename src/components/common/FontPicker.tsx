@@ -1,271 +1,265 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { Check, ChevronDown, Search } from "lucide-react";
 import {
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
+  type KeyboardEvent,
 } from "react";
-import { Search, X } from "lucide-react";
-import { usePresence } from "../../hooks/usePresence";
 import {
   fontStackFor,
   noteFontOptions,
   type NoteFontId,
 } from "../../services/widgetAppearance";
+import { SegmentedControl } from "./SegmentedControl";
 
-/** 下拉里的一项：预设 / 自定义导入字体 / 系统字体。 */
-export interface FontPickerOption {
-  value: string;
-  label: string;
-  /** 分组标题；相邻同组项共用一个标题。 */
-  group: string;
-  /** 是否用该字体自身渲染标签（系统字体预览）。预设项不预览。 */
-  preview: boolean;
+const presets = noteFontOptions.map(({ id, name }) => ({
+  value: id,
+  label: id === "system" ? "系统默认" : name,
+}));
+
+function fontLabel(font: NoteFontId) {
+  return presets.find((preset) => preset.value === font)?.label ?? font;
 }
 
 export function FontPicker({
   value,
-  options,
+  fonts,
+  disabled,
   onChange,
-  disabled = false,
-  loading = false,
-  /** 首次打开下拉时回调一次（用于惰性拉取系统字体）。 */
-  onFirstOpen,
+  onOpen,
 }: {
   value: NoteFontId;
-  options: FontPickerOption[];
+  fonts: string[] | null;
+  disabled: boolean;
   onChange: (value: NoteFontId) => void;
-  disabled?: boolean;
-  loading?: boolean;
-  onFirstOpen?: () => void;
+  onOpen: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [highlight, setHighlight] = useState(0);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const browseRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const activeOpen = open && !disabled;
-  const presence = usePresence(activeOpen, 180);
-  const listboxId = useId();
-
-  /**
-   * 过滤后的分组列表。
-   *
-   * 搜索按大小写不敏感子串匹配；**空查询时预设组恒在**（用户最常选的几项
-   * 不该因为搜不到就消失），系统字体在空查询下也全列（用户是来挑字体的）。
-   */
-  const groups = useMemo(() => {
+  const activeOptionRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const listId = useId();
+  const hasFonts = Boolean(fonts?.length);
+  const hasPreset = presets.some((preset) => preset.value === value);
+  const preview = draft ?? value;
+  const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const matched = needle
-      ? options.filter((option) => option.label.toLowerCase().includes(needle))
-      : options;
-    const ordered: Array<{ group: string; items: FontPickerOption[] }> = [];
-    for (const option of matched) {
-      const last = ordered[ordered.length - 1];
-      if (last && last.group === option.group) last.items.push(option);
-      else ordered.push({ group: option.group, items: [option] });
+    return (fonts ?? []).filter((font) => font.toLowerCase().includes(needle));
+  }, [fonts, query]);
+  const activeIndex = filtered.indexOf(preview);
+
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (
+      document.activeElement === browseRef.current ||
+      document.activeElement === panel
+    ) {
+      (searchRef.current ?? panel)?.focus();
     }
-    return ordered;
-  }, [options, query]);
+  }, [open, hasFonts]);
 
-  const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  useEffect(() => {
+    const option = activeOptionRef.current;
+    const list = option?.closest(".font-picker-list");
+    if (!option || !list) return;
+    const row = option.getBoundingClientRect();
+    const area = list.getBoundingClientRect();
+    if (row.top < area.top) list.scrollTop += row.top - area.top;
+    else if (row.bottom > area.bottom)
+      list.scrollTop += row.bottom - area.bottom;
+  }, [activeIndex, open]);
 
-  // 当前选中项：预设名或系统字体家族名
-  const selectedLabel = useMemo(() => {
-    const preset = noteFontOptions.find((option) => option.id === value);
-    return preset ? preset.name : value;
-  }, [value]);
-
-  // 关闭时清空查询与高亮，在点击处处理而非 effect：
-  // effect 里同步 setState 会触发级联渲染（react-hooks/set-state-in-effect），
-  // 而这里本就是「用户点击」这一事件的直接结果，放在事件里语义更准确。
-  function toggleOpen() {
-    setOpen((current) => {
-      if (current) {
-        setQuery("");
-        setHighlight(0);
-        return false;
-      }
-      // 惰性拉取：只在「打开」这一侧触发一次，且由父组件去重
-      onFirstOpen?.();
-      return true;
-    });
+  function toggleBrowser() {
+    if (!open) {
+      setQuery("");
+      setDraft(null);
+      onOpen();
+    }
+    setOpen(!open);
   }
 
-  useEffect(() => {
-    if (!disabled || !open) return;
-    const timer = window.setTimeout(() => setOpen(false), 0);
-    return () => window.clearTimeout(timer);
-  }, [disabled, open]);
-
-  useEffect(() => {
-    if (!activeOpen) return;
-
-    function handlePointerDown(event: MouseEvent) {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    // 打开即聚焦搜索框：用户输入的下一步大概率就是搜索
-    const focusTimer = window.setTimeout(() => searchRef.current?.focus(), 0);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      window.clearTimeout(focusTimer);
-    };
-  }, [activeOpen]);
-
-  // 键盘高亮项滚进可视区
-  useEffect(() => {
-    if (!activeOpen) return;
-    const node = listRef.current?.querySelector<HTMLElement>(
-      `[data-index="${highlight}"]`,
-    );
-    node?.scrollIntoView({ block: "nearest" });
-  }, [activeOpen, highlight]);
-
-  function commit(option: FontPickerOption) {
-    onChange(option.value);
+  function choosePreset(font: NoteFontId) {
     setOpen(false);
+    onChange(font);
   }
 
-  function handleSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === "ArrowDown") {
+  function applyFont() {
+    if (disabled || !draft || draft === value) return;
+    browseRef.current?.focus({ preventScroll: true });
+    setOpen(false);
+    onChange(draft);
+  }
+
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
       event.preventDefault();
-      setHighlight((current) => Math.min(current + 1, flat.length - 1));
-    } else if (event.key === "ArrowUp") {
+      event.stopPropagation();
+      setOpen(false);
+      browseRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.target !== searchRef.current || !filtered.length) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setHighlight((current) => Math.max(current - 1, 0));
+      const index =
+        event.key === "ArrowDown"
+          ? Math.min(activeIndex + 1, filtered.length - 1)
+          : Math.max(activeIndex - 1, 0);
+      setDraft(filtered[index]);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const option = flat[highlight];
-      if (option) commit(option);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      if (query) setQuery("");
-      else setOpen(false);
+      setDraft(filtered[Math.max(activeIndex, 0)]);
     }
   }
 
-  // 高亮项变化时保持在范围内（搜索收窄后旧的 highlight 可能越界）
-  const safeHighlight = Math.min(highlight, Math.max(flat.length - 1, 0));
-
   return (
-    <div className="font-picker" ref={containerRef}>
+    <>
+      <div className="settings-row settings-font-presets">
+        <span className="settings-row-label">便签字体</span>
+        <div className="settings-row-control is-wide">
+          <SegmentedControl<NoteFontId>
+            value={value}
+            options={presets.map((preset) => ({ ...preset, disabled }))}
+            onChange={choosePreset}
+            ariaLabel="常用便签字体"
+          />
+        </div>
+      </div>
+
       <button
+        ref={browseRef}
         type="button"
-        className={`font-picker-trigger ${activeOpen ? "is-open" : ""}`.trim()}
+        className="settings-row settings-row-nav font-picker-toggle"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={activeOpen}
-        aria-controls={activeOpen ? listboxId : undefined}
-        aria-label="选择便签字体"
-        onClick={toggleOpen}
+        onClick={toggleBrowser}
       >
-        <span
-          className="font-picker-trigger-label"
-          style={{ fontFamily: fontStackFor(value) }}
-        >
-          {selectedLabel}
+        <span className="settings-row-label">已安装字体</span>
+        <span className="settings-row-control">
+          <span
+            className="font-picker-current"
+            title={hasPreset ? undefined : value}
+          >
+            {hasPreset ? "浏览" : value}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className={`select-chevron${open ? " rotated" : ""}`}
+          />
         </span>
-        <span className="font-picker-caret" aria-hidden="true" />
       </button>
 
-      {presence.rendered && (
-        <div className={`font-picker-panel ${presence.className}`}>
-          <div className="font-picker-search">
-            <Search size={12} aria-hidden="true" className="font-picker-search-icon" />
-            <input
-              ref={searchRef}
-              type="text"
-              className="font-picker-search-input"
-              value={query}
-              placeholder={loading ? "正在读取系统字体…" : "搜索字体…"}
-              aria-label="搜索字体"
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setHighlight(0);
-              }}
-              onKeyDown={handleSearchKeyDown}
-            />
-            {query ? (
-              <button
-                type="button"
-                className="font-picker-search-clear"
-                aria-label="清空搜索"
-                onClick={() => {
-                  setQuery("");
-                  searchRef.current?.focus();
-                }}
-              >
-                <X size={11} aria-hidden="true" />
-              </button>
-            ) : null}
+      {open && (
+        <div
+          ref={panelRef}
+          id={panelId}
+          role="region"
+          aria-label="选择已安装字体"
+          tabIndex={-1}
+          className="font-picker-workspace"
+          onKeyDown={handleKeyDown}
+        >
+          <div className="font-picker-browser">
+            {hasFonts && (
+              <div className="font-picker-search">
+                <Search aria-hidden="true" className="icon-sm" />
+                <input
+                  ref={searchRef}
+                  role="combobox"
+                  aria-label="搜索已安装字体"
+                  aria-autocomplete="list"
+                  aria-expanded="true"
+                  aria-controls={listId}
+                  aria-activedescendant={
+                    activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
+                  }
+                  placeholder="搜索字体"
+                  type="text"
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+            )}
+            <ul
+              id={listId}
+              className="font-picker-list"
+              role="listbox"
+              aria-label="已安装字体列表"
+            >
+              {filtered.map((font, index) => (
+                <li key={font} role="presentation">
+                  <button
+                    ref={index === activeIndex ? activeOptionRef : undefined}
+                    id={`${listId}-${index}`}
+                    type="button"
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={index === activeIndex}
+                    className={`select-option${index === activeIndex ? " selected" : ""}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setDraft(font)}
+                  >
+                    <span className="font-picker-option-name">{font}</span>
+                    {font === value && (
+                      <Check
+                        aria-hidden="true"
+                        className="icon-sm select-check"
+                      />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {!filtered.length && (
+              <p className="font-picker-empty" role="status">
+                {fonts === null
+                  ? "正在读取已安装字体…"
+                  : hasFonts
+                    ? "没有匹配的字体"
+                    : isTauri()
+                      ? "未读取到已安装字体"
+                      : "已安装字体可在桌面版中选择。"}
+              </p>
+            )}
           </div>
 
-          <ul
-            ref={listRef}
-            id={listboxId}
-            className="font-picker-list"
-            role="listbox"
-            aria-label="字体列表"
-          >
-            {flat.length === 0 ? (
-              <li className="font-picker-empty">
-                {loading ? "正在读取系统字体…" : "没有匹配的字体"}
-              </li>
-            ) : (
-              groups.map((group) => (
-                <li key={group.group} className="font-picker-group">
-                  <div className="font-picker-group-title" aria-hidden="true">
-                    {group.group}
-                  </div>
-                  <ul className="font-picker-group-items">
-                    {group.items.map((option) => {
-                      const index = flat.indexOf(option);
-                      const active = option.value === value;
-                      return (
-                        <li key={option.value}>
-                          <button
-                            type="button"
-                            role="option"
-                            aria-selected={active}
-                            data-index={index}
-                            className={`font-picker-option ${
-                              active ? "is-active" : ""
-                            } ${index === safeHighlight ? "is-highlight" : ""}`.trim()}
-                            // 用字体自身渲染自己的名字，选之前就能看到效果
-                            style={
-                              option.preview
-                                ? { fontFamily: fontStackFor(option.value) }
-                                : undefined
-                            }
-                            onMouseEnter={() => setHighlight(index)}
-                            onClick={() => commit(option)}
-                          >
-                            <span className="font-picker-option-name">
-                              {option.label}
-                            </span>
-                            {active ? (
-                              <span
-                                className="font-picker-option-check"
-                                aria-hidden="true"
-                              />
-                            ) : null}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </li>
-              ))
+          <div className="font-picker-preview">
+            <span
+              className="font-picker-preview-name"
+              title={fontLabel(preview)}
+            >
+              {fontLabel(preview)}
+            </span>
+            <div
+              className="font-picker-sample"
+              style={{ fontFamily: fontStackFor(preview) }}
+            >
+              <p>今天，专注一件事。</p>
+              <span>Aa · 09:30</span>
+            </div>
+            {hasFonts && (
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={disabled || !draft || draft === value}
+                onClick={applyFont}
+              >
+                应用字体
+              </button>
             )}
-          </ul>
+          </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

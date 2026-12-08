@@ -23,6 +23,7 @@ import type { ToastKind } from "../../types/ui";
 import type { SyncStatus } from "../../types/sync";
 import { isMobile } from "../../utils/platform";
 import { resetAppSettings } from "../../services/settingsService";
+import { HoverFrame } from "../common/HoverFrame";
 import { SettingsBackupSection } from "./SettingsBackupSection";
 import { SettingsSyncSection } from "./SettingsSyncSection";
 import { SettingsExportSection } from "./SettingsExportSection";
@@ -35,7 +36,11 @@ import { SettingsDefaultsSection } from "./SettingsDefaultsSection";
 import { SettingsNotificationsSection } from "./SettingsNotificationsSection";
 import { SettingsShortcutsSection } from "./SettingsShortcutsSection";
 import { SettingsAboutExtras } from "./SettingsAboutExtras";
-import type { AppSettings, SettingsPanelId, UpdateInfo } from "../../types/settings";
+import type {
+  AppSettings,
+  SettingsPanelId,
+  UpdateInfo,
+} from "../../types/settings";
 import type { TaskList } from "../../types/database";
 
 type SettingsPanel = SettingsPanelId;
@@ -350,15 +355,19 @@ export function SettingsDialog({
       <DialogShell
         title="设置"
         icon={Settings}
-        width="800px"
+        width="840px"
         presence={presence}
-        overlayClassName="settings-dialog"
+        overlayClassName="settings-dialog settings-dialog-desktop"
         onClose={onClose}
       >
         <div className="settings-layout">
           <aside className="settings-sidebar" aria-label="设置分类">
             {searchField}
-            <nav className="settings-side-nav" role="tablist">
+            <nav
+              className="settings-side-nav hover-frame-host"
+              role="tablist"
+              aria-label="设置分类"
+            >
               {filteredPanels.map((panel) => {
                 const Icon = panel.icon;
                 const selected = panel.id === effectiveMeta.id;
@@ -383,27 +392,32 @@ export function SettingsDialog({
                   </button>
                 );
               })}
-              {filteredPanels.length === 0 && (
-                <p className="settings-search-empty">没有匹配的设置项</p>
-              )}
+              <HoverFrame targetSelector=".settings-side-nav-item:not(:disabled)" />
             </nav>
           </aside>
 
-          <div
-            className="settings-content"
-            role="tabpanel"
-            aria-label={effectiveMeta.title}
-          >
-            <div className="settings-content-head">
-              <h3>{effectiveMeta.title}</h3>
-              {/* 面板描述此前只喂给移动端列表与搜索关键词，桌面端补上后，
-                  单节面板（提醒 / 快捷键 / 关于）不写分节标题也讲得清自己是干什么的 */}
-              <p className="settings-content-desc">
-                {panelDescription(effectiveMeta, false)}
-              </p>
+          {filteredPanels.length === 0 ? (
+            <div className="settings-empty-search" role="status">
+              <Search aria-hidden="true" />
+              <p>没有匹配的设置项</p>
             </div>
-            {renderPanelBody(effectiveMeta)}
-          </div>
+          ) : (
+            <div
+              className="settings-content"
+              role="tabpanel"
+              aria-label={effectiveMeta.title}
+            >
+              <div className="settings-content-head">
+                <h3>{effectiveMeta.title}</h3>
+                <p className="settings-content-desc">
+                  {panelDescription(effectiveMeta, false)}
+                </p>
+              </div>
+              <div key={effectiveMeta.id} className="settings-content-scroll">
+                {renderPanelBody(effectiveMeta)}
+              </div>
+            </div>
+          )}
         </div>
 
         <footer className="dialog-footer settings-footer">

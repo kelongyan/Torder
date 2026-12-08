@@ -114,9 +114,11 @@ export function TaskRow({
     >
       {timeGutter && <span className="task-time">{timeGutter}</span>}
 
-      <span className="task-grip" aria-hidden="true">
-        <GripVertical />
-      </span>
+      {!deleted && (
+        <span className="task-grip" aria-hidden="true">
+          <GripVertical />
+        </span>
+      )}
 
       {batchMode ? (
         <button
@@ -130,22 +132,22 @@ export function TaskRow({
         >
           {batchSelected && <Check aria-hidden="true" />}
         </button>
-      ) : deleted ? (
-        <span className="task-check deleted-check" aria-hidden="true" />
       ) : (
-        <button
-          type="button"
-          className={`task-check ${completed ? "checked" : ""}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            // M1.4 触感：完成 8ms / 恢复 6ms（navigator.vibrate 桌面不可用时自动 no-op）
-            navigator.vibrate?.(completed ? 6 : 8);
-            onToggle(task);
-          }}
-          aria-label={completed ? "恢复任务" : "完成任务"}
-        >
-          {completed && <Check aria-hidden="true" />}
-        </button>
+        !deleted && (
+          <button
+            type="button"
+            className={`task-check ${completed ? "checked" : ""}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              // M1.4 触感：完成 8ms / 恢复 6ms（navigator.vibrate 桌面不可用时自动 no-op）
+              navigator.vibrate?.(completed ? 6 : 8);
+              onToggle(task);
+            }}
+            aria-label={completed ? "恢复任务" : "完成任务"}
+          >
+            {completed && <Check aria-hidden="true" />}
+          </button>
+        )
       )}
 
       <div className="task-content">
@@ -189,15 +191,7 @@ export function TaskRow({
             <>
               <button
                 type="button"
-                className="task-action-soon"
-                disabled
-                aria-label="更多操作"
-                aria-disabled="true"
-              >
-                <MoreHorizontal aria-hidden="true" />
-              </button>
-              <button
-                type="button"
+                className="trash-restore-button"
                 onClick={(event) => {
                   event.stopPropagation();
                   onRestore?.(task);
@@ -206,9 +200,11 @@ export function TaskRow({
                 title="恢复到原清单"
               >
                 <RotateCcw aria-hidden="true" />
+                恢复
               </button>
               <button
                 type="button"
+                className="trash-delete-button"
                 onClick={(event) => {
                   event.stopPropagation();
                   onPermanentDelete?.(task);

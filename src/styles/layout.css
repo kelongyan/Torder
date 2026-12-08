@@ -664,12 +664,14 @@
     color var(--motion-fast) var(--ease-standard);
 }
 
-.icon-button:hover .theme-icon.sun {
+.icon-button:where(:not(.main-header.hover-frame-host *)):hover
+  .theme-icon.sun {
   transform: rotate(45deg) scale(1.1);
   color: var(--amber);
 }
 
-.icon-button:hover .theme-icon.moon {
+.icon-button:where(:not(.main-header.hover-frame-host *)):hover
+  .theme-icon.moon {
   transform: rotate(-20deg) scale(1.1);
   color: var(--accent-hover);
 }
@@ -724,7 +726,7 @@
   line-height: 12px;
 }
 
-.icon-button:hover .menu-icon {
+.icon-button:where(:not(.main-header.hover-frame-host *)):hover .menu-icon {
   transform: scale(1.12);
 }
 
@@ -891,6 +893,19 @@
 
 .menu-item.active .icon-sm:first-child {
   color: var(--accent);
+}
+
+@media (hover: hover) {
+  .sidebar-nav.hover-frame-host .nav-item:hover:not(.active),
+  .sidebar-nav.hover-frame-host .btn-add-list:hover,
+  .main-header.hover-frame-host .icon-button:hover:not(.active, .has-filter),
+  .view-menu.hover-frame-host .menu-item:hover:not(.active) {
+    background: transparent;
+  }
+
+  .sidebar-nav.hover-frame-host .nav-item:hover:not(:active) {
+    transform: none;
+  }
 }
 
 .menu-item .icon-sm:last-child {

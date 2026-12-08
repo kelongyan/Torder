@@ -100,30 +100,101 @@ kbd {
   transition: width var(--motion-soft) var(--ease-out);
 }
 
-.trash-toolbar {
+.content-motion-list:has(> .trash-empty) {
+  display: grid;
+  place-items: center;
+}
+
+.trash-empty {
+  display: grid;
+  width: min(100%, 360px);
+  justify-items: center;
+  gap: 16px;
+  padding: 20px 16px 44px;
+  text-align: center;
+}
+
+.trash-empty-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.trash-empty-icon svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.6;
+}
+
+.trash-empty-copy {
+  display: grid;
+  gap: 6px;
+}
+
+.trash-empty h2 {
+  color: var(--text-1);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.trash-empty p {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.trash-list {
+  max-width: 860px;
+}
+
+.trash-toolbar,
+.trash-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.trash-toolbar {
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  border-bottom: 1px solid var(--stroke);
+  margin-bottom: 16px;
+  padding: 0 8px 8px;
 }
 
-.trash-toolbar .section-header {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  backdrop-filter: none;
-}
-
-/* F1 · T-14：保留策略提示 + 删除时间分组 */
-.trash-retention-note {
-  margin-right: auto;
-  color: var(--text-3);
+.trash-summary {
+  color: var(--text-2);
   font-size: 12px;
 }
 
+.trash-summary strong {
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .trash-group + .trash-group {
-  margin-top: 10px;
+  margin-top: 18px;
+}
+
+.trash-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.trash-group-title span {
+  font-weight: 400;
 }
 
 /* ===== 任务行：现代精致微卡片（告别空荡死黑，建立清晰表面层级） ===== */
@@ -135,16 +206,15 @@ kbd {
   align-items: center;
   gap: 10px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--pop) 40%, transparent);
   margin-bottom: var(--space-1);
   padding: 6px var(--space-3) 6px var(--space-6);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
   transition:
-    background-color 180ms var(--ease-standard),
-    border-color 180ms var(--ease-standard),
-    box-shadow 180ms var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard),
     max-height var(--motion-soft) var(--ease-standard),
     margin var(--motion-soft) var(--ease-standard),
     padding var(--motion-soft) var(--ease-standard),
@@ -154,33 +224,64 @@ kbd {
     calc(var(--item-index, 0) * 18ms) both;
 }
 
-.task-item:hover {
-  background: color-mix(in srgb, var(--pop) 70%, transparent);
-  border-color: var(--stroke-mid);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
-}
-
 .batching .task-item:active {
   transform: scale(0.997);
 }
 
-:root[data-theme="light"] .task-item {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.08);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+:where(:root[data-theme="light"]) .task-item {
+  background: var(--pop);
 }
 
-:root[data-theme="light"] .task-item:hover {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.16);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+@media (hover: hover) {
+  .task-item:hover {
+    background: color-mix(in srgb, var(--pop) 70%, transparent);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  }
+
+  :where(:root[data-theme="light"]) .task-item:hover {
+    background: var(--pop);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+
+  .task-item:where(:not(.deleted, .is-dragging, .is-leaving))::after {
+    position: absolute;
+    inset: 2px 5px;
+    border: 1px solid var(--stroke-mid);
+    border-radius: calc(var(--radius) - 1px);
+    content: "";
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity var(--motion-soft) var(--ease-standard),
+      inset var(--motion-panel) var(--ease-standard);
+  }
+
+  .task-item:where(:hover:not(.deleted, .is-dragging, .is-leaving))::after {
+    inset: 0;
+    opacity: 1;
+    transition-duration: var(--motion-fast), var(--motion-base);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .list-container.hover-frame-host .task-item::after {
+    content: none;
+  }
+
+  .list-container.hover-frame-host .task-item:hover {
+    box-shadow: none;
+  }
 }
 
-/* R4 选中态对齐设计稿 is-sel：主色软底 + 1px 内描边 + 左缘 3px×56% 竖条 */
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  .task-item::after {
+    inset: 0;
+    transition: opacity var(--motion-fast) var(--ease-standard);
+  }
+}
+
+/* 选中态使用强调色底，外框沿用悬浮反馈。 */
 .task-item.selected {
   background: var(--accent-soft);
-  border-color: var(--accent-line);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 
 .task-item.selected::before {
@@ -242,23 +343,57 @@ kbd {
   }
 }
 
-/* 回收站视图：整行弱化 */
-.task-item.deleted {
-  opacity: 0.72;
+/* 回收站事项共享分组底色，用分隔线呈现行边界。 */
+.trash-list .task-item.deleted {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 8px;
+  box-shadow: none;
 }
 
-.task-item.deleted:hover {
+.trash-list .task-item.deleted:is(:hover, :focus-within) {
+  background: var(--hover);
+}
+
+.trash-list .task-item.deleted.is-leaving {
+  border-color: transparent;
+}
+
+.trash-list .task-item.deleted .task-actions {
+  position: static;
+  flex: none;
+  align-items: center;
   opacity: 1;
+  transform: none;
 }
 
-.task-item.deleted .task-content h3 {
-  color: var(--text-secondary);
+.trash-list .task-actions button {
+  width: var(--control-md);
+  height: var(--control-md);
+  color: var(--text-2);
 }
 
-.deleted-check {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+.trash-list .task-actions .trash-restore-button {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trash-list .task-actions .trash-restore-button:hover {
+  background: var(--accent-soft);
+}
+
+.trash-list .task-actions .trash-delete-button:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 /* 优先级唯一编码：勾选框边框 + 标题前的 flag 点缀（去掉左侧 3px 优先级条）
