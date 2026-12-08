@@ -520,7 +520,7 @@ export function SettingsSyncSection({
           : "准备同步";
   }
 
-  /** 首次同步方式的后果说明——放在行标签下方，替掉原来每项一张卡里的 small */
+  /** 首次同步方式的后果说明。 */
   function initialModeHint(
     mode: InitialSyncMode,
     status: SyncStatus | null,
@@ -538,6 +538,8 @@ export function SettingsSyncSection({
     }
     return "推荐：两边的改动都保留，逐项合并";
   }
+
+  const initialModeDescription = initialModeHint(syncInitialMode, syncStatus);
 
   return (
     <>
@@ -678,6 +680,11 @@ export function SettingsSyncSection({
                           type="password"
                           autoComplete="current-password"
                           enterKeyHint="done"
+                          title={
+                            syncStatus?.hasCredential
+                              ? "留空表示沿用已保存的密码"
+                              : undefined
+                          }
                           value={syncPassword}
                           onChange={(event) =>
                             setSyncPassword(event.target.value)
@@ -727,7 +734,7 @@ export function SettingsSyncSection({
                       />
                       <span>
                         <strong>确认服务器和目录</strong>
-                        <small>将使用当前目录作为同步集合。</small>
+                        {mobile && <small>将使用当前目录作为同步集合。</small>}
                       </span>
                     </label>
                   )}
@@ -740,10 +747,13 @@ export function SettingsSyncSection({
                   <div className="settings-row-copy">
                     <span className="settings-row-label">首次同步</span>
                     <span className="settings-row-desc">
-                      {initialModeHint(syncInitialMode, syncStatus)}
+                      {initialModeDescription}
                     </span>
                   </div>
-                  <div className="settings-row-control is-wide">
+                  <div
+                    className="settings-row-control is-wide"
+                    title={initialModeDescription}
+                  >
                     <SegmentedControl
                       value={syncInitialMode}
                       options={[

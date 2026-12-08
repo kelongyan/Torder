@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   ArrowLeft,
   Bell,
@@ -24,10 +24,8 @@ import type { SyncStatus } from "../../types/sync";
 import { isMobile } from "../../utils/platform";
 import { resetAppSettings } from "../../services/settingsService";
 import { HoverFrame } from "../common/HoverFrame";
-import { SettingsBackupSection } from "./SettingsBackupSection";
 import { SettingsSyncSection } from "./SettingsSyncSection";
-import { SettingsExportSection } from "./SettingsExportSection";
-import { SettingsImportSection } from "./SettingsImportSection";
+import { SettingsDataSection } from "./SettingsDataSection";
 import { SettingsAboutSection } from "./SettingsAboutSection";
 import { SettingsPreferencesSection } from "./SettingsPreferencesSection";
 import { SettingsDesktopSection } from "./SettingsDesktopSection";
@@ -58,7 +56,6 @@ const settingsPanels = [
     id: "appearance",
     title: "外观",
     description: "应用主题与强调色",
-    descriptionDesktop: "应用主题、强调色与桌面便签外观",
     icon: Palette,
     keywords: "主题 深色 浅色 强调色 颜色 便签",
   },
@@ -116,8 +113,6 @@ const settingsPanels = [
   title: string;
   navTitle?: string;
   description: string;
-  /** 桌面专属描述（移动端隐藏了便签等能力时不能照抄）。 */
-  descriptionDesktop?: string;
   /** 移动端描述（面板内容被裁剪后，描述也不能承诺桌面独有的项）。 */
   descriptionMobile?: string;
   icon: LucideIcon;
@@ -127,9 +122,8 @@ const settingsPanels = [
 
 type PanelMeta = (typeof settingsPanels)[number];
 
-function panelDescription(panel: PanelMeta, mobile: boolean): string {
-  if (mobile) return panel.descriptionMobile ?? panel.description;
-  return panel.descriptionDesktop ?? panel.description;
+function mobilePanelDescription(panel: PanelMeta): string {
+  return panel.descriptionMobile ?? panel.description;
 }
 
 export function SettingsDialog({
@@ -179,21 +173,8 @@ export function SettingsDialog({
   const visiblePanels = settingsPanels.filter(
     (panel) => !panel.desktopOnly || !mobile,
   );
-  // F2 · T-10：设置搜索——导航与面板按标题/描述/关键词过滤
-  const [searchQuery, setSearchQuery] = useState("");
   const [resetRequested, setResetRequested] = useState(false);
   const resetConfirm = usePresence<boolean>(resetRequested, 220);
-  const filteredPanels = useMemo(() => {
-    const query = searchQuery.trim();
-    if (!query) return visiblePanels;
-    const needle = query.toLowerCase();
-    return visiblePanels.filter((panel) =>
-      `${panel.title} ${panel.navTitle ?? ""} ${panel.description} ${panel.keywords}`
-        .toLowerCase()
-        .includes(needle),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, mobile]);
   const selectedMeta =
     visiblePanels.find((panel) => panel.id === activePanel) ?? null;
 
@@ -279,20 +260,14 @@ export function SettingsDialog({
         )}
 
         {meta.id === "data" && !mobile && (
-          <>
-            <SettingsBackupSection
-              autoBackup={autoBackup}
-              onAutoBackupChange={onAutoBackupChange}
-              onClose={onClose}
-              onToast={onToast}
-            />
-            <SettingsImportSection
-              lists={lists}
-              onToast={onToast}
-              onImported={onImportComplete}
-            />
-            <SettingsExportSection onToast={onToast} />
-          </>
+          <SettingsDataSection
+            autoBackup={autoBackup}
+            lists={lists}
+            onAutoBackupChange={onAutoBackupChange}
+            onClose={onClose}
+            onToast={onToast}
+            onImported={onImportComplete}
+          />
         )}
 
         {meta.id === "about" && (
@@ -309,29 +284,13 @@ export function SettingsDialog({
     );
   }
 
-  const searchField = (
-    <label className="settings-search">
-      <Search aria-hidden="true" className="icon-xs" />
-      <input
-        type="text"
-        value={searchQuery}
-        placeholder="搜索设置"
-        aria-label="搜索设置"
-        autoComplete="off"
-        onChange={(event) => setSearchQuery(event.target.value)}
-      />
-    </label>
-  );
-
   if (mobile) {
     return (
       <>
         <MobileSettings
-          panels={filteredPanels}
+          panels={visiblePanels}
           selected={selectedMeta}
           presence={presence}
-          searchField={searchField}
-          hasQuery={searchQuery.trim().length > 0}
           renderPanelBody={renderPanelBody}
           onSelect={onActivePanelChange}
           onRequestReset={() => setResetRequested(true)}
@@ -342,13 +301,7 @@ export function SettingsDialog({
     );
   }
 
-  // 搜索中若当前面板被过滤掉，落到第一个命中面板，保证内容与导航一致
   const desktopMeta = selectedMeta ?? visiblePanels[0];
-  const effectiveMeta = filteredPanels.some(
-    (panel) => panel.id === desktopMeta.id,
-  )
-    ? desktopMeta
-    : (filteredPanels[0] ?? desktopMeta);
 
   return (
     <>
@@ -362,15 +315,14 @@ export function SettingsDialog({
       >
         <div className="settings-layout">
           <aside className="settings-sidebar" aria-label="设置分类">
-            {searchField}
             <nav
               className="settings-side-nav hover-frame-host"
               role="tablist"
               aria-label="设置分类"
             >
-              {filteredPanels.map((panel) => {
+              {visiblePanels.map((panel) => {
                 const Icon = panel.icon;
-                const selected = panel.id === effectiveMeta.id;
+                const selected = panel.id === desktopMeta.id;
                 return (
                   <button
                     key={panel.id}
@@ -396,28 +348,16 @@ export function SettingsDialog({
             </nav>
           </aside>
 
-          {filteredPanels.length === 0 ? (
-            <div className="settings-empty-search" role="status">
-              <Search aria-hidden="true" />
-              <p>没有匹配的设置项</p>
+          <div
+            className="settings-content"
+            role="tabpanel"
+            aria-label={desktopMeta.title}
+          >
+            <h3 className="settings-content-head">{desktopMeta.title}</h3>
+            <div key={desktopMeta.id} className="settings-content-scroll">
+              {renderPanelBody(desktopMeta)}
             </div>
-          ) : (
-            <div
-              className="settings-content"
-              role="tabpanel"
-              aria-label={effectiveMeta.title}
-            >
-              <div className="settings-content-head">
-                <h3>{effectiveMeta.title}</h3>
-                <p className="settings-content-desc">
-                  {panelDescription(effectiveMeta, false)}
-                </p>
-              </div>
-              <div key={effectiveMeta.id} className="settings-content-scroll">
-                {renderPanelBody(effectiveMeta)}
-              </div>
-            </div>
-          )}
+          </div>
         </div>
 
         <footer className="dialog-footer settings-footer">
@@ -454,8 +394,6 @@ function MobileSettings({
   panels,
   selected,
   presence,
-  searchField,
-  hasQuery,
   renderPanelBody,
   onSelect,
   onRequestReset,
@@ -464,13 +402,13 @@ function MobileSettings({
   panels: readonly PanelMeta[];
   selected: PanelMeta | null;
   presence: PresencePhase;
-  searchField: ReactNode;
-  hasQuery: boolean;
   renderPanelBody: (meta: PanelMeta) => ReactNode;
   onSelect: (panel: SettingsPanel | null) => void;
   onRequestReset: () => void;
   onClose: () => void;
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
+
   if (selected) {
     return (
       <DialogShell
@@ -493,13 +431,22 @@ function MobileSettings({
       >
         <div className="settings-m-body">
           <p className="settings-m-panel-hint">
-            {panelDescription(selected, true)}
+            {mobilePanelDescription(selected)}
           </p>
           {renderPanelBody(selected)}
         </div>
       </DialogShell>
     );
   }
+
+  const query = searchQuery.trim().toLowerCase();
+  const filteredPanels = query
+    ? panels.filter((panel) =>
+        `${panel.title} ${panel.navTitle ?? ""} ${panel.description} ${panel.keywords}`
+          .toLowerCase()
+          .includes(query),
+      )
+    : panels;
 
   return (
     <DialogShell
@@ -511,12 +458,22 @@ function MobileSettings({
       onClose={onClose}
     >
       <div className="settings-m-body">
-        {searchField}
-        {panels.length === 0 ? (
+        <label className="settings-search">
+          <Search aria-hidden="true" className="icon-xs" />
+          <input
+            type="text"
+            value={searchQuery}
+            placeholder="搜索设置"
+            aria-label="搜索设置"
+            autoComplete="off"
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+        </label>
+        {filteredPanels.length === 0 ? (
           <p className="settings-search-empty">没有匹配的设置项</p>
         ) : (
           <nav className="settings-m-list" aria-label="设置分类">
-            {panels.map((panel) => {
+            {filteredPanels.map((panel) => {
               const Icon = panel.icon;
               return (
                 <button
@@ -530,7 +487,7 @@ function MobileSettings({
                   </span>
                   <span className="settings-m-row-copy">
                     <strong>{panel.title}</strong>
-                    <span>{panelDescription(panel, true)}</span>
+                    <span>{mobilePanelDescription(panel)}</span>
                   </span>
                   <ChevronRight
                     aria-hidden="true"
@@ -541,7 +498,7 @@ function MobileSettings({
             })}
           </nav>
         )}
-        {!hasQuery && (
+        {!query && (
           <button
             type="button"
             className="settings-m-reset"

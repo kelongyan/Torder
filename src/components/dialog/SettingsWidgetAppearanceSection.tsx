@@ -29,12 +29,7 @@ const SLIDER_FLUSH_MS = 300;
 type SliderField = "noteGlassOpacity";
 
 /**
- * 设置 → 外观 → 桌面便签个性化：纸色（海蓝 + 磨砂两卡，2026-09-09 老大定稿）+
- * 常用字体预设、已安装字体与实时预览。
- * 2026-11-03 结构级重构：并入「桌面便签」一个分组——主题是 3 个无边框瓦片
- * （.settings-choice-strip，选中态 = accent-soft 底 + 强调色标题 + 角标对勾），
- * 磨砂浓度、便签字体、恢复默认各占一条设置行。原来 6 张 187×125 描边卡 +
- * 3 个通栏描边容器（字体 / 滑杆 / 重置）的「一排方框」形态到此为止。
+ * 设置 → 外观 → 桌面便签：材质色样、常用字体预设与已安装字体。
  *
  * 2026-09-08 收敛：字号滑杆（锁死 14px）、纸面与显示开关组、旧全局不透明度
  * 滑杆全部移除。2026-09-09 定稿：新增深色磨砂（glass）主题卡，透明度归其
@@ -47,8 +42,7 @@ type SliderField = "noteGlassOpacity";
  * - 字体卡的字样直接用真实字体栈渲染：手写体字样会命中 Torder Note 的
  *   HTTP 缓存（widget 窗口每次启动都拉同一文件），仅外观页首次打开多一次缓存读；
  *   这是主窗唯一引用该字体的地方（AGENTS.md 的「仅 .widget-* 引用」约定以此为例外）。
- * - 主题瓦片用原生 radio（同 name 组自带方向键导航），选中态类名由状态驱动；
- *   预览里的角标对勾与线条都是 aria-hidden 的装饰件，语义只由 radio 承担。
+ * - 材质色样用原生 radio，支持方向键导航。
  * - 写入走 `patchWidgetSettings`（扁平字段），主窗 → widget 窗经
  *   `widget-settings-changed` 广播实时同步；失败回滚到最近成功值并 toast——
  *   与 `SettingsDesktopSection` 的开关同一范式。
@@ -208,63 +202,50 @@ export function SettingsWidgetAppearanceSection({
   return (
     <section className="settings-section">
       <h3 className="settings-section-title">桌面便签</h3>
-      <div
-        className="settings-choice-strip"
-        role="radiogroup"
-        aria-label="便签主题"
-      >
-        {noteThemeOptions.map((theme) => {
-          const active = appearance.noteTheme === theme.id;
-          const isGlass = isGlassNoteTheme(theme.id);
-          return (
-            <label
-              key={theme.id}
-              className={`settings-choice ${active ? "is-on" : ""}`.trim()}
-              data-note-theme={theme.id}
-            >
-              <input
-                type="radio"
-                name="note-theme"
-                value={theme.id}
-                checked={active}
-                disabled={busy}
-                onChange={() => handleThemeChange(theme.id)}
-              />
-              <span className="settings-choice-preview" aria-hidden="true">
-                <span
-                  className="note-theme-mini-note"
-                  style={
-                    isGlass
-                      ? ({
-                          "--note-glass-alpha": String(
-                            appearance.noteGlassOpacity,
-                          ),
-                        } as CSSProperties)
-                      : undefined
-                  }
-                >
+      <div className="settings-row">
+        <span className="settings-row-label">便签主题</span>
+        <div className="settings-row-control">
+          <div
+            className="note-theme-picker"
+            role="radiogroup"
+            aria-label="便签主题"
+            style={
+              {
+                "--note-glass-alpha": appearance.noteGlassOpacity,
+              } as CSSProperties
+            }
+          >
+            {noteThemeOptions.map(({ id }) => (
+              <label
+                key={id}
+                className="note-theme-option"
+                data-note-theme={id}
+                title={NOTE_THEME_TITLES[id]}
+              >
+                <input
+                  type="radio"
+                  name="note-theme"
+                  value={id}
+                  aria-label={NOTE_THEME_TITLES[id]}
+                  checked={appearance.noteTheme === id}
+                  disabled={busy}
+                  onChange={() => handleThemeChange(id)}
+                />
+                <span className="note-theme-mini-note" aria-hidden="true">
                   <span className="note-theme-mini-line is-title" />
                   <span className="note-theme-mini-line" />
                 </span>
-              </span>
-              <span className="settings-choice-title">
-                {NOTE_THEME_TITLES[theme.id]}
-              </span>
-              <Check className="settings-choice-check" aria-hidden="true" />
-            </label>
-          );
-        })}
+                <Check className="note-theme-check" aria-hidden="true" />
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* 磨砂浓度：选中任一磨砂主题时，作为分组内的一条通栏行展开 */}
       {isGlassNoteTheme(appearance.noteTheme) && (
         <div className="settings-row is-stacked">
-          <div className="settings-row-copy">
-            <span className="settings-row-label">磨砂浓度</span>
-            <span className="settings-row-desc">
-              越往右纸面越实、越不透桌面
-            </span>
-          </div>
+          <span className="settings-row-label">磨砂浓度</span>
           <div className="settings-row-control">
             <input
               className="settings-range"
@@ -297,12 +278,7 @@ export function SettingsWidgetAppearanceSection({
       />
 
       <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">恢复默认外观</span>
-          <span className="settings-row-desc">
-            纸色与字体回到初始值，位置与尺寸不变
-          </span>
-        </div>
+        <span className="settings-row-label">恢复默认外观</span>
         <div className="settings-row-control">
           <button
             type="button"

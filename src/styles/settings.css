@@ -6,8 +6,7 @@
    通行的行优先结构，五条铁律：
 
      1) 行优先——内容的基本单位是「行」＝左标签 / 右控件。同一面板内所有
-        控件共用一个右边界（.settings-row-control 统一 justify-self:end，
-        Select 统一 --settings-control-w），也就是尾缘对齐。
+        控件共用一个右边界（.settings-row-control 统一 justify-self:end）。
      2) 每分组一个容器——分组外壳 .settings-section 是唯一容器，用
         --surface-raised 底色 + 圆角 12 表达，桌面端用留白区分设置行。
      3) 选中态只用一个强调色——accent-soft 底 + 强调色文字 + 对勾，
@@ -24,7 +23,7 @@
   /* 外壳圆角 12 与内边距 4 的差值 = --radius-sm(8)，保证内外圆角同心 */
   --settings-group-radius: var(--radius-lg);
   --settings-group-pad: var(--space-1);
-  /* 控件列宽度单点：同一面板内所有 Select 等宽，尾缘自然对齐 */
+  /* 行内输入宽度与移动端的下拉宽度。 */
   --settings-control-w: 176px;
   --settings-row-h: 40px;
 }
@@ -32,7 +31,7 @@
 .settings-dialog-desktop {
   --settings-content-pad: var(--space-6);
   --settings-control-w: 192px;
-  --settings-row-h: 48px;
+  --settings-select-max: 112px;
 }
 
 .settings-dialog .dialog-card {
@@ -192,26 +191,14 @@
 }
 
 .settings-content-head {
-  display: grid;
   flex: none;
-  gap: 4px;
-  padding: 20px var(--settings-content-pad) 16px;
-}
-
-.settings-content-head h3 {
   margin: 0;
+  padding: 18px var(--settings-content-pad) var(--space-2);
   color: var(--text-primary);
   font-size: 22px;
   font-weight: 700;
   line-height: 29px;
   letter-spacing: 0;
-}
-
-.settings-content-desc {
-  margin: 0;
-  color: var(--text-2);
-  font-size: 13px;
-  line-height: 20px;
 }
 
 .settings-content-scroll {
@@ -221,24 +208,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 16px var(--settings-content-pad) 24px;
-}
-
-.settings-empty-search {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 10px;
-  padding: var(--settings-content-pad);
-  color: var(--text-2);
-  font-size: 13px;
-  text-align: center;
-}
-
-.settings-empty-search svg {
-  width: 22px;
-  height: 22px;
-  color: var(--accent);
+  padding: var(--space-2) var(--settings-content-pad) var(--space-6);
 }
 
 .settings-panel {
@@ -254,7 +224,7 @@
   padding: 12px 16px;
 }
 
-/* 设置内按钮紧凑化：30px 高 / 12.5px 字，与列表页 36px 主按钮区分开 */
+/* 设置内的基础按钮规格。桌面端的短操作与选择器共用紧凑尺寸。 */
 .settings-dialog .btn-secondary,
 .settings-dialog .btn-primary,
 .settings-dialog .btn-danger-solid {
@@ -262,6 +232,27 @@
   gap: 6px;
   padding: 0 12px;
   font-size: 12px;
+  line-height: 18px;
+}
+
+.settings-dialog-desktop
+  .dialog-card
+  :is(
+    .select-trigger,
+    .select-option,
+    .segmented-option,
+    .settings-data-button,
+    .settings-data-select,
+    .settings-ghost-button,
+    .settings-reset-button,
+    .btn-secondary,
+    .btn-primary,
+    .btn-danger-solid
+  ) {
+  min-height: var(--control-sm);
+  border-radius: 6px;
+  padding: 0 var(--space-2);
+  font-size: 12.5px;
   line-height: 18px;
 }
 
@@ -276,10 +267,8 @@
 }
 
 .settings-dialog-desktop .settings-footer > .btn-secondary {
-  min-height: var(--control-lg);
   border-color: transparent;
   background: var(--accent-soft);
-  padding-inline: 16px;
   color: var(--accent);
 }
 
@@ -335,8 +324,7 @@
 }
 
 /* 非桌面设置页的行间分隔。 */
-.settings-row + .settings-row::before,
-.settings-choice-strip + .settings-row::before {
+.settings-row + .settings-row::before {
   content: "";
   position: absolute;
   top: 0;
@@ -385,7 +373,7 @@
 }
 
 .settings-dialog-desktop .settings-section-title {
-  padding: 10px 12px 5px;
+  padding: 8px 12px 4px;
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 600;
@@ -394,11 +382,19 @@
 }
 
 .settings-dialog-desktop .settings-row {
-  padding-block: 7px;
+  min-height: var(--settings-row-h);
+  padding-block: 6px;
 }
 
-.settings-dialog-desktop .settings-row-copy {
-  gap: 3px;
+.settings-dialog-desktop .settings-row-desc {
+  display: none;
+}
+
+.settings-dialog-desktop .settings-row-copy:has(> .settings-row-value) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
 }
 
 .settings-dialog-desktop .settings-row-label {
@@ -408,13 +404,19 @@
   line-height: 20px;
 }
 
-.settings-dialog-desktop :is(.settings-row-desc, .settings-section-hint) {
+.settings-dialog-desktop :is(.settings-row-value, .settings-section-hint) {
   color: var(--text-2);
   font-size: 12px;
   line-height: 18px;
 }
 
-/* 控件列：默认贴右缘；Select 统一 176px 宽 ⇒ 同面板内宽度与右边界都一致 */
+.settings-dialog-mobile .settings-row-value {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+/* 控件列默认贴右缘。 */
 .settings-row-control {
   display: flex;
   min-width: 0;
@@ -426,6 +428,42 @@
 
 .settings-row-control > .select-root {
   width: var(--settings-control-w);
+}
+
+.settings-dialog-desktop .settings-row-control > .select-root {
+  width: max-content;
+  max-width: var(--settings-select-max);
+}
+
+.settings-dialog-desktop .settings-row-control > .segmented-control {
+  width: max-content;
+  max-width: 100%;
+  gap: 2px;
+}
+
+.settings-dialog-desktop .segmented-control.is-icon-only {
+  border: 0;
+  background: var(--hover);
+}
+
+.settings-dialog-desktop .segmented-option {
+  flex: 0 1 auto;
+}
+
+.settings-dialog-desktop .segmented-control.is-icon-only .segmented-option {
+  width: var(--control-md);
+  padding: 0;
+}
+
+.segmented-control.is-icon-only .segmented-option.selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.segmented-control.is-icon-only .segmented-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .settings-dialog-desktop
@@ -440,10 +478,9 @@
 }
 
 .settings-dialog-desktop .select-trigger {
-  min-height: var(--control-lg);
+  gap: 6px;
   border-color: transparent;
   background: var(--hover);
-  padding-inline: 10px;
 }
 
 .settings-dialog-desktop .select-trigger > span:not(.select-dot) {
@@ -475,6 +512,8 @@
 }
 
 .settings-dialog-desktop .select-chevron {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   color: var(--text-2);
 }
 
@@ -483,16 +522,20 @@
 }
 
 .settings-dialog-desktop .select-panel {
+  right: 0;
+  left: auto;
+  width: max-content;
   border-color: var(--pop-line);
-  border-radius: var(--radius-lg);
+  border-radius: 10px;
   background: var(--pop);
   backdrop-filter: none;
   padding: 4px;
   box-shadow: var(--shadow-card);
 }
 
-.settings-dialog-desktop .select-option {
-  min-height: var(--control-md);
+.settings-dialog-desktop .select-option > span:not(.select-dot) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .settings-dialog-desktop .select-option.highlighted {
@@ -504,11 +547,11 @@
   font-weight: 600;
 }
 
-.settings-row-control.is-wide {
+.settings-dialog-mobile .settings-row-control.is-wide {
   width: 240px;
 }
 
-/* 行内文本框（专注时长 / WebDAV 地址 / 用户名 …）与 Select 同一档体量 */
+/* 行内文本框（专注时长 / WebDAV 地址 / 用户名 …） */
 .settings-row-control input[type="number"],
 .settings-row-control input[type="text"],
 .settings-row-control input[type="url"],
@@ -633,56 +676,192 @@
   line-height: 16px;
 }
 
-/* 导出：Select 撑满控件列，导出按钮固定宽度钉在右端 */
-.settings-row-control .settings-export-select {
-  flex: 1;
-}
-
-.settings-export-select .select-panel {
-  right: 0;
-  left: auto;
-  max-width: 240px;
-}
-
-.settings-export-btn {
-  min-width: 74px;
-}
-
-/* 备份列表下拉：原生 select，与 .select-trigger 同规格 */
-.settings-backup-select {
+/* 数据与备份 */
+.settings-data-row-heading {
+  display: flex;
   min-width: 0;
-  min-height: var(--control-md);
-  flex: 1;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  outline: none;
-  background: var(--bg-tertiary);
-  padding: 0 8px;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-data-row-heading > svg {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  flex: none;
+  color: var(--text-2);
+}
+
+.settings-data-button,
+.settings-data-select {
+  border: 0;
+  background: var(--hover);
   color: var(--text-1);
   font-family: inherit;
-  font-size: 13px;
-  line-height: 19px;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
 }
 
-.settings-backup-select:focus {
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+.settings-data-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-/* 导入预览：分组内的内容块（文件名 + 计数 + 勾选项 + 导入按钮） */
+.settings-dialog-desktop .settings-data-button.is-icon-only {
+  min-width: var(--control-sm);
+  background: transparent;
+  padding: 0;
+  color: var(--text-2);
+}
+
+.settings-data-button.is-confirm {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+:is(.settings-data-button, .settings-data-select):hover:not(:disabled) {
+  background: var(--hover-strong);
+  color: var(--text-1);
+}
+
+.settings-data-button.is-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 24%, var(--mica));
+  color: var(--accent);
+}
+
+:is(.settings-data-button, .settings-data-select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+:is(.settings-data-button, .settings-data-select):disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.settings-data-select {
+  width: var(--settings-select-max);
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.settings-export-format {
+  width: auto;
+  field-sizing: content;
+}
+
+/* 原生选项层可跨过设置内容区的滚动裁切。 */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .settings-export-format,
+  .settings-export-format::picker(select) {
+    appearance: base-select;
+  }
+
+  .settings-export-format {
+    align-items: center;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .settings-export-format:open:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .settings-export-format::picker-icon {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    color: inherit;
+    transform: translateY(-1px) rotate(45deg);
+    content: "";
+  }
+
+  .settings-export-format:open::picker-icon {
+    transform: translateY(1px) rotate(225deg);
+  }
+
+  .settings-export-format::picker(select) {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: none;
+    min-width: 120px;
+    margin-block: 4px;
+    border: 1px solid var(--pop-line);
+    border-radius: 10px;
+    background: var(--pop);
+    padding: 4px;
+    color: var(--text-1);
+    box-shadow: var(--shadow-card);
+  }
+
+  .settings-export-format option {
+    min-height: var(--control-sm);
+    align-items: center;
+    gap: 8px;
+    border-radius: 6px;
+    padding: 0 8px;
+    cursor: pointer;
+  }
+
+  .settings-export-format option:hover {
+    background: var(--hover);
+  }
+
+  .settings-export-format option:checked {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .settings-export-format option:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+
+  .settings-export-format option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-export-format::picker-icon {
+      transition: transform var(--motion-fast) var(--ease-standard);
+    }
+
+    .settings-export-format::picker(select) {
+      transition: opacity var(--motion-fast) var(--ease-out);
+    }
+
+    @starting-style {
+      .settings-export-format:open::picker(select) {
+        opacity: 0;
+      }
+    }
+  }
+}
+
 .settings-import-preview {
   display: grid;
-  gap: 8px;
-  margin: 4px 12px 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 12px 8px;
   border-radius: var(--radius-sm);
-  background: var(--bg-tertiary);
-  padding: 12px;
+  background: var(--hover);
+  padding: 10px 12px;
 }
 
 .settings-import-preview-head {
   display: grid;
   min-width: 0;
-  gap: 1px;
+  grid-column: 1 / -1;
+  gap: 2px;
 }
 
 .settings-import-preview-head .settings-row-label {
@@ -694,11 +873,12 @@
 .settings-import-picks {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 4px 12px;
 }
 
 .settings-import-pick {
   display: inline-flex;
+  min-height: 26px;
   align-items: center;
   gap: 6px;
   color: var(--text-2);
@@ -712,9 +892,9 @@
   accent-color: var(--accent);
 }
 
-.settings-import-preview-actions {
-  display: flex;
-  justify-content: flex-end;
+.settings-import-pick:has(input:disabled) {
+  color: var(--text-3);
+  cursor: default;
 }
 
 /* 同步配置的容器已退役（2026-11-03）：外壳只允许 .settings-section 一个，
@@ -986,11 +1166,6 @@
     --settings-control-w: min(152px, 42vw);
   }
 
-  .settings-dialog-desktop .settings-choice-strip {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
   .settings-dialog .dialog-card {
     width: min(92vw, 430px);
     height: min(82dvh, calc(var(--app-viewport-height, 100dvh) - 28px));
@@ -1059,21 +1234,13 @@
   }
 
   .settings-content-head {
-    gap: 3px;
-    padding-block: 12px 10px;
-  }
-
-  .settings-content-head h3 {
+    padding-block: 12px 6px;
     font-size: 19px;
     line-height: 26px;
   }
 
   .settings-content-scroll {
-    padding-block: 12px 16px;
-  }
-
-  .settings-dialog-desktop .settings-row-control.is-wide {
-    width: min(240px, 44vw);
+    padding-block: 6px 16px;
   }
 
   .settings-panel {
@@ -1088,16 +1255,15 @@
     margin-left: 0;
   }
 
-  /* 窄屏：带值控件（下拉 / 输入 / 字体 / 分段）的行改为上下两段，否则标签会被
-     压成省略号；开关与整行动作仍保持左右同排 */
+  /* 窄屏输入框和分段选择占两行，桌面端紧凑下拉沿用左右布局。 */
   .settings-row {
     min-height: 52px;
   }
 
-  .settings-row:has(.select-root),
+  .settings-dialog-mobile .settings-row:has(.select-root),
   .settings-row:has(.font-picker),
-  .settings-row:has(input),
-  .settings-row:has(.segmented-control),
+  .settings-row:has(input:not([type="radio"])),
+  .settings-row:has(.segmented-control:not(.is-icon-only)),
   .settings-row:has(.accent-swatches) {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
@@ -1105,9 +1271,12 @@
     padding: 8px 12px;
   }
 
-  .settings-row:has(.select-root) > .settings-row-control,
-  .settings-row:has(input) > .settings-row-control,
-  .settings-row:has(.segmented-control) > .settings-row-control,
+  .settings-dialog-mobile
+    .settings-row:has(.select-root)
+    > .settings-row-control,
+  .settings-row:has(input:not([type="radio"])) > .settings-row-control,
+  .settings-row:has(.segmented-control:not(.is-icon-only))
+    > .settings-row-control,
   .settings-row:has(.accent-swatches) > .settings-row-control {
     width: 100%;
     justify-self: stretch;
@@ -1123,10 +1292,13 @@
 
   .settings-dialog .dialog-footer .btn-secondary {
     width: auto;
+  }
+
+  .settings-dialog-mobile .dialog-footer .btn-secondary {
     min-width: 92px;
   }
 
-  .settings-dialog .sync-actions button {
+  .settings-dialog-mobile .sync-actions button {
     min-height: 44px;
   }
 
@@ -1202,6 +1374,10 @@
 
 .settings-update-card .settings-list-label {
   color: var(--accent-hover);
+}
+
+.settings-dialog-desktop .settings-update-card > .btn-primary {
+  justify-self: end;
 }
 
 @keyframes settings-spin {
@@ -1433,11 +1609,7 @@
 
 /* === 桌面便签个性化（设置 → 外观，方案 docs/widget-personalization-plan.md §4） ===
    纸面 token 全部来自 widget.css（2026-09-08 收敛：海蓝即 :root 默认，主题块已删）。
-   2026-08-29 用户定稿：不设整块纸面预览——纸面/字体的真实效果以桌面小窗本体为
-   预览（改动经 widget-settings-changed 广播实时生效）；设置里只保留 48px 高的
-   微缩瓦片，供「选哪一个主题」这一件事辨认材质。
-   2026-11-03 结构级重构：主题瓦片走 .settings-choice-strip（无边框，选中态只用
-   一个强调色 + 角标对勾），磨砂浓度与字体改回设置行。 */
+   设置里的色样用于辨认材质，纸面与字体的实际效果以桌面便签为准。 */
 
 /* 便签字体：行内预设与可展开的已安装字体预览。 */
 
@@ -1583,97 +1755,45 @@
   }
 }
 
-/* 便签主题瓦片的预览（微缩便签）：瓦片样式走 .settings-choice 一套，
-   这里只管便签自身的纸面与墨线。 */
+/* 便签主题色样跟随当前磨砂浓度。 */
 .note-theme-mini-note {
   display: flex;
+  width: 26px;
+  height: 20px;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  width: 100%;
-  height: 100%;
-  padding: 0 6px;
-  border-radius: 6px;
+  gap: 3px;
+  border-radius: 5px;
+  padding: 0 5px;
 }
 
-/* 海蓝微缩便签 */
 [data-note-theme="sky"] .note-theme-mini-note {
-  background: linear-gradient(180deg, #e8f1fa 0%, #dce9f7 50%, #cfe0f2 100%);
-  box-shadow:
-    inset 0 0 0 1px rgba(43, 58, 77, 0.16),
-    0 2px 6px rgba(0, 0, 0, 0.08);
+  --note-swatch-ink: #2f5d8a;
+  background: linear-gradient(160deg, #e4effb, #b6d4ef);
+  box-shadow: inset 0 0 0 1px rgba(43, 58, 77, 0.16);
 }
 
-/* 磨砂微缩便签：深色透明毛玻璃 + 1px 晶莹高光边框。
-   纸面 alpha 跟随「磨砂浓度」滑杆（--note-glass-alpha 由色卡内联注入），
-   让拖动滑杆时色卡同步变化；系数在 α=0.5 时与原硬编码值逐像素一致
-   （顶 0.7 / 底 0.85），α=1 时溢出由 rgba() 自行截断。 */
 [data-note-theme="glass"] .note-theme-mini-note {
-  --note-preview-alpha-top: calc(0.5 + var(--note-glass-alpha, 0.5) * 0.4);
-  --note-preview-alpha-bottom: calc(0.65 + var(--note-glass-alpha, 0.5) * 0.4);
-  background: linear-gradient(
-    180deg,
-    rgba(24, 30, 42, var(--note-preview-alpha-top)) 0%,
-    rgba(14, 18, 28, var(--note-preview-alpha-bottom)) 100%
-  );
-  backdrop-filter: blur(8px);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 4px 12px rgba(0, 0, 0, 0.25);
+  --note-swatch-ink: #eef2f7;
+  background: rgba(18, 24, 36, calc(0.6 + var(--note-glass-alpha) * 0.4));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
 }
 
-/* 浅色磨砂微缩便签：浅色透明纸面 + 深墨线（2026-11-02）。
-   同样跟随滑杆；α=0.5 时与原值一致（顶 0.82 / 底 0.9）。 */
 [data-note-theme="frost"] .note-theme-mini-note {
-  --note-preview-alpha-top: calc(0.6 + var(--note-glass-alpha, 0.5) * 0.44);
-  --note-preview-alpha-bottom: calc(0.68 + var(--note-glass-alpha, 0.5) * 0.44);
-  background: linear-gradient(
-    180deg,
-    rgba(249, 251, 253, var(--note-preview-alpha-top)) 0%,
-    rgba(232, 240, 249, var(--note-preview-alpha-bottom)) 100%
-  );
-  backdrop-filter: blur(8px);
-  box-shadow:
-    inset 0 0 0 1px rgba(31, 41, 55, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 4px 12px rgba(15, 23, 42, 0.14);
+  --note-swatch-ink: #535e6f;
+  background: rgba(239, 242, 247, calc(0.65 + var(--note-glass-alpha) * 0.35));
+  box-shadow: inset 0 0 0 1px rgba(31, 41, 55, 0.14);
 }
 
-/* 微缩线条 */
 .note-theme-mini-line {
   height: 2px;
   border-radius: 2px;
-  opacity: 0.75;
+  background: var(--note-swatch-ink);
+  opacity: 0.52;
 }
 
-[data-note-theme="sky"] .note-theme-mini-line {
-  background: #2b3a4d;
-}
-
-[data-note-theme="sky"] .note-theme-mini-line.is-title {
+.note-theme-mini-line.is-title {
   width: 65%;
-  background: #2f5d8a;
-  opacity: 1;
-}
-
-[data-note-theme="glass"] .note-theme-mini-line {
-  background: rgba(240, 246, 252, 0.7);
-}
-
-[data-note-theme="glass"] .note-theme-mini-line.is-title {
-  width: 65%;
-  background: #ffffff;
-  opacity: 1;
-}
-
-[data-note-theme="frost"] .note-theme-mini-line {
-  background: rgba(31, 41, 55, 0.68);
-}
-
-[data-note-theme="frost"] .note-theme-mini-line.is-title {
-  width: 65%;
-  background: #1e4f7a;
   opacity: 1;
 }
 
@@ -1784,53 +1904,37 @@
   margin-right: auto;
 }
 
-/* 便签主题以材质样片、标题和选中标记横向排列。 */
-.settings-choice-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 4px 12px 8px;
+/* 便签主题的行内色样。 */
+.note-theme-picker {
+  display: flex;
+  gap: 4px;
 }
 
-.settings-choice {
+.note-theme-option {
   position: relative;
   display: grid;
-  min-height: var(--settings-row-h);
-  grid-template-columns: var(--control-md) minmax(0, 1fr) var(--icon-md);
-  align-items: center;
-  gap: 8px;
-  border: 0;
+  width: 38px;
+  height: var(--control-lg);
+  place-items: center;
   border-radius: var(--radius-sm);
-  background: transparent;
-  padding: 6px 10px;
-  color: var(--text-2);
-  text-align: left;
   cursor: pointer;
-  transition:
-    background-color var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
+  transition: background-color var(--motion-fast) var(--ease-standard);
 }
 
-.settings-choice:hover {
+.note-theme-option:hover {
   background: var(--hover);
-  color: var(--text-1);
 }
 
-.settings-choice.is-on {
+.note-theme-option:has(input:checked) {
   background: var(--accent-soft);
-  color: var(--text-1);
 }
 
-/* label + 隐藏 radio 版本（便签主题）：焦点只在键盘导航时画到瓦片上。
-   用 :focus-within 会让鼠标点击也留下描边（点 label 会把焦点交给 radio），
-   所以收窄到「radio 自己处于 focus-visible」——鼠标点击时 Chromium 不判定
-   focus-visible，方向键/ Tab 进入才会亮。 */
-.settings-choice:has(input:focus-visible) {
+.note-theme-option:has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-.settings-choice input {
+.note-theme-option input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1844,38 +1948,26 @@
   pointer-events: none;
 }
 
-.settings-choice-preview {
-  display: block;
-  width: var(--control-md);
-  height: var(--control-md);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--bg-tertiary);
-}
-
-.settings-choice-title {
-  color: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 17px;
-}
-
-.settings-choice.is-on .settings-choice-title {
-  color: var(--accent-hover);
-}
-
-.settings-choice-check {
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--accent);
+.note-theme-check {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  padding: 1px;
+  color: var(--on-accent);
+  stroke-width: 2.75;
+  pointer-events: none;
   opacity: 0;
-  transform: scale(0.7);
+  transform: scale(0.8);
   transition:
     opacity var(--motion-fast) var(--ease-standard),
     transform var(--motion-fast) var(--ease-spring);
 }
 
-.settings-choice.is-on .settings-choice-check {
+.note-theme-option:has(input:checked) .note-theme-check {
   opacity: 1;
   transform: none;
 }
@@ -2060,18 +2152,6 @@
   color: var(--text-3);
 }
 
-.settings-dialog-desktop .settings-search {
-  height: var(--control-lg);
-  margin-bottom: var(--space-3);
-  color: var(--text-2);
-  transition: border-color var(--motion-fast) var(--ease-standard);
-}
-
-.settings-dialog-desktop .settings-search:focus-within {
-  border-color: var(--accent-line);
-}
-
-.settings-dialog-desktop .settings-search input::placeholder,
 .settings-dialog-desktop .settings-reset-button:not(:hover) {
   color: var(--text-2);
 }

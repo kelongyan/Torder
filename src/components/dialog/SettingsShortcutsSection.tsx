@@ -31,7 +31,6 @@ export function SettingsShortcutsSection() {
           ))}
         </div>
       ))}
-      <p className="settings-section-hint">快捷键自定义 · 暂未开放</p>
     </section>
   );
 }

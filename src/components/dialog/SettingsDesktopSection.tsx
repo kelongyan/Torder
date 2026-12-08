@@ -194,10 +194,7 @@ export function SettingsDesktopSection({
     <section className="settings-section">
       <h3 className="settings-section-title">桌面与启动</h3>
       <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">开机自启动</span>
-          <span className="settings-row-desc">随系统启动，静默驻留托盘</span>
-        </div>
+        <span className="settings-row-label">开机自启动</span>
         <div className="settings-row-control">
           <ToggleSwitch
             checked={launchAtStartup}
@@ -208,12 +205,7 @@ export function SettingsDesktopSection({
         </div>
       </div>
       <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">桌面便签</span>
-          <span className="settings-row-desc">
-            在桌面显示一张随时可写的便签
-          </span>
-        </div>
+        <span className="settings-row-label">桌面便签</span>
         <div className="settings-row-control">
           <ToggleSwitch
             checked={widgetEnabled}
@@ -224,12 +216,7 @@ export function SettingsDesktopSection({
         </div>
       </div>
       <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">便签双击编辑</span>
-          <span className="settings-row-desc">
-            双击条目改标题：Enter 保存，Esc 取消；右键条目可转到主窗改详细内容
-          </span>
-        </div>
+        <span className="settings-row-label">便签双击编辑</span>
         <div className="settings-row-control">
           <ToggleSwitch
             checked={widgetDblEdit}
@@ -240,12 +227,7 @@ export function SettingsDesktopSection({
         </div>
       </div>
       <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">桌面时钟</span>
-          <span className="settings-row-desc">
-            单击数字开始专注；点悬浮铅笔改时长；专注中空格暂停、Esc 结束
-          </span>
-        </div>
+        <span className="settings-row-label">桌面时钟</span>
         <div className="settings-row-control">
           <ToggleSwitch
             checked={clockEnabled}
@@ -278,12 +260,7 @@ export function SettingsDesktopSection({
         </div>
       </div>
       <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">专注时长</span>
-          <span className="settings-row-desc">
-            {FOCUS_MIN_MINUTES}–{FOCUS_MAX_MINUTES} 分钟，专注进行中不可改
-          </span>
-        </div>
+        <span className="settings-row-label">专注时长</span>
         <div className="settings-row-control">
           <input
             type="number"

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { saveAppSetting } from "../../services/settingsService";
 import type {
   AccentPreference,
@@ -6,7 +7,11 @@ import type {
   ThemePreference,
 } from "../../types/settings";
 import type { ToastKind } from "../../types/ui";
-import { SegmentedControl } from "../common/SegmentedControl";
+import { isMobile } from "../../utils/platform";
+import {
+  SegmentedControl,
+  type SegmentedOption,
+} from "../common/SegmentedControl";
 import { SettingsWidgetAppearanceSection } from "./SettingsWidgetAppearanceSection";
 
 /**
@@ -18,14 +23,16 @@ import { SettingsWidgetAppearanceSection } from "./SettingsWidgetAppearanceSecti
  * 面板由此前的 4 个分节、11 个描边盒收敛为「界面 + 桌面便签」两个分组。
  */
 
-const THEME_OPTIONS: Array<{
-  value: ThemePreference;
-  label: string;
-}> = [
-  { value: "light", label: "浅色" },
-  { value: "dark", label: "深色" },
-  { value: "system", label: "跟随系统" },
+const THEME_OPTIONS: SegmentedOption<ThemePreference>[] = [
+  { value: "light", label: "浅色", icon: Sun },
+  { value: "dark", label: "深色", icon: Moon },
+  { value: "system", label: "跟随系统", icon: Monitor },
 ];
+
+const THEME_TEXT_OPTIONS = THEME_OPTIONS.map(({ value, label }) => ({
+  value,
+  label,
+}));
 
 const ACCENT_SWATCHES: Array<{ value: AccentPreference; color: string }> = [
   { value: "blue", color: "#6e9bff" },
@@ -45,6 +52,8 @@ export function SettingsAppearanceSection({
   onSettingsChange: (settings: AppSettings) => void;
   onToast: (message: string, type: ToastKind) => void;
 }) {
+  const desktop = !isMobile();
+
   /**
    * 其余 pane 的通用落盘模式（saveAppSetting + onSettingsChange + 失败 toast）。
    * 修复 F2 回归：主题卡片与强调色板此前只更新内存 state，重启后回默认值。
@@ -85,12 +94,17 @@ export function SettingsAppearanceSection({
         <h3 className="settings-section-title">界面</h3>
         <div className="settings-row">
           <span className="settings-row-label">应用主题</span>
-          <div className="settings-row-control is-wide">
-            <SegmentedControl
+          <div
+            className={
+              desktop ? "settings-row-control" : "settings-row-control is-wide"
+            }
+          >
+            <SegmentedControl<ThemePreference>
               value={settings.theme}
-              options={THEME_OPTIONS}
+              options={desktop ? THEME_OPTIONS : THEME_TEXT_OPTIONS}
               onChange={handleThemeChange}
               ariaLabel="应用主题"
+              iconOnly={desktop}
             />
           </div>
         </div>
