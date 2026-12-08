@@ -89,16 +89,14 @@ function runScenario(count: number) {
     const result = filterAndSortTasks(tasks, {
       scope: { kind: "view", view: "all" },
       query: "",
-      sortBy: "priority",
       showCompleted: true,
     });
     expect(result.length).toBe(count);
   });
-  time("文本搜索「review」+ priority 排序", () => {
+  time("文本搜索「review」", () => {
     const result = filterAndSortTasks(tasks, {
       scope: { kind: "view", view: "all" },
       query: "review",
-      sortBy: "priority",
       showCompleted: false,
     });
     expect(result.length).toBeGreaterThan(0);
@@ -107,7 +105,6 @@ function runScenario(count: number) {
     filterAndSortTasks(tasks, {
       scope: { kind: "view", view: "planned" },
       query: "pr-",
-      sortBy: "date",
       showCompleted: false,
     });
   });
@@ -115,7 +112,6 @@ function runScenario(count: number) {
     filterAndSortTasks(tasks, {
       scope: { kind: "view", view: "no-date" },
       query: "",
-      sortBy: "created",
       showCompleted: false,
     });
   });

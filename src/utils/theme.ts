@@ -16,23 +16,36 @@ export function applyAccentPreference(accent: AccentPreference): void {
 }
 
 export function applyThemePreference(theme: ThemePreference): () => void {
+  const root = document.documentElement;
   const media = window.matchMedia("(prefers-color-scheme: dark)");
+  let materialRequest = 0;
 
   function apply() {
     const dark = theme === "dark" || (theme === "system" && media.matches);
-    document.documentElement.classList.toggle("dark", dark);
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    root.classList.toggle("dark", dark);
+    root.dataset.theme = dark ? "dark" : "light";
     // 便签「跟随应用」主题的两个数据源：首帧缓存 + 跨窗口广播
     cacheAppTheme(dark);
     broadcastAppTheme(dark);
     if (isTauri()) {
-      void invoke("set_window_material_theme", { dark }).catch(() => {
-        // CSS glass remains the visual fallback when native Mica is unavailable.
-      });
+      const request = ++materialRequest;
+      void invoke<boolean>("set_window_material_theme", { dark })
+        .catch(() => false)
+        .then((applied) => {
+          if (
+            request === materialRequest &&
+            root.hasAttribute("data-desktop-main")
+          ) {
+            root.toggleAttribute("data-native-mica", applied === true);
+          }
+        });
     }
   }
 
   apply();
   if (theme === "system") media.addEventListener("change", apply);
-  return () => media.removeEventListener("change", apply);
+  return () => {
+    materialRequest++;
+    media.removeEventListener("change", apply);
+  };
 }

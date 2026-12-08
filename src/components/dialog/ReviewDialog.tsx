@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { CalendarCheck, CheckCircle2, ArrowRightToLine } from "lucide-react";
+import {
+  ArrowRightToLine,
+  CalendarCheck,
+  CheckCircle2,
+  CirclePlus,
+  Clock,
+  ClockAlert,
+} from "lucide-react";
 import { DialogShell } from "./DialogShell";
 import type { PresencePhase } from "../../hooks/usePresence";
 import type { Task } from "../../types/database";
@@ -14,12 +21,42 @@ import {
 } from "../../utils/taskStats";
 import { useTaskStore } from "../../stores/taskStore";
 
-/**
- * 每日回顾（阶段 C / T-04 打样）：三统计卡 + 近 7 日趋势 + 今日双栏 +
- * 一键顺延逾期。统计口径全部来自 taskStats（唯一实现，供 T-06 复用）。
- * 顺延逐条走 store.patchTask（乐观更新），完成后回调 onShiftsApplied 由
- * App 弹 toast；数据源 tasks 由调用方传入，随 store 更新自动重渲染。
- */
+function ReviewTaskList({
+  tasks,
+  limit = tasks.length,
+  showDueAt = false,
+}: {
+  tasks: Task[];
+  limit?: number;
+  showDueAt?: boolean;
+}) {
+  if (tasks.length === 0) return <p className="review-empty">暂无</p>;
+
+  return (
+    <ul className="review-list">
+      {tasks.slice(0, limit).map((task) => (
+        <li key={task.id} className="review-item">
+          <span className="review-item-title">{task.title}</span>
+          {showDueAt && task.dueAt && (
+            <time className="review-item-meta" dateTime={task.dueAt}>
+              {new Date(task.dueAt).toLocaleString("zh-CN", {
+                month: "numeric",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </time>
+          )}
+        </li>
+      ))}
+      {tasks.length > limit && (
+        <li className="review-item review-item--more">
+          另有 {tasks.length - limit} 项
+        </li>
+      )}
+    </ul>
+  );
+}
 
 export function ReviewDialog({
   tasks,
@@ -67,9 +104,10 @@ export function ReviewDialog({
   }
 
   const maxTrend = Math.max(
-    1,
     ...trend.map((day) => Math.max(day.completed, day.created)),
   );
+  const trendScale = maxTrend || 1;
+  const hasOverdue = overdue.length > 0;
 
   return (
     <DialogShell
@@ -77,75 +115,95 @@ export function ReviewDialog({
       icon={CalendarCheck}
       width="560px"
       presence={presence}
+      overlayClassName="review-dialog"
       onClose={onClose}
     >
-      <div className="dialog-form">
-        <div className="review-cards">
-          <div className="review-card">
-            <span className="review-card-label">今日完成</span>
-            <span className="review-card-value">{completed.length}</span>
+      <div className="dialog-form review-body">
+        <dl className="review-stats">
+          <div>
+            <dt>
+              <CheckCircle2 aria-hidden="true" className="review-completed" />
+              今日完成
+            </dt>
+            <dd>{completed.length}</dd>
           </div>
-          <div className="review-card">
-            <span className="review-card-label">今日新增</span>
-            <span className="review-card-value">{created}</span>
+          <div>
+            <dt>
+              <CirclePlus aria-hidden="true" className="review-created" />
+              今日新增
+            </dt>
+            <dd>{created}</dd>
           </div>
-          <div className="review-card review-card--danger">
-            <span className="review-card-label">今日逾期</span>
-            <span className="review-card-value">{overdue.length}</span>
+          <div className={hasOverdue ? "review-overdue" : undefined}>
+            <dt>
+              <ClockAlert aria-hidden="true" />
+              当前逾期
+            </dt>
+            <dd>{overdue.length}</dd>
           </div>
-        </div>
+        </dl>
 
-        <div className="review-trend">
-          <div className="settings-list-label">近 7 日</div>
-          <div className="review-trend-bars">
-            {trend.map((day) => (
-              <div key={day.key} className="review-trend-col">
-                <div
-                  className="review-trend-bar"
-                  title={`完成 ${day.completed} · 新增 ${day.created}`}
-                  style={{
-                    height: `${Math.max(
-                      4,
-                      Math.round(
-                        (Math.max(day.completed, day.created) / maxTrend) * 56,
-                      ),
-                    )}px`,
-                  }}
-                />
-                <span className="review-trend-label">{day.label}</span>
-              </div>
-            ))}
+        <section className="review-history">
+          <div className="review-section-head">
+            <h3 className="review-heading">近 7 日趋势</h3>
+            <div className="review-trend-legend" aria-hidden="true">
+              <span>
+                <span className="review-trend-swatch review-completed" />
+                完成
+              </span>
+              <span>
+                <span className="review-trend-swatch review-created" />
+                新增
+              </span>
+            </div>
           </div>
-        </div>
+          <div className="review-trend">
+            <div className="review-trend-scale" aria-hidden="true">
+              <span>{maxTrend > 0 ? maxTrend : null}</span>
+              <span>0</span>
+            </div>
+            <div className="review-trend-plot">
+              <ol className="review-trend-days">
+                {trend.map((day) => {
+                  const counts = `完成 ${day.completed} 项，新增 ${day.created} 项`;
+                  return (
+                    <li key={day.key} title={counts}>
+                      <div className="review-trend-pair" aria-hidden="true">
+                        <span
+                          className="review-trend-bar review-completed"
+                          style={{
+                            height: `${(day.completed / trendScale) * 100}%`,
+                          }}
+                        />
+                        <span
+                          className="review-trend-bar review-created"
+                          style={{
+                            height: `${(day.created / trendScale) * 100}%`,
+                          }}
+                        />
+                      </div>
+                      <time
+                        dateTime={day.key}
+                        aria-current={day.key === todayKey ? "date" : undefined}
+                      >
+                        {day.label}
+                      </time>
+                      <span className="visually-hidden">{counts}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+              {maxTrend === 0 && (
+                <p className="review-trend-empty">暂无完成或新增</p>
+              )}
+            </div>
+          </div>
+        </section>
 
-        <div className="review-sections">
-          <div className="settings-list-label">逾期待办</div>
-          {overdue.length === 0 ? (
-            <p className="settings-section-hint">没有逾期的任务。</p>
-          ) : (
-            <>
-              <ul className="review-list">
-                {overdue.slice(0, 8).map((task) => (
-                  <li key={task.id} className="review-item">
-                    <span className="review-item-title">{task.title}</span>
-                    <span className="review-item-meta">
-                      {task.dueAt
-                        ? new Date(task.dueAt).toLocaleString("zh-CN", {
-                            month: "numeric",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : ""}
-                    </span>
-                  </li>
-                ))}
-                {overdue.length > 8 && (
-                  <li className="review-item review-item--more">
-                    另有 {overdue.length - 8} 项
-                  </li>
-                )}
-              </ul>
+        <section>
+          <div className="review-section-head">
+            <h3 className="review-heading">逾期待办</h3>
+            {hasOverdue && (
               <button
                 type="button"
                 className="btn-secondary btn-sm"
@@ -155,43 +213,26 @@ export function ReviewDialog({
                 <ArrowRightToLine aria-hidden="true" className="icon-sm" />
                 全部顺延到明天
               </button>
-            </>
-          )}
-        </div>
-
-        <div className="review-sections">
-          <div className="settings-list-label">今日双栏</div>
-          <div className="review-duo">
-            <div>
-              <div className="review-duo-head">
-                <CheckCircle2 aria-hidden="true" className="icon-sm" />
-                已完成
-              </div>
-              <ul className="review-list">
-                {completed.slice(0, 6).map((task) => (
-                  <li key={task.id} className="review-item">
-                    {task.title}
-                  </li>
-                ))}
-                {completed.length === 0 && (
-                  <li className="review-item review-item--empty">暂无</li>
-                )}
-              </ul>
-            </div>
-            <div>
-              <div className="review-duo-head">今日到期</div>
-              <ul className="review-list">
-                {dueToday.map((task) => (
-                  <li key={task.id} className="review-item">
-                    {task.title}
-                  </li>
-                ))}
-                {dueToday.length === 0 && (
-                  <li className="review-item review-item--empty">暂无</li>
-                )}
-              </ul>
-            </div>
+            )}
           </div>
+          <ReviewTaskList tasks={overdue} limit={8} showDueAt />
+        </section>
+
+        <div className="review-today">
+          <section>
+            <h3 className="review-heading">
+              <CheckCircle2 aria-hidden="true" className="review-completed" />
+              今日完成
+            </h3>
+            <ReviewTaskList tasks={completed} limit={6} />
+          </section>
+          <section>
+            <h3 className="review-heading">
+              <Clock aria-hidden="true" />
+              今日到期
+            </h3>
+            <ReviewTaskList tasks={dueToday} />
+          </section>
         </div>
       </div>
     </DialogShell>

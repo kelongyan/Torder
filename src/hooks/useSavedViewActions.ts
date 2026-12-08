@@ -6,7 +6,7 @@ import { saveAppSetting } from "../services/settingsService";
 import { useTaskStore } from "../stores/taskStore";
 
 /**
- * P1-05：已存视图（保存筛选/排序组合）的业务动作，从 App.tsx 提取。
+ * P1-05：已存视图的业务动作，从 App.tsx 提取。
  * 输入 = 视图对话框的本地状态与通知/确认依赖；输出 = 各动作 handler。
  * store 的 applyViewState / selectTask 直接在此订阅，App 组合层不再持有。
  */
@@ -52,7 +52,6 @@ export function useSavedViewActions({
       await applyViewState({
         scope: view.scope,
         searchQuery: view.query,
-        sortBy: view.sortBy,
         showCompleted: view.showCompleted,
         layout: view.layout,
       });

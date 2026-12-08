@@ -1,0 +1,155 @@
+:root[data-theme][data-desktop-main] {
+  --chrome-surface: var(--mica-side);
+  --popup-surface: var(--pop);
+  --desktop-pane-divider: color-mix(in srgb, var(--border) 28%, transparent);
+  --workspace-inline-fade: none;
+  --sidebar-blur: none;
+  --popup-blur: none;
+  --scrim-blur: none;
+  --blur-panel: none;
+  --blur-overlay: none;
+
+  & :is(.window-frame, .main) {
+    background: transparent;
+  }
+
+  & :is(.window-titlebar, .sidebar, .main-header, .project-header) {
+    background: var(--chrome-surface);
+  }
+
+  & .sidebar {
+    backdrop-filter: var(--sidebar-blur);
+  }
+
+  & .sidebar-divider {
+    background: linear-gradient(
+      to right,
+      transparent,
+      var(--desktop-pane-divider) 18%,
+      var(--desktop-pane-divider) 82%,
+      transparent
+    );
+  }
+
+  & :is(.main-header, .project-header) {
+    background-image: var(--workspace-inline-fade);
+  }
+
+  & :is(.main-header, .project-header):has(+ .content-panel) {
+    background-image:
+      var(--workspace-inline-fade),
+      linear-gradient(
+        to top,
+        var(--desktop-workspace),
+        transparent var(--space-5)
+      );
+  }
+
+  & .content-panel {
+    background:
+      var(--workspace-inline-fade),
+      linear-gradient(
+        to bottom,
+        var(--desktop-workspace),
+        transparent var(--space-5)
+      ),
+      var(--desktop-workspace-gradient), var(--desktop-workspace);
+  }
+
+  & .section-header {
+    background: var(--desktop-workspace);
+  }
+
+  & .nav-item.active {
+    background: var(--accent-soft);
+  }
+
+  & .nav-item.active .nav-badge {
+    background: transparent;
+  }
+
+  & .nav-item.active .nav-badge.alert {
+    color: var(--danger);
+  }
+
+  & .list-inline-name {
+    color: var(--text-secondary);
+  }
+
+  & .list-dot {
+    box-shadow: none;
+  }
+
+  & :is(.task-check, .batch-check):not(.checked) {
+    border-color: var(--task-check-outline);
+  }
+
+  & :is(.dialog-overlay, .sidebar-backdrop) {
+    background: var(--overlay-bg);
+    backdrop-filter: var(--scrim-blur);
+  }
+
+  & :is(.dialog-header, .dialog-footer, .detail-topbar, .detail-dialog-footer) {
+    border-color: color-mix(in srgb, var(--border) 55%, transparent);
+  }
+
+  & :is(.view-menu, .select-panel, .detail-more-menu) {
+    border-color: var(--pop-line);
+    background: var(--popup-surface);
+    backdrop-filter: var(--popup-blur);
+    box-shadow: var(--shadow-pop), var(--inset-hi);
+  }
+
+  @media (width > 720px) {
+    /* 停靠的导航和内容在相接处使用同一底色。 */
+    --workspace-inline-fade: linear-gradient(
+      to right,
+      var(--desktop-workspace),
+      transparent var(--space-8)
+    );
+
+    & .sidebar {
+      border-right-color: var(--desktop-pane-divider);
+      background-image: linear-gradient(
+        to left,
+        var(--desktop-workspace),
+        transparent var(--space-8)
+      );
+    }
+
+    & .settings-dialog-desktop .settings-sidebar {
+      border-right-color: var(--desktop-pane-divider);
+      background-image:
+        linear-gradient(to left, var(--mica), transparent var(--space-6)),
+        linear-gradient(to bottom, var(--mica), transparent var(--space-4)),
+        linear-gradient(to top, var(--mica), transparent var(--space-4));
+    }
+  }
+
+  @media (max-width: 720px) {
+    & .sidebar {
+      border-color: var(--pop-line);
+      background: var(--popup-surface);
+      backdrop-filter: var(--popup-blur);
+      box-shadow: var(--shadow-pop), var(--inset-hi);
+    }
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+      --wallpaper: var(--desktop-wallpaper);
+      --chrome-surface: var(--glass-chrome);
+      --popup-surface: var(--glass-popup);
+      --sidebar-blur: blur(18px) saturate(108%);
+      --popup-blur: blur(22px) saturate(108%);
+      --scrim-blur: blur(3px);
+
+      /* 原生 Mica 自带材质，html 与 body 透出 WebView 背后的窗口底色。 */
+      &[data-native-mica],
+      &[data-native-mica] body {
+        background: transparent;
+        --sidebar-blur: none;
+      }
+    }
+  }
+}

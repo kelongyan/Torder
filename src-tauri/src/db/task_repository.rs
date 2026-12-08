@@ -206,9 +206,14 @@ impl<'database> TaskRepository<'database> {
             }
         }
 
-        let order = sort_clause(input.sort_by.as_deref().unwrap_or("priority"))?;
         let sql = format!(
-            "{} WHERE {} ORDER BY {order}",
+            "{} WHERE {} ORDER BY \
+                t.priority DESC, \
+                CASE WHEN COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) IS NULL THEN 1 ELSE 0 END ASC, \
+                COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) ASC, \
+                CASE WHEN t.due_at IS NULL THEN 1 ELSE 0 END ASC, \
+                t.due_at ASC, \
+                t.created_at DESC",
             select_tasks_aliased(),
             clauses.join(" AND ")
         );
@@ -697,28 +702,6 @@ fn select_tasks_aliased() -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!("SELECT {columns} FROM tasks t")
-}
-
-fn sort_clause(sort_by: &str) -> RepositoryResult<&'static str> {
-    match sort_by {
-        "priority" => Ok(r#"
-            t.priority DESC,
-            CASE WHEN COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) IS NULL THEN 1 ELSE 0 END ASC,
-            COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) ASC,
-            t.due_at ASC,
-            t.created_at DESC
-            "#),
-        "date" => Ok(r#"
-            CASE WHEN COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) IS NULL THEN 1 ELSE 0 END ASC,
-            COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) ASC,
-            t.due_at ASC,
-            t.priority DESC,
-            t.created_at DESC
-            "#),
-        "created" => Ok("t.created_at ASC"),
-        "manual" => Ok("t.sort_order ASC, t.created_at ASC"),
-        _ => Err(RepositoryError::Validation("invalid task sort")),
-    }
 }
 
 fn escape_like(value: &str) -> String {

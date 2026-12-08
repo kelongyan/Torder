@@ -155,11 +155,6 @@
   box-shadow: 0 0 0 1px var(--accent-border) inset;
 }
 
-.month-cell.is-outside {
-  background: transparent;
-  opacity: 0.55;
-}
-
 .month-cell.is-today {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent) inset;
@@ -288,18 +283,12 @@
   color: var(--accent);
 }
 
-.week-cell .month-event,
 .week-cell .month-task {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
   padding: 4px 8px;
   line-height: 16px;
-}
-
-.week-cell .month-event {
-  border-color: color-mix(in srgb, var(--border) 78%, transparent);
-  background: color-mix(in srgb, var(--bg-tertiary) 76%, transparent);
 }
 
 .month-event {
@@ -446,6 +435,16 @@
   min-height: 28px;
 }
 
+.week-cell-body .month-event {
+  background: transparent;
+  padding-inline: 0;
+}
+
+.week-cell-body .month-event:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .week-cell-body .month-task-dot {
   margin-top: 4px;
 }
@@ -513,25 +512,6 @@
   height: 14px;
 }
 
-/* ---------- R5 当日面板 + 设计稿对齐（2026-09-01） ---------- */
-
-/* 布局：左月格 + 右 264px 当日面板（设计稿 .month__side）；≤1080 面板下移 */
-.month-layout {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  gap: 16px;
-  align-items: stretch;
-}
-
-.month-main {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .month-grid {
   grid-auto-rows: minmax(96px, 1fr);
 }
@@ -553,78 +533,334 @@
   font-weight: 600;
 }
 
-/* 选中日 = 主色描边 + 软底（设计稿 is-sel） */
-.month-cell.is-sel {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
+/* Windows 桌面月历 */
+.month-calendar {
+  container-type: inline-size;
+  height: auto;
+  min-height: 100%;
+  gap: 12px;
 }
 
-/* 跨月格弱化（设计稿 45%） */
-.month-cell.is-outside {
-  opacity: 0.45;
+.month-calendar .month-title {
+  min-width: 0;
+  margin: 0 4px 0 0;
+  color: var(--text-1);
+  font-size: 22px;
+  line-height: 28px;
+  text-align: left;
+}
+
+.month-nav-arrows {
+  display: flex;
+  gap: 2px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  padding: 1px;
+}
+
+.month-nav-arrows .icon-button {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.month-nav-arrows svg {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+}
+
+.month-calendar .month-today {
+  margin: 0;
+  background: transparent;
+}
+
+.month-calendar .month-unscheduled {
+  border: 0;
+  background: var(--sunken);
+  padding: 6px 10px;
+}
+
+.month-calendar .month-unscheduled-task {
+  background: var(--surface-raised);
+}
+
+.month-calendar .month-unscheduled-task:hover {
+  background: var(--hover-strong);
+}
+
+.month-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(224px, 24%, 288px);
+  gap: 16px;
+}
+
+.month-calendar .month-grid {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--mica) 72%, var(--surface-raised));
+}
+
+.month-calendar .month-weekdays,
+.month-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+}
+
+.month-calendar .month-weekdays {
+  border-bottom: 1px solid var(--stroke);
+  background: var(--surface-raised);
+}
+
+.month-calendar .month-weekday {
+  padding: 6px 8px;
+  color: var(--text-2);
+  line-height: 18px;
+  text-align: left;
+}
+
+.month-week {
+  grid-template-rows: 106px;
+}
+
+.month-calendar .month-cell {
+  min-width: 0;
+  gap: 2px;
+  border: solid var(--stroke);
+  border-width: 0 1px 1px 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 4px 7px;
+  cursor: pointer;
+}
+
+.month-week .month-cell:last-child {
+  border-right: 0;
+}
+
+.month-week:last-child .month-cell {
+  border-bottom: 0;
+}
+
+.month-calendar .month-cell-date {
+  display: grid;
+  height: 22px;
+  min-width: 0;
+  flex: 0 1 22px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.month-calendar .month-cell-date:hover {
+  background: var(--hover-strong);
+}
+
+.month-calendar .month-cell.is-outside {
+  background: var(--sunken);
+}
+
+.month-calendar .month-cell.is-outside .month-cell-date {
+  color: var(--text-3);
+}
+
+.month-calendar .month-cell:hover {
+  background: var(--hover);
+}
+
+.month-calendar .month-cell.is-sel {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.month-calendar .month-cell.is-sel .month-cell-date {
+  color: var(--accent);
+}
+
+.month-calendar .month-cell.is-today .month-cell-date {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.month-calendar .month-cell:is(.is-drag-over, .is-drop-pending) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.month-calendar .month-cell-add {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 18px;
+  padding: 0;
+  opacity: 0;
+}
+
+.month-calendar .month-cell:is(:hover, :focus-within, .is-sel) .month-cell-add {
+  opacity: 1;
+}
+
+.month-calendar .month-cell-body {
+  flex: 1;
+  gap: 2px;
+  overflow: hidden;
+  padding: 0;
+}
+
+.month-calendar .month-cell-body :is(.month-event, .month-task) {
+  height: 17px;
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  padding: 0 4px;
+  line-height: 17px;
+}
+
+.month-calendar .month-task {
+  align-items: center;
+}
+
+.month-calendar .month-task-dot {
+  margin-top: 0;
+}
+
+.month-calendar .month-task-title,
+body:has(.month-calendar) .calendar-task-drag-overlay .month-task-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .month-cell-more {
+  max-width: 100%;
+  flex: none;
+  align-self: flex-start;
   overflow: hidden;
-  color: var(--text-3);
-  font-size: 10.5px;
-  line-height: 17px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 4px;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 16px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.month-cell-more:hover {
+  background: var(--hover-strong);
+  color: var(--accent);
+}
+
+.month-calendar :is(.month-event, .month-task, .month-cell-more):focus-visible {
+  outline-offset: -2px;
+}
+
 .month-side {
+  /* 当日长文案在面板内滚动，行高由月格决定。 */
+  contain: size;
   display: flex;
-  width: 264px;
-  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
   flex-direction: column;
-  gap: 10px;
-  border: 1px solid var(--stroke);
   border-radius: var(--radius-lg);
-  background: var(--mica-side);
-  padding: 14px;
-  overflow-y: auto;
+  background: var(--surface-raised);
 }
 
 .month-side-head {
   display: flex;
+  flex: none;
   align-items: baseline;
   justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--stroke);
+  padding: 12px 16px;
   color: var(--text-1);
-  font-size: 15px;
-  font-weight: 600;
 }
 
-.month-side-head span {
-  color: var(--text-3);
-  font-size: 11.5px;
-  font-weight: 400;
+.month-side-head h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.month-side-head h3:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.month-side-weekday,
+.month-side-count {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.month-side-count {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .month-side-empty {
-  margin: 8px 0;
+  margin: 12px 4px;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .month-side-list {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 0 10px 10px;
+  scrollbar-gutter: stable;
+}
+
+.month-side-group {
+  padding-top: 10px;
+}
+
+.month-side-group + .month-side-group {
+  margin-top: 8px;
+  border-top: 1px solid var(--stroke);
+}
+
+.month-side-group h4 {
+  margin: 0 6px 2px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.month-side-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.month-side-group li + li {
+  border-top: 1px solid var(--stroke);
 }
 
 .month-side-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  padding: 7px 8px;
+  padding: 8px 6px;
   color: var(--text-1);
-  font-size: 12.5px;
   text-align: left;
-  cursor: pointer;
+  overflow-wrap: anywhere;
   transition: background-color var(--motion-fast) var(--ease-standard);
 }
 
@@ -632,18 +868,41 @@
   background: var(--hover);
 }
 
-.month-side-time {
-  flex-shrink: 0;
-  min-width: 38px;
-  color: var(--text-3);
-  font-size: 11px;
+.month-side-meta,
+.month-side-list-name {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.month-side-meta {
+  flex-wrap: wrap;
+  color: var(--text-2);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
+.month-side-type {
+  border-radius: 4px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.month-side-title,
+.month-side-note {
+  white-space: pre-wrap;
+}
+
 .month-side-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.month-side-note {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 19px;
 }
 
 .month-side-item.is-done .month-side-title {
@@ -651,12 +910,33 @@
   text-decoration: line-through;
 }
 
-@media (max-width: 1080px) {
+.month-calendar .month-legend {
+  gap: 8px 20px;
+  padding: 0 2px;
+}
+
+.month-calendar .month-legend-swatch.is-selected {
+  --blue: var(--accent);
+}
+
+@container (max-width: 820px) {
   .month-layout {
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .month-side {
-    width: 100%;
+    contain: none;
+    max-height: min(420px, 64vh);
+  }
+}
+
+@container (max-width: 540px) {
+  .month-calendar .month-cell {
+    padding-inline: 4px;
+  }
+
+  .month-calendar .month-weekday {
+    padding-inline: 4px;
+    text-align: center;
   }
 }

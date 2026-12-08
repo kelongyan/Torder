@@ -57,20 +57,16 @@ export function TodayScreen(): JSX.Element {
   const { nav } = useMobilePage();
   const props = useMobileProps();
   const allTasks = useTaskStore((s) => s.allTasks);
-  const sortBy = useTaskStore((s) => s.sortBy) ?? "priority";
-  const sortAsc = useTaskStore((s) => s.sortAsc);
   const todayKey = useMemo(() => localDateKey(new Date()), []);
 
   const todayTasks = useMemo(() => {
     const rows = filterAndSortTasks(allTasks, {
       scope: viewScope("today"),
       query: "",
-      sortBy,
-      sortAsc,
       showCompleted: false,
     });
     return rows.filter((t) => t.status !== "done");
-  }, [allTasks, sortBy, sortAsc]);
+  }, [allTasks]);
 
   const { overdue, timed, allday } = useMemo(() => {
     const ov: Task[] = [];

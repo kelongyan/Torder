@@ -185,8 +185,8 @@ export function Sidebar({
             type="button"
             className="btn-add-list"
             onClick={onSavedViewAdd}
-            title="保存当前筛选"
-            aria-label="保存当前筛选"
+            title="保存当前视图"
+            aria-label="保存当前视图"
           >
             <Plus className="icon-xs" />
           </button>

@@ -1,9 +1,4 @@
-import type {
-  Task,
-  TaskFilter,
-  TaskScope,
-  TaskSortBy,
-} from "../types/database";
+import type { Task, TaskFilter, TaskScope } from "../types/database";
 import type { TaskState } from "./taskStore";
 import { filterAndSortTasks } from "../services/taskQuery";
 import { notifyTasksChanged } from "../services/widgetService";
@@ -29,8 +24,6 @@ export function deriveTasks(view: {
   trashTasks: Task[];
   scope: TaskScope;
   searchQuery: string;
-  sortBy: TaskSortBy;
-  sortAsc: boolean;
   filter: TaskFilter;
   showCompleted: boolean;
 }): Task[] {
@@ -38,8 +31,6 @@ export function deriveTasks(view: {
   return filterAndSortTasks(source, {
     scope: view.scope,
     query: view.searchQuery,
-    sortBy: view.sortBy,
-    sortAsc: view.sortAsc,
     filter: view.filter,
     showCompleted: view.showCompleted,
   });
@@ -49,19 +40,16 @@ interface OptimisticSnapshot {
   allTasks: Task[];
   trashTasks: Task[];
   trashLoaded: boolean;
-  sortBy: TaskSortBy;
   selectedTaskId: string | null;
   batchMode: boolean;
   batchSelectedIds: string[];
 }
 
-/** 状态快照：reorderTasks 等自制回滚语义的 action 也需要。 */
-export function takeSnapshot(state: TaskState): OptimisticSnapshot {
+function takeSnapshot(state: TaskState): OptimisticSnapshot {
   return {
     allTasks: state.allTasks,
     trashTasks: state.trashTasks,
     trashLoaded: state.trashLoaded,
-    sortBy: state.sortBy,
     selectedTaskId: state.selectedTaskId,
     batchMode: state.batchMode,
     batchSelectedIds: state.batchSelectedIds,

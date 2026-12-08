@@ -208,7 +208,10 @@ kbd {
   overflow: hidden;
   border: 1px solid transparent;
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--pop) 40%, transparent);
+  background: var(
+    --desktop-task-surface,
+    color-mix(in srgb, var(--pop) 40%, transparent)
+  );
   margin-bottom: var(--space-1);
   padding: 6px var(--space-3) 6px var(--space-6);
   transition:
@@ -229,21 +232,24 @@ kbd {
 }
 
 :where(:root[data-theme="light"]) .task-item {
-  background: var(--pop);
+  background: var(--desktop-task-surface, var(--pop));
 }
 
 @media (hover: hover) {
   .task-item:hover {
-    background: color-mix(in srgb, var(--pop) 70%, transparent);
+    background: var(
+      --desktop-task-hover,
+      color-mix(in srgb, var(--pop) 70%, transparent)
+    );
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
   }
 
   :where(:root[data-theme="light"]) .task-item:hover {
-    background: var(--pop);
+    background: var(--desktop-task-surface, var(--pop));
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
   }
 
-  .task-item:where(:not(.deleted, .is-dragging, .is-leaving))::after {
+  .task-item:where(:not(.deleted, .is-leaving))::after {
     position: absolute;
     inset: 2px 5px;
     border: 1px solid var(--stroke-mid);
@@ -256,7 +262,7 @@ kbd {
       inset var(--motion-panel) var(--ease-standard);
   }
 
-  .task-item:where(:hover:not(.deleted, .is-dragging, .is-leaving))::after {
+  .task-item:where(:hover:not(.deleted, .is-leaving))::after {
     inset: 0;
     opacity: 1;
     transition-duration: var(--motion-fast), var(--motion-base);
@@ -294,16 +300,6 @@ kbd {
   background: var(--accent);
   transform: translateY(-50%);
   opacity: 1;
-}
-
-.task-item[draggable="true"] {
-  cursor: grab;
-}
-
-.task-item.is-dragging {
-  background: var(--accent-bg);
-  opacity: 0.6;
-  transform: scale(0.99);
 }
 
 .task-item.is-leaving {
@@ -503,34 +499,6 @@ kbd {
   line-height: 20px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-
-.task-grip {
-  position: absolute;
-  top: 50%;
-  left: 6px;
-  display: grid;
-  width: 14px;
-  height: 16px;
-  place-items: center;
-  color: var(--text-muted);
-  opacity: 0;
-  cursor: grab;
-  transform: translateY(-50%);
-  transition: opacity var(--motion-fast) var(--ease-standard);
-}
-
-.task-grip svg {
-  width: 13px;
-  height: 13px;
-}
-
-.task-item:hover .task-grip {
-  opacity: 0.72;
-}
-
-.task-item.is-dragging .task-grip {
-  opacity: 1;
 }
 
 .task-now-line {
@@ -1102,27 +1070,42 @@ mark {
   }
 }
 
-/* F2 · T-12：空工作区引导的主操作按钮 */
-.empty-primary-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 14px;
-  border: 1px solid var(--accent-line);
-  border-radius: 999px;
-  background: var(--accent-soft);
-  padding: 8px 18px;
-  color: var(--accent);
-  font-size: 13px;
-  cursor: pointer;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
+/* F2 · T-12：任务列表空态 */
+.task-empty-state {
+  display: grid;
+  min-height: min(60dvh, 480px);
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
 }
 
-.empty-primary-action:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+.task-empty-icon {
+  width: 36px;
+  height: 36px;
+  color: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+.task-empty-state h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 28px;
+}
+
+.task-empty-state p {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.task-empty-state .empty-primary-action {
+  margin-top: var(--space-1);
 }
 
 /* 阶段 D：项目详情页头（T-06，2026-09-03）；2026-10-05 单行重设计——

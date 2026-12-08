@@ -1,25 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  AlertCircle,
-  CalendarCheck,
-  CalendarClock,
-  CalendarDays,
-  CalendarRange,
-  CheckCircle2,
-  Kanban,
-  Keyboard,
-  ListTodo,
-  PanelLeft,
-  Palette,
-  Plus,
-  Settings,
-  Trash2,
-  X,
-} from "lucide-react";
-import type { CommandEntry } from "../components/command/CommandPalette";
-import { CommandPalette } from "../components/command/CommandPalette";
-import { toggleSidebarCollapsed } from "../hooks/useSidebarCollapsed";
+import { AlertCircle, Plus, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { applyAccentPreference, applyThemePreference } from "../utils/theme";
@@ -29,7 +10,7 @@ import {
   dismissUpdatePrompt,
   shouldShowUpdatePrompt,
 } from "../services/appService";
-import { listScope, useTaskStore, viewScope } from "../stores/taskStore";
+import { useTaskStore, viewScope } from "../stores/taskStore";
 import { setFocusDndEnabled } from "../stores/focusStore";
 import type {
   CreateTaskInput,
@@ -39,7 +20,6 @@ import type {
   TaskScope,
   UpdateTaskInput,
 } from "../types/database";
-import { countTaskFilter } from "../types/database";
 import {
   defaultAppSettings,
   type AppSettings,
@@ -179,7 +159,6 @@ function App() {
     settingsPresence,
     statsPresence,
     batchEditPresence,
-    commandPalettePresence,
     confirmPresence,
     recurringDialogPresence,
     calendarEventDialogPresence,
@@ -191,7 +170,6 @@ function App() {
     setSettingsOpen,
     setStatsOpen,
     setBatchEditOpen,
-    setCommandPaletteOpen,
     setConfirmState,
     setRecurringDialogOpen,
     setEditingRecurringRule,
@@ -329,8 +307,6 @@ function App() {
     scope,
     layout,
     searchQuery,
-    sortBy,
-    sortAsc,
     filter,
     showCompleted,
     allTasks,
@@ -344,19 +320,12 @@ function App() {
     setScope,
     setLayout,
     setSearchQuery,
-    setSortBy,
-    setSortAsc,
-    toggleFilterList,
     toggleFilterTag,
-    toggleFilterPriority,
-    toggleFilterCompleted,
     clearFilterTags,
-    clearFilter,
     setShowCompleted,
     addTask,
     saveTask,
     toggleTask,
-    reorderTasks,
     patchTask,
     selectTask,
     toggleBatchMode,
@@ -447,7 +416,6 @@ function App() {
       left.localeCompare(right, "zh-Hans-CN"),
     );
   }, [allTasks]);
-  const filterCount = useMemo(() => countTaskFilter(filter), [filter]);
   // 阶段 D · T-06：当前清单（list scope）与其全量任务（项目头统计口径）。
   const currentList = useMemo(
     () =>
@@ -469,11 +437,10 @@ function App() {
         (view) =>
           sameScope(view.scope, scope) &&
           view.query === searchQuery &&
-          view.sortBy === sortBy &&
           view.showCompleted === showCompleted &&
           view.layout === layout,
       )?.id ?? null,
-    [layout, scope, searchQuery, settings.savedViews, showCompleted, sortBy],
+    [layout, scope, searchQuery, settings.savedViews, showCompleted],
   );
   const defaultListId = useMemo(() => {
     if (scope.kind === "list") return scope.listId;
@@ -547,7 +514,6 @@ function App() {
             : effectiveLayout,
         scope.kind,
         scope.kind === "view" ? scope.view : scope.listId,
-        sortBy,
         showCompleted,
       ].join(":"),
     [
@@ -555,7 +521,6 @@ function App() {
       recurringViewActive,
       scope,
       searchViewActive,
-      sortBy,
       showCompleted,
     ],
   );
@@ -609,6 +574,7 @@ function App() {
     setSavedViewDialogOpen(false);
     setRecurringViewActive(false);
     setTaskSearchOpen(false);
+    setReviewOpen(false);
     if (searchViewActive) exitSearchResults();
     selectTask(null);
     clearBatchSelection();
@@ -642,10 +608,6 @@ function App() {
     }
     if (dialog.batchEditOpen) {
       setBatchEditOpen(false);
-      return true;
-    }
-    if (dialog.commandPaletteOpen) {
-      setCommandPaletteOpen(false);
       return true;
     }
     if (dialog.shortcutsOpen) {
@@ -720,7 +682,6 @@ function App() {
     selectTask,
     setBatchEditOpen,
     setCalendarEventDialogOpen,
-    setCommandPaletteOpen,
     setConfirmState,
     setCreateOpen,
     setListDialogOpen,
@@ -744,7 +705,6 @@ function App() {
     (mobile && dialog.settingsOpen && dialog.settingsPanel ? 1 : 0) +
     (dialog.statsOpen ? 1 : 0) +
     (dialog.batchEditOpen ? 1 : 0) +
-    (dialog.commandPaletteOpen ? 1 : 0) +
     (dialog.shortcutsOpen ? 1 : 0) +
     (dialog.createOpen ? 1 : 0) +
     (dialog.listDialogOpen || dialog.editingList ? 1 : 0) +
@@ -774,10 +734,6 @@ function App() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [closeTopLayer, mobile]);
-
-  const openCommandPalette = useCallback(() => {
-    setCommandPaletteOpen(true);
-  }, [setCommandPaletteOpen]);
 
   const openTaskSearch = useCallback(() => {
     setMenuOpen(false);
@@ -964,7 +920,6 @@ function App() {
     onOpenCreateDialog: openTaskCreateDialog,
     onOpenShortcuts: handleOpenShortcuts,
     onToggleBatchMode: toggleBatchMode,
-    onOpenCommandPalette: openCommandPalette,
     onOpenSearch: openTaskSearch,
     onEscape: closeEverything,
   });
@@ -1102,11 +1057,6 @@ function App() {
     requestDeleteSavedView,
   } = savedViewActions;
 
-  async function handleReorderTask(sourceId: string, targetId: string) {
-    await reorderTasks(sourceId, targetId);
-    pushToast("手动排序已更新", "success");
-  }
-
   async function handleBoardMove(
     task: Task,
     columnId: "todo" | "doing" | "done",
@@ -1174,145 +1124,6 @@ function App() {
 
     applyNextTheme();
   }
-
-  /**
-   * F2 · T-01：命令面板命令表。首版覆盖动作、布局切换、视图/清单跳转与
-   * 设置入口；任务搜索待 T-08 落地后并入。
-   */
-  const commandEntries = useMemo<CommandEntry[]>(
-    () => [
-      {
-        id: "create-task",
-        title: "新建事项",
-        group: "动作",
-        keywords: "新建 添加 create new",
-        icon: Plus,
-        run: () => openTaskCreateDialog(),
-      },
-      {
-        id: "layout-list",
-        title: "切换到列表视图",
-        group: "布局",
-        keywords: "列表 视图 list",
-        icon: ListTodo,
-        run: () => setLayout("list"),
-      },
-      {
-        id: "layout-board",
-        title: "切换到看板视图",
-        group: "布局",
-        keywords: "看板 视图 board kanban",
-        icon: Kanban,
-        run: () => setLayout("board"),
-      },
-      {
-        id: "layout-calendar",
-        title: "切换到日历视图",
-        group: "布局",
-        keywords: "日历 视图 calendar",
-        icon: CalendarDays,
-        run: () => setLayout("calendar"),
-      },
-      {
-        id: "layout-month",
-        title: "切换到月历视图",
-        group: "布局",
-        keywords: "月历 视图 month",
-        icon: CalendarRange,
-        run: () => setLayout("month"),
-      },
-      {
-        id: "layout-week",
-        title: "切换到周视图",
-        group: "布局",
-        keywords: "周 视图 week",
-        icon: CalendarClock,
-        run: () => setLayout("week"),
-      },
-      {
-        id: "goto-all",
-        title: "跳转到全部任务",
-        group: "跳转",
-        keywords: "全部 任务 all",
-        icon: ListTodo,
-        run: () => void setScope(viewScope("all")),
-      },
-      {
-        id: "goto-today",
-        title: "跳转到今日任务",
-        group: "跳转",
-        keywords: "今天 今日 today",
-        icon: CalendarCheck,
-        run: () => void setScope(viewScope("today")),
-      },
-      {
-        id: "goto-completed",
-        title: "跳转到已完成",
-        group: "跳转",
-        keywords: "已完成 completed",
-        icon: CheckCircle2,
-        run: () => void setScope(viewScope("completed")),
-      },
-      {
-        id: "goto-trash",
-        title: "跳转到回收站",
-        group: "跳转",
-        keywords: "回收站 删除 trash",
-        icon: Trash2,
-        run: () => void setScope(viewScope("deleted")),
-      },
-      ...lists.map((list) => ({
-        id: `goto-list-${list.id}`,
-        title: `打开清单「${list.name}」`,
-        group: "清单",
-        keywords: "清单 打开 跳转",
-        icon: ListTodo,
-        run: () => void setScope(listScope(list.id)),
-      })),
-      {
-        id: "open-settings",
-        title: "打开设置",
-        group: "应用",
-        keywords: "设置 preferences settings",
-        icon: Settings,
-        run: () => setSettingsOpen(true),
-      },
-      {
-        id: "toggle-theme",
-        title: "切换主题",
-        group: "应用",
-        keywords: "主题 深色 浅色 theme",
-        icon: Palette,
-        run: () => void handleThemeToggle(),
-      },
-      {
-        id: "toggle-sidebar",
-        title: "折叠 / 展开侧栏",
-        group: "应用",
-        keywords: "侧栏 折叠 sidebar",
-        icon: PanelLeft,
-        run: () => toggleSidebarCollapsed(),
-      },
-      {
-        id: "open-shortcuts",
-        title: "查看快捷键",
-        group: "应用",
-        keywords: "快捷键 键盘 shortcuts",
-        icon: Keyboard,
-        run: () => handleOpenShortcuts(),
-      },
-    ],
-    // handleThemeToggle 为组件内普通函数，稳定性足以接受（命令面板仅在打开时消费）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      lists,
-      setLayout,
-      setScope,
-      openTaskCreateDialog,
-      setSettingsOpen,
-      handleOpenShortcuts,
-    ],
-  );
 
   async function handleCreateTask(
     input: CreateTaskInput,
@@ -1410,21 +1221,6 @@ function App() {
     setConfirmState,
     pushToast,
   });
-
-  async function handleSortChange(nextSort: typeof sortBy) {
-    await setSortBy(nextSort);
-    setMenuOpen(false);
-  }
-
-  async function handleSortAscToggle() {
-    await setSortAsc(!sortAsc);
-    pushToast(sortAsc ? "已改为降序" : "已改为升序", "success");
-  }
-
-  async function handleClearFilter() {
-    await clearFilter();
-    pushToast("已清除全部筛选条件", "success");
-  }
 
   async function handleShowCompletedChange() {
     await setShowCompleted(!showCompleted);
@@ -1533,12 +1329,6 @@ function App() {
                 }
                 layout={effectiveLayout}
                 theme={settings.theme}
-                sortBy={sortBy}
-                sortAsc={sortAsc}
-                filter={filter}
-                filterCount={filterCount}
-                lists={lists}
-                tags={availableTags}
                 showCompleted={showCompleted}
                 batchMode={batchMode}
                 onOpenSidebar={openMobileSidebar}
@@ -1546,18 +1336,8 @@ function App() {
                 onOpenSearch={openTaskSearch}
                 onLayoutChange={setLayout}
                 onThemeToggle={() => void handleThemeToggle()}
-                onOpenCommandPalette={openCommandPalette}
                 onMenuToggle={() => setMenuOpen((open) => !open)}
                 menuOpen={menuOpen}
-                onSortChange={(nextSort) => void handleSortChange(nextSort)}
-                onSortAscToggle={() => void handleSortAscToggle()}
-                onToggleFilterList={(listId) => void toggleFilterList(listId)}
-                onToggleFilterTag={(tag) => void toggleFilterTag(tag)}
-                onToggleFilterPriority={(priority) =>
-                  void toggleFilterPriority(priority)
-                }
-                onToggleFilterCompleted={() => void toggleFilterCompleted()}
-                onClearFilter={() => void handleClearFilter()}
                 onShowCompletedChange={() => void handleShowCompletedChange()}
                 onOpenSettings={openSettingsDialog}
                 onOpenStats={openStatsDialog}
@@ -1652,7 +1432,7 @@ function App() {
                       searchQuery={searchQuery}
                       scope={scope}
                       trashRetentionDays={settings.trashRetentionDays}
-                      trashFiltered={filterCount > 0}
+                      trashFiltered={filter.tags.length > 0}
                       attachmentCounts={attachmentCounts}
                       moveCompletedImmediately={
                         settings.moveCompletedImmediately
@@ -1673,9 +1453,6 @@ function App() {
                       onEmptyTrash={requestEmptyTrash}
                       onExitTrash={() =>
                         void handleSelectScope({ kind: "view", view: "all" })
-                      }
-                      onReorder={(sourceId, targetId) =>
-                        void handleReorderTask(sourceId, targetId)
                       }
                     />
                   ) : effectiveLayout === "board" ? (
@@ -1785,16 +1562,6 @@ function App() {
           onSubmit={handleCreateTask}
           onSubmitRecurring={handleCreateRecurring}
           onToast={pushToast}
-        />
-      )}
-
-      {/* F2 · T-01：命令面板（Ctrl K / 工具栏图标，T-08 并入全局全库搜索） */}
-      {commandPalettePresence.rendered && (
-        <CommandPalette
-          commands={commandEntries}
-          presence={commandPalettePresence.phase}
-          onClose={() => setCommandPaletteOpen(false)}
-          onSearchGlobal={handleOpenSearch}
         />
       )}
 
@@ -1928,7 +1695,6 @@ function App() {
           currentState={{
             scope,
             query: searchQuery,
-            sortBy,
             showCompleted,
             layout,
           }}

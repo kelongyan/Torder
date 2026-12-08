@@ -49,7 +49,6 @@ export function queryTasks(input: QueryTasksInput): Promise<Task[]> {
       scopeValue:
         input.scope.kind === "view" ? input.scope.view : input.scope.listId,
       query: input.query.trim() || null,
-      sortBy: input.sortBy,
       showCompleted: input.showCompleted,
     },
   });

@@ -898,7 +898,7 @@
 @media (hover: hover) {
   .sidebar-nav.hover-frame-host .nav-item:hover:not(.active),
   .sidebar-nav.hover-frame-host .btn-add-list:hover,
-  .main-header.hover-frame-host .icon-button:hover:not(.active, .has-filter),
+  .main-header.hover-frame-host .icon-button:hover:not(.active),
   .view-menu.hover-frame-host .menu-item:hover:not(.active) {
     background: transparent;
   }

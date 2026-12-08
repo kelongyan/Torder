@@ -50,7 +50,6 @@ function query(overrides: Partial<QueryTasksInput> = {}): QueryTasksInput {
   return {
     scope: { kind: "view", view: "all" },
     query: "",
-    sortBy: "created",
     showCompleted: false,
     ...overrides,
   };

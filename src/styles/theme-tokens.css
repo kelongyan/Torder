@@ -267,6 +267,105 @@
   --on-accent: #fff;
 }
 
+/* 深色主窗口配色。 */
+:root[data-theme="dark"][data-desktop-main] {
+  --wallpaper-base: #1b2030;
+  --wallpaper: none;
+  --desktop-wallpaper:
+    radial-gradient(ellipse at 7% 5%, #434f74, transparent 57%),
+    radial-gradient(ellipse at 6% 96%, #3a2d51, transparent 54%),
+    linear-gradient(150deg, #242a3d, #1b2030);
+  --desktop-workspace: #242a3d;
+  --desktop-workspace-gradient:
+    radial-gradient(ellipse at left top, #283046, transparent 68%),
+    radial-gradient(ellipse at right top, #252b40, transparent 62%);
+  --desktop-task-surface: #2c3348;
+  --desktop-task-hover: var(--pop);
+  --mica: #252b3e;
+  --mica-side: #202637;
+  --pop: #333b51;
+  --pop-line: rgb(168 183 222 / 17%);
+  --surface-raised: var(--desktop-task-surface);
+  --glass-chrome: rgb(30 35 52 / 78%);
+  --glass-popup: rgb(43 50 70 / 89%);
+  --scrim: rgb(13 16 26 / 62%);
+  --shadow-pop:
+    0 14px 34px -12px rgb(6 9 17 / 58%), 0 2px 8px rgb(6 9 17 / 28%);
+  --hover: rgb(175 190 233 / 9%);
+  --hover-strong: rgb(175 190 233 / 16%);
+  --active-bg: var(--hover-strong);
+  --sunken: rgb(14 18 29 / 35%);
+  --stroke: rgb(171 186 222 / 13%);
+  --stroke-mid: rgb(171 186 222 / 24%);
+  --stroke-strong: rgb(171 186 222 / 38%);
+  --text-1: #edf1fb;
+  --text-2: #c8d1e4;
+  --text-3: #a5b1c9;
+  --task-check-outline: #7c88a3;
+  --done: #69d9a6;
+  --danger: #ff939f;
+  --warn: #f4bc7e;
+  --on-danger: #331720;
+  --p-green: var(--done);
+  --p-amber: var(--warn);
+}
+
+/* 浅色主窗口：内容面用实色，窗体与浮层有各自的磨砂色。 */
+:root[data-theme="light"][data-desktop-main] {
+  --wallpaper-base: #edf2f8;
+  --wallpaper: none;
+  --desktop-wallpaper:
+    radial-gradient(ellipse at 6% 5%, #bfd3ee, transparent 54%),
+    radial-gradient(ellipse at 5% 96%, #d9d2f0, transparent 50%),
+    linear-gradient(150deg, #edf2f8, #f6f8fc);
+  --desktop-workspace: #ebf1f9;
+  --desktop-workspace-gradient:
+    radial-gradient(ellipse at left top, #e4edf9, transparent 68%),
+    radial-gradient(ellipse at right top, #f3f7fc, transparent 62%);
+  --desktop-task-surface: #f2f6fc;
+  --mica-side: #eaf0f7;
+  --surface-raised: #edf2f8;
+  --glass-chrome: rgb(250 252 255 / 64%);
+  --glass-popup: rgb(250 252 255 / 87%);
+  --scrim: rgb(23 34 53 / 23%);
+  --shadow-pop:
+    0 12px 34px -12px rgb(25 49 82 / 24%), 0 2px 6px rgb(25 49 82 / 6%);
+  --text-1: #172235;
+  --text-2: #45556c;
+  --text-3: #56667a;
+  --task-check-outline: #718197;
+  --accent: #2457c8;
+  --accent-hi: color-mix(in srgb, var(--accent) 86%, #000);
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 32%, transparent);
+  --done: #087552;
+  --danger: #b42332;
+  --warn: #97500a;
+  --p-blue: #2457c8;
+  --p-green: var(--done);
+  --p-amber: var(--warn);
+}
+
+:root[data-theme="light"][data-desktop-main][data-accent="violet"] {
+  --accent: #7042bf;
+}
+
+:root[data-theme="light"][data-desktop-main][data-accent="teal"] {
+  --accent: #06666f;
+}
+
+:root[data-theme="light"][data-desktop-main][data-accent="green"] {
+  --accent: #116444;
+}
+
+:root[data-theme="light"][data-desktop-main][data-accent="amber"] {
+  --accent: #854b06;
+}
+
+:root[data-theme="light"][data-desktop-main][data-accent="rose"] {
+  --accent: #a73661;
+}
+
 /* ===== 移动端专属 token（M0.2，仅 mobile 作用域内生效，不影响桌面）=====
    全部由既有 token 推导，不引入新色/新阴影/新圆角。 */
 .window-frame.mobile {

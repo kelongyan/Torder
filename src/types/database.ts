@@ -8,15 +8,13 @@ export type SystemView =
   | "completed"
   | "deleted";
 export type TaskLayout = "list" | "board" | "calendar" | "month" | "week";
-export type TaskSortBy = "priority" | "date" | "created" | "manual";
-export type SortDirection = "asc" | "desc";
 export type TaskPriority = 0 | 1 | 2;
 
 export type TaskScope =
   { kind: "view"; view: SystemView } | { kind: "list"; listId: string };
 
 /**
- * R04 筛选面板的多选模型。
+ * 任务查询使用的筛选条件。
  * 组内取「或」、组间取「与」：listIds 命中其一即可，同时还要满足 tags 与
  * priorities 各自（非空时）的条件。includeCompleted 与既有 showCompleted
  * 取「或」——任一侧为真就显示已完成任务。
@@ -34,16 +32,6 @@ export const emptyTaskFilter: TaskFilter = {
   priorities: [],
   includeCompleted: false,
 };
-
-/** 底栏回显用的条件数（与设计稿「N 个条件」一致）。 */
-export function countTaskFilter(filter: TaskFilter): number {
-  return (
-    filter.listIds.length +
-    filter.tags.length +
-    filter.priorities.length +
-    (filter.includeCompleted ? 1 : 0)
-  );
-}
 
 export interface TaskSubtask {
   id: string;

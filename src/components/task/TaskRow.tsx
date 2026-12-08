@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import {
   Check,
   Flag,
-  GripVertical,
   MoreHorizontal,
   Pencil,
   RotateCcw,
@@ -33,12 +32,6 @@ export function TaskRow({
   onRestore,
   onPermanentDelete,
   onToggleBatchSelected,
-  draggable = false,
-  dragging = false,
-  onDragStart,
-  onDragOver,
-  onDrop,
-  onDragEnd,
 }: {
   task: Task;
   lists: TaskList[];
@@ -60,12 +53,6 @@ export function TaskRow({
   onRestore?: (task: Task) => void;
   onPermanentDelete?: (task: Task) => void;
   onToggleBatchSelected: (id: string) => void;
-  draggable?: boolean;
-  dragging?: boolean;
-  onDragStart?: (task: Task) => void;
-  onDragOver?: (task: Task) => void;
-  onDrop?: (task: Task) => void;
-  onDragEnd?: () => void;
 }) {
   const completed = task.status === "done";
   const list = lists.find((item) => item.id === task.listId) ?? null;
@@ -95,30 +82,11 @@ export function TaskRow({
       ref={swipeRef}
       className={`task-item ${priorityCopy[task.priority].className} ${selected ? "selected" : ""} ${completed ? "completed" : ""} ${
         leaving ? "is-leaving" : ""
-      } ${deleted ? "deleted" : ""} ${dragging ? "is-dragging" : ""}`}
+      } ${deleted ? "deleted" : ""}`}
       style={{ "--item-index": motionIndex } as CSSProperties}
-      draggable={draggable}
-      onDragStart={() => onDragStart?.(task)}
-      onDragEnd={onDragEnd}
-      onDragOver={(event) => {
-        if (!draggable) return;
-        event.preventDefault();
-        onDragOver?.(task);
-      }}
-      onDrop={(event) => {
-        if (!draggable) return;
-        event.preventDefault();
-        onDrop?.(task);
-      }}
       onClick={handleRowClick}
     >
       {timeGutter && <span className="task-time">{timeGutter}</span>}
-
-      {!deleted && (
-        <span className="task-grip" aria-hidden="true">
-          <GripVertical />
-        </span>
-      )}
 
       {batchMode ? (
         <button

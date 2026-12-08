@@ -21,7 +21,6 @@ type VectorCase = {
     scopeValue: string;
     showCompleted: boolean;
     query: string | null;
-    sortBy: "priority" | "date" | "created" | "manual";
   };
   expectIds: string[];
 };
@@ -103,7 +102,6 @@ describe("共享查询向量 · 前端消费", () => {
       const result = filterAndSortTasks(tasks, {
         scope: toScope(vector.input.scopeKind, vector.input.scopeValue),
         query: vector.input.query ?? "",
-        sortBy: vector.input.sortBy,
         showCompleted: vector.input.showCompleted,
       }).map((task) => task.id);
       expect(result).toEqual(vector.expectIds);

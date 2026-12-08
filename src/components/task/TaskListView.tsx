@@ -38,7 +38,6 @@ export function TaskListView({
   onExitBatch,
   onEmptyTrash,
   onExitTrash,
-  onReorder,
 }: {
   tasks: Task[];
   /** D4 今日已完成段：completedAt 在今天的已完成任务（App 层从 allTasks 筛出）。 */
@@ -73,13 +72,10 @@ export function TaskListView({
   onExitBatch: () => void;
   onEmptyTrash: () => void;
   onExitTrash: () => void;
-  onReorder: (sourceId: string, targetId: string) => void;
 }) {
   const deletedView = scope.kind === "view" && scope.view === "deleted";
   const todayView = scope.kind === "view" && scope.view === "today";
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const dragEnabled = !isMobile();
-  const sharedHover = !deletedView && dragEnabled;
+  const sharedHover = !deletedView && !isMobile();
   const animatedTasks = useAnimatedTasks(tasks);
   /**
    * T-10 甲组「完成后立刻归入已完成」关闭时的留位行为：记住本次浏览中刚打勾的
@@ -184,7 +180,7 @@ export function TaskListView({
           <h2 id="trash-empty-title">
             {filtered ? "没有匹配的事项" : "回收站为空"}
           </h2>
-          {filtered && <p>试试调整筛选条件。</p>}
+          {filtered && <p>可以清除侧栏标签再试。</p>}
         </div>
         <button type="button" className="btn-secondary" onClick={onExitTrash}>
           <ArrowLeft aria-hidden="true" className="icon-sm" />
@@ -326,7 +322,6 @@ export function TaskListView({
           onToggle={onToggle}
           onDelete={onDelete}
           onToggleBatchSelected={onToggleBatchSelected}
-          onReorder={onReorder}
         />
       ) : (
         <>
@@ -354,15 +349,6 @@ export function TaskListView({
                   onRestore={onRestore}
                   onPermanentDelete={onPermanentDelete}
                   onToggleBatchSelected={onToggleBatchSelected}
-                  draggable={dragEnabled && !batchMode && !item.leaving}
-                  dragging={draggingId === item.task.id}
-                  onDragStart={(task) => setDraggingId(task.id)}
-                  onDragOver={() => undefined}
-                  onDrop={(task) => {
-                    if (draggingId) onReorder(draggingId, task.id);
-                    setDraggingId(null);
-                  }}
-                  onDragEnd={() => setDraggingId(null)}
                 />
               ))}
             </>
@@ -391,15 +377,6 @@ export function TaskListView({
                   onRestore={onRestore}
                   onPermanentDelete={onPermanentDelete}
                   onToggleBatchSelected={onToggleBatchSelected}
-                  draggable={dragEnabled && !batchMode && !item.leaving}
-                  dragging={draggingId === item.task.id}
-                  onDragStart={(task) => setDraggingId(task.id)}
-                  onDragOver={() => undefined}
-                  onDrop={(task) => {
-                    if (draggingId) onReorder(draggingId, task.id);
-                    setDraggingId(null);
-                  }}
-                  onDragEnd={() => setDraggingId(null)}
                 />
               ))}
             </>
@@ -407,7 +384,7 @@ export function TaskListView({
         </>
       )}
       {sharedHover && (
-        <HoverFrame targetSelector=".task-item:not(.deleted, .is-dragging, .is-leaving)" />
+        <HoverFrame targetSelector=".task-item:not(.deleted, .is-leaving)" />
       )}
     </div>
   );

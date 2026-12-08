@@ -5,35 +5,28 @@ import type {
   TaskFilter,
   TaskPriority,
   TaskScope,
-  TaskSortBy,
 } from "../types/database";
 
 export interface QueryTasksInput {
   scope: TaskScope;
   query: string;
-  sortBy: TaskSortBy;
-  /** R04 排序方向：true 升序（早的/小的在前），false 降序。缺省 true。 */
-  sortAsc?: boolean;
   showCompleted: boolean;
-  /** R04 筛选面板多选条件；空条件（或 null）表示不过滤。 */
+  /** 空条件（或 null）表示不过滤。 */
   filter?: TaskFilter | null;
 }
 
 /**
  * 任务作用域过滤 + 排序的客户端实现，双模式共用：
  * 浏览器模式下是查询的完整实现，Tauri 模式下用于乐观更新的本地派生。
- * 语义必须与 task_repository.rs 的 push_view_scope / sort_clause /
- * parse_search_query 保持一致。
+ * 过滤与任务顺序必须与 task_repository.rs 的 query 保持一致。
  */
 export function filterAndSortTasks(
   tasks: Task[],
   input: QueryTasksInput,
 ): Task[] {
-  const sortAsc = input.sortAsc ?? true;
-  const direction = sortAsc ? 1 : -1;
   return tasks
     .filter((task) => matchesQuery(task, input))
-    .sort((left, right) => compareTasks(left, right, input.sortBy) * direction)
+    .sort(compareTasks)
     .map(cloneTask);
 }
 
@@ -231,30 +224,12 @@ function isOverdue(dueAt: string): boolean {
   return localDateKey(new Date(dueAt)) < localDateKey(new Date());
 }
 
-function compareTasks(left: Task, right: Task, sortBy: TaskSortBy): number {
-  if (sortBy === "priority") {
-    if (left.priority !== right.priority) return right.priority - left.priority;
-    return (
-      compareDueDates(left, right) ||
-      right.createdAt.localeCompare(left.createdAt)
-    );
-  }
-
-  if (sortBy === "date") {
-    return (
-      compareDueDates(left, right) ||
-      right.priority - left.priority ||
-      right.createdAt.localeCompare(left.createdAt)
-    );
-  }
-
-  if (sortBy === "manual") {
-    if (left.sortOrder !== right.sortOrder)
-      return left.sortOrder - right.sortOrder;
-    return left.createdAt.localeCompare(right.createdAt);
-  }
-
-  return left.createdAt.localeCompare(right.createdAt);
+function compareTasks(left: Task, right: Task): number {
+  return (
+    right.priority - left.priority ||
+    compareDueDates(left, right) ||
+    right.createdAt.localeCompare(left.createdAt)
+  );
 }
 
 function compareDueDates(left: Task, right: Task): number {

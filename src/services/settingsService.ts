@@ -13,7 +13,6 @@ import type {
   SystemView,
   TaskLayout,
   TaskScope,
-  TaskSortBy,
 } from "../types/database";
 
 let browserSettings = createBrowserSettings();
@@ -224,7 +223,17 @@ function parseSystemView(value: string | undefined): SystemView {
 function parseSavedViews(value: string | undefined): SavedTaskView[] {
   const parsed = parseJson(value);
   if (!Array.isArray(parsed)) return defaultAppSettings.savedViews;
-  return parsed.filter(isSavedTaskView);
+  return parsed.filter(isSavedTaskView).map(
+    ({ id, name, icon, scope, query, showCompleted, layout }) => ({
+      id,
+      name,
+      icon,
+      scope,
+      query,
+      showCompleted,
+      layout,
+    }),
+  );
 }
 
 function isSavedTaskView(value: unknown): value is SavedTaskView {
@@ -238,7 +247,6 @@ function isSavedTaskView(value: unknown): value is SavedTaskView {
     isSavedViewIcon(view.icon) &&
     isTaskScope(view.scope) &&
     typeof view.query === "string" &&
-    isTaskSortBy(view.sortBy) &&
     typeof view.showCompleted === "boolean" &&
     isTaskLayout(view.layout)
   );
@@ -258,15 +266,6 @@ function isTaskScope(value: unknown): value is TaskScope {
   const scope = value as Partial<TaskScope>;
   if (scope.kind === "view") return isSystemView(scope.view);
   return scope.kind === "list" && typeof scope.listId === "string";
-}
-
-function isTaskSortBy(value: unknown): value is TaskSortBy {
-  return (
-    value === "priority" ||
-    value === "date" ||
-    value === "created" ||
-    value === "manual"
-  );
 }
 
 function isTaskLayout(value: unknown): value is TaskLayout {

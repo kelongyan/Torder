@@ -1,4 +1,4 @@
-import type { SystemView, TaskLayout, TaskScope, TaskSortBy } from "./database";
+import type { SystemView, TaskLayout, TaskScope } from "./database";
 
 export type ThemePreference = "system" | "light" | "dark";
 /** T-09 强调色预设（设计稿 §2.4 六色板）；blue 为默认即无 data-accent 属性。 */
@@ -56,7 +56,6 @@ export interface SavedTaskView {
   icon: SavedViewIcon;
   scope: TaskScope;
   query: string;
-  sortBy: TaskSortBy;
   showCompleted: boolean;
   layout: TaskLayout;
 }

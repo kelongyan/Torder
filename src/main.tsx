@@ -8,6 +8,7 @@ import {
   applyWidgetAppearanceFromCache,
   readCachedAppTheme,
 } from "./services/widgetAppearance";
+import { isMobile } from "./utils/platform";
 import "./styles/globals.css";
 
 // 桌面小窗是同一前端的独立入口（Tauri 以 #widget 建窗），不加载主应用
@@ -16,6 +17,10 @@ const isWidgetEntry = window.location.hash === "#widget";
 const isMiniEntry = window.location.hash === "#mini";
 // 桌面时钟挂件（阶段 1）：#clock 建窗（Rust clock.rs）
 const isClockEntry = window.location.hash === "#clock";
+
+if (!isWidgetEntry && !isMiniEntry && !isClockEntry && !isMobile()) {
+  document.documentElement.setAttribute("data-desktop-main", "");
+}
 
 // 首帧前同步应用外观缓存：权威设置要等 IPC 异步返回，期间会闪一帧默认纸色；
 // 缓存由 patchWidgetSettings 写通（两窗口共享 localStorage），只作启动提示不作数据源。

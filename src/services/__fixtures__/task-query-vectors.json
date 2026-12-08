@@ -1,7 +1,6 @@
 {
   "_note": "前后端共享任务查询测试向量（P2-01）。前端 src/services/taskQuery.ts 与 Rust src-tauri/src/db/task_repository.rs 的查询语义契约：view 过滤、搜索指令、排序。两端测试各自消费本文件，新增查询语义必须同时更新本向量与两端测试。字段名采用前端 Task 的 camelCase；Rust 端渲染为 tasks 表列。",
   "_dateAnchor": "日期占位约定：scheduledDate 支持 $today/$yesterday/$tomorrow（日期键）；dueAt 支持 $todayNoon/$yesterdayNoon/$tomorrowNoon（本地对应日正午的完整时间戳）。两端按各自运行时「今天」渲染，保证本地日期语义一致。",
-  "_knownBoundary": "sortAsc=false（降序）为前端层行为：Rust TaskQueryInput 无 sort_asc 字段，SQL 恒升序；前端在完整升序结果上整体反转。共享向量仅表达升序语义。deleted 视图与 archived 排除语义简单且双端一致，收于 scope 用例内。",
   "cases": [
     {
       "name": "scope-all-hides-done-archived-and-deleted",
@@ -24,8 +23,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["todo-1"]
     },
@@ -44,8 +42,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": true,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["todo-1", "done-1"]
     },
@@ -64,8 +61,7 @@
         "scopeKind": "view",
         "scopeValue": "completed",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["done-1"]
     },
@@ -83,8 +79,7 @@
         "scopeKind": "view",
         "scopeValue": "deleted",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["del-1"]
     },
@@ -106,10 +101,9 @@
         "scopeKind": "view",
         "scopeValue": "planned",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
-      "expectIds": ["sched-1", "due-1"]
+      "expectIds": ["due-1", "sched-1"]
     },
     {
       "name": "scope-overdue",
@@ -130,8 +124,7 @@
         "scopeKind": "view",
         "scopeValue": "overdue",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["over-1"]
     },
@@ -156,10 +149,9 @@
         "scopeKind": "view",
         "scopeValue": "no-date",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
-      "expectIds": ["nodue-1", "sched-1"]
+      "expectIds": ["sched-1", "nodue-1"]
     },
     {
       "name": "scope-important",
@@ -178,8 +170,7 @@
         "scopeKind": "view",
         "scopeValue": "important",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["imp-1"]
     },
@@ -202,10 +193,9 @@
         "scopeKind": "view",
         "scopeValue": "today",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
-      "expectIds": ["sched-1", "due-1"]
+      "expectIds": ["due-1", "sched-1"]
     },
     {
       "name": "scope-list-id-hides-done",
@@ -224,8 +214,7 @@
         "scopeKind": "list",
         "scopeValue": "work",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["w1"]
     },
@@ -245,8 +234,7 @@
         "scopeKind": "list",
         "scopeValue": "work",
         "showCompleted": true,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
       "expectIds": ["w1", "w2"]
     },
@@ -260,8 +248,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "报告",
-        "sortBy": "manual"
+        "query": "报告"
       },
       "expectIds": ["a"]
     },
@@ -275,8 +262,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "PR",
-        "sortBy": "manual"
+        "query": "PR"
       },
       "expectIds": ["a", "b"]
     },
@@ -287,8 +273,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "甲词 乙词",
-        "sortBy": "manual"
+        "query": "甲词 乙词"
       },
       "expectIds": []
     },
@@ -302,8 +287,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "review",
-        "sortBy": "manual"
+        "query": "review"
       },
       "expectIds": ["a"]
     },
@@ -317,8 +301,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "p:2",
-        "sortBy": "manual"
+        "query": "p:2"
       },
       "expectIds": ["a"]
     },
@@ -332,8 +315,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "p:9",
-        "sortBy": "manual"
+        "query": "p:9"
       },
       "expectIds": ["a"]
     },
@@ -347,8 +329,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "tag:#deepwork",
-        "sortBy": "manual"
+        "query": "tag:#deepwork"
       },
       "expectIds": ["a"]
     },
@@ -363,8 +344,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "l:工作",
-        "sortBy": "manual"
+        "query": "l:工作"
       },
       "expectIds": ["a"]
     },
@@ -380,10 +360,9 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "due:今天",
-        "sortBy": "manual"
+        "query": "due:今天"
       },
-      "expectIds": ["sched-1", "due-1"]
+      "expectIds": ["due-1", "sched-1"]
     },
     {
       "name": "search-due-overdue",
@@ -396,8 +375,7 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "due:过期",
-        "sortBy": "manual"
+        "query": "due:过期"
       },
       "expectIds": ["old-1"]
     },
@@ -416,10 +394,9 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "due:无",
-        "sortBy": "manual"
+        "query": "due:无"
       },
-      "expectIds": ["plain-1", "sched-1"]
+      "expectIds": ["sched-1", "plain-1"]
     },
     {
       "name": "search-directives-combined-and",
@@ -445,13 +422,12 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": "l:工作 p:1 due:今天",
-        "sortBy": "manual"
+        "query": "l:工作 p:1 due:今天"
       },
       "expectIds": ["a"]
     },
     {
-      "name": "sort-priority",
+      "name": "default-order-priority-and-date",
       "tasks": [
         {
           "id": "p2-nodate",
@@ -485,13 +461,12 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "priority"
+        "query": null
       },
       "expectIds": ["p2-nodate", "p1-early", "p1-late", "p0"]
     },
     {
-      "name": "sort-date-null-last",
+      "name": "default-order-undated-last",
       "tasks": [
         { "id": "n", "title": "无日期", "createdAt": "2026-06-01T00:00:00Z" },
         {
@@ -511,29 +486,44 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "date"
+        "query": null
       },
       "expectIds": ["e1", "e2", "n"]
     },
     {
-      "name": "sort-manual",
+      "name": "default-order-timed-before-unspecified-on-same-date",
       "tasks": [
-        { "id": "m2", "title": "序2", "sortOrder": 2 },
-        { "id": "m0", "title": "序0", "sortOrder": 0 },
-        { "id": "m1", "title": "序1", "sortOrder": 1 }
+        {
+          "id": "late",
+          "title": "晚",
+          "scheduledDate": "2026-08-05",
+          "dueAt": "2026-08-05T08:00:00Z",
+          "sortOrder": 0
+        },
+        {
+          "id": "untimed",
+          "title": "全天",
+          "scheduledDate": "2026-08-05",
+          "sortOrder": 1
+        },
+        {
+          "id": "early",
+          "title": "早",
+          "scheduledDate": "2026-08-05",
+          "dueAt": "2026-08-05T04:00:00Z",
+          "sortOrder": 2
+        }
       ],
       "input": {
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "manual"
+        "query": null
       },
-      "expectIds": ["m0", "m1", "m2"]
+      "expectIds": ["early", "late", "untimed"]
     },
     {
-      "name": "sort-created-asc",
+      "name": "default-order-newest-first-when-tied",
       "tasks": [
         { "id": "late", "title": "新建", "createdAt": "2026-09-01T00:00:00Z" },
         { "id": "early", "title": "最早", "createdAt": "2026-07-15T00:00:00Z" },
@@ -543,10 +533,9 @@
         "scopeKind": "view",
         "scopeValue": "all",
         "showCompleted": false,
-        "query": null,
-        "sortBy": "created"
+        "query": null
       },
-      "expectIds": ["early", "mid", "late"]
+      "expectIds": ["late", "mid", "early"]
     }
   ]
 }
