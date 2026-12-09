@@ -903,6 +903,60 @@
   display: contents;
 }
 
+.sync-desktop .sync-overview {
+  padding-block: 10px;
+}
+
+.sync-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-1);
+  font-weight: 650;
+}
+
+.sync-status-label.has-issue,
+.sync-issue {
+  color: var(--danger);
+}
+
+.sync-status-detail {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.sync-issue {
+  margin: 0;
+  padding: 4px 12px 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.sync-editor-fields {
+  display: contents;
+}
+
+.sync-editor .settings-section-hint {
+  padding: 4px 12px 0;
+}
+
+.sync-editor .settings-row-desc {
+  display: block;
+}
+
+.sync-disclosure > summary {
+  list-style: none;
+}
+
+.sync-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sync-disclosure[open] > summary .settings-row-chevron {
+  transform: rotate(90deg);
+}
+
 .sync-progress {
   display: grid;
   gap: 8px;

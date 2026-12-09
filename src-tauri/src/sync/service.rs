@@ -4,7 +4,6 @@ use crate::db::{attachment_repository::AttachmentRepository, sync_repository, Da
 use crate::models::{SyncCleanupResult, SyncStatus};
 use crate::sync::credentials;
 use crate::sync::engine;
-use crate::sync::webdav::WebDavClient;
 use crate::sync::SyncRuntime;
 
 /// 删除同步配置：必须先通过同步运行门禁，避免与进行中的同步产生并发写。
@@ -241,7 +240,6 @@ pub async fn save_sync_config(
     });
     let normalized_password = password.filter(|value| !value.is_empty());
     let normalized_device_name = normalize_device_name(device_name)?;
-    WebDavClient::new(&normalized_server_url, None, None).map_err(|error| error.to_string())?;
     let mut connection = database.connect().map_err(|error| error.to_string())?;
     let existing_server_url =
         sync_repository::get_state(&connection, "serverUrl").map_err(|error| error.to_string())?;
@@ -268,22 +266,38 @@ pub async fn save_sync_config(
     };
     let stored_password = credentials::load(&connection).map_err(|error| error.to_string())?;
     let webdav_password = normalized_password.clone().or(stored_password);
-    let inspection = engine::inspect_remote(
-        &normalized_server_url,
-        &normalized_remote_path,
-        webdav_username.clone(),
-        webdav_password.clone(),
+    let (inspection, manifest) = tokio::time::timeout(
+        std::time::Duration::from_secs(35),
+        engine::inspect_remote_collection(
+            &normalized_server_url,
+            &normalized_remote_path,
+            webdav_username,
+            webdav_password,
+        ),
     )
     .await
+    .map_err(|_| "WebDAV connection check timed out after 35 seconds".to_owned())?
     .map_err(|error| error.to_string())?;
-    let remote_encryption = engine::fetch_remote_encryption_config(
-        &normalized_server_url,
-        &normalized_remote_path,
-        webdav_username,
-        webdav_password,
+    let bound_collection_id = sync_repository::get_state(&connection, "collectionId")
+        .map_err(|error| error.to_string())?;
+    let remote_collection_id = manifest
+        .as_ref()
+        .map(|manifest| manifest.collection_id.clone());
+    engine::validate_collection_binding(
+        bound_collection_id.as_deref(),
+        remote_collection_id.as_deref(),
     )
-    .await
     .map_err(|error| error.to_string())?;
+    let confirmation_key =
+        engine::confirmation_key(&normalized_server_url, &normalized_remote_path);
+    let already_confirmed = sync_repository::get_state(&connection, "remoteConfirmedFor")
+        .map_err(|error| error.to_string())?
+        .as_deref()
+        == Some(confirmation_key.as_str());
+    if inspection.requires_confirmation && !confirm_remote && !already_confirmed {
+        return Err("remote sync directory requires explicit confirmation".to_owned());
+    }
+    let remote_encryption = manifest.and_then(|manifest| manifest.encryption);
     let mut encryption_keys_to_store = None;
     let encryption_config = match remote_encryption {
         Some(config) => {
@@ -328,15 +342,6 @@ pub async fn save_sync_config(
         }
         None => None,
     };
-    let confirmation_key =
-        engine::confirmation_key(&normalized_server_url, &normalized_remote_path);
-    let already_confirmed = sync_repository::get_state(&connection, "remoteConfirmedFor")
-        .map_err(|error| error.to_string())?
-        .as_deref()
-        == Some(confirmation_key.as_str());
-    if inspection.requires_confirmation && !confirm_remote && !already_confirmed {
-        return Err("remote sync directory requires explicit confirmation".to_owned());
-    }
     let transaction = connection
         .transaction()
         .map_err(|error| error.to_string())?;
@@ -344,6 +349,12 @@ pub async fn save_sync_config(
         .map_err(|error| error.to_string())?;
     sync_repository::set_state(&transaction, "remotePath", &normalized_remote_path)
         .map_err(|error| error.to_string())?;
+    if bound_collection_id.is_none() {
+        if let Some(collection_id) = remote_collection_id {
+            sync_repository::set_state(&transaction, "collectionId", &collection_id)
+                .map_err(|error| error.to_string())?;
+        }
+    }
     if username_provided {
         match normalized_username.as_deref() {
             Some(username) => sync_repository::set_state(&transaction, "username", username)
@@ -501,6 +512,15 @@ pub async fn run_sync(
     input: RunSyncInput,
 ) -> Result<(), String> {
     let _guard = runtime.try_lock().map_err(str::to_owned)?;
+    run_sync_locked(app, database, input).await
+}
+
+/// 执行一轮同步；调用方必须已持有 `SyncRuntime` 门禁。
+async fn run_sync_locked(
+    app: &AppHandle,
+    database: &Database,
+    input: RunSyncInput,
+) -> Result<(), String> {
     let RunSyncInput {
         server_url,
         remote_path,
@@ -595,6 +615,83 @@ pub async fn run_sync(
             Err(error.to_string())
         }
     }
+}
+
+/// 重绑定远端同步集合（用户确认后调用）。
+///
+/// 场景：远端 `.torder` 目录被清空/重建（换了账号、目录被删后重新创建、云端回收站
+/// 恢复失败等），远端生成了一个全新的 `collectionId`，而本机仍绑定旧 ID。
+/// `validate_collection_binding` 会拒绝每一次同步，且此前代码里没有任何恢复路径——
+/// 用户只能"断开连接再重连"，那会把本地同步账本一起清掉。
+///
+/// 本命令只在**远端集合确实是空的**（`latestSequence`/`snapshotSequence` 均为 0，
+/// 或远端 manifest 根本不存在）时放行，然后清掉本机的集合绑定、序号游标与同步账本，
+/// 让下一次同步按远端新集合重新走 `bootstrap_existing_objects` + 上传。
+/// 任务、清单、附件等业务数据一行不动，只是按当前库内容重新生成变更队列。
+pub async fn rebind_sync_collection(
+    app: &AppHandle,
+    database: &Database,
+    runtime: &SyncRuntime,
+) -> Result<(), String> {
+    let _guard = runtime.try_lock().map_err(str::to_owned)?;
+    let connection = database.connect().map_err(|error| error.to_string())?;
+    let server_url = sync_repository::get_state(&connection, "serverUrl")
+        .map_err(|error| error.to_string())?
+        .ok_or("sync server URL is not configured")?;
+    let remote_path = sync_repository::get_state(&connection, "remotePath")
+        .map_err(|error| error.to_string())?
+        .ok_or("sync remote path is not configured")?;
+    let bound_collection_id = sync_repository::get_state(&connection, "collectionId")
+        .map_err(|error| error.to_string())?;
+    let username =
+        sync_repository::get_state(&connection, "username").map_err(|error| error.to_string())?;
+    let password = credentials::load(&connection).map_err(|error| error.to_string())?;
+    drop(connection);
+    let bound_collection_id =
+        bound_collection_id.ok_or("sync collection is not bound on this device")?;
+
+    let (_, manifest) = tokio::time::timeout(
+        std::time::Duration::from_secs(35),
+        engine::inspect_remote_collection(&server_url, &remote_path, username, password),
+    )
+    .await
+    .map_err(|_| "WebDAV connection check timed out after 35 seconds".to_owned())?
+    .map_err(|error| error.to_string())?;
+    engine::validate_rebind_target(&bound_collection_id, manifest.as_ref())
+        .map_err(|error| error.to_string())?;
+
+    let mut connection = database.connect().map_err(|error| error.to_string())?;
+    // 远端是空集合，本地才是唯一数据源：把同步账本整体清掉，让
+    // `bootstrap_existing_objects` 按当前库内容重新生成一份完整变更队列
+    // （revision 从 1 起）。保留旧账本会让待传变更带着旧集合的 base_revision
+    // 进入新集合，日后任何回拉都会撞成假冲突。业务数据与附件 blob 不受影响。
+    sync_repository::clear_local_sync_data(&mut connection).map_err(|error| error.to_string())?;
+    for key in [
+        "collectionId",
+        "lastRemoteSequence",
+        "remotePrunedSequence",
+        "lastError",
+        "syncPhase",
+        "syncStartedAt",
+    ] {
+        sync_repository::clear_state(&connection, key).map_err(|error| error.to_string())?;
+    }
+    sync_repository::set_state(&connection, "syncStatus", "configured")
+        .map_err(|error| error.to_string())?;
+    drop(connection);
+
+    run_sync_locked(
+        app,
+        database,
+        RunSyncInput {
+            server_url: None,
+            remote_path: None,
+            username: None,
+            password: None,
+            initial_mode: None,
+        },
+    )
+    .await
 }
 
 fn is_sync_protocol_error(message: &str) -> bool {

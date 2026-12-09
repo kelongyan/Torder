@@ -17,6 +17,7 @@ interface SyncEncryptionCardProps {
   keyAvailable: boolean | undefined;
   password: string;
   passwordConfirm: string;
+  requireConfirmation?: boolean;
   onEnabledChange: (next: boolean) => void;
   onPasswordChange: (next: string) => void;
   onPasswordConfirmChange: (next: string) => void;
@@ -29,6 +30,7 @@ export function SyncEncryptionCard({
   keyAvailable,
   password,
   passwordConfirm,
+  requireConfirmation = true,
   onEnabledChange,
   onPasswordChange,
   onPasswordConfirmChange,
@@ -82,21 +84,23 @@ export function SyncEncryptionCard({
               />
             </div>
           </div>
-          <div className="settings-row">
-            <span className="settings-row-label">确认密码</span>
-            <div className="settings-row-control">
-              <input
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={passwordConfirm}
-                aria-label="确认加密密码"
-                onChange={(event) =>
-                  onPasswordConfirmChange(event.target.value)
-                }
-              />
+          {requireConfirmation && (
+            <div className="settings-row">
+              <span className="settings-row-label">确认密码</span>
+              <div className="settings-row-control">
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={passwordConfirm}
+                  aria-label="确认加密密码"
+                  onChange={(event) =>
+                    onPasswordConfirmChange(event.target.value)
+                  }
+                />
+              </div>
             </div>
-          </div>
+          )}
           {isMobile() && (
             <p className="settings-section-hint">
               密码只保存在本机，不会上传。

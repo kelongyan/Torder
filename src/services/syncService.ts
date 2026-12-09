@@ -136,3 +136,15 @@ export function runSync(initialMode?: InitialSyncMode): Promise<void> {
     return Promise.reject(new Error("浏览器演示模式不支持 WebDAV"));
   return initialMode ? invoke("run_sync", { initialMode }) : invoke("run_sync");
 }
+
+/**
+ * 远端同步目录被重置（新的 collectionId）后重新绑定。
+ *
+ * 只在远端集合为空时由 Rust 侧放行；本机业务数据不动，同步账本会按当前库
+ * 内容重建并整体上传。调用成功即完成一次同步。
+ */
+export function rebindSyncCollection(): Promise<void> {
+  if (!isTauri())
+    return Promise.reject(new Error("浏览器演示模式不支持 WebDAV"));
+  return invoke("rebind_sync_collection");
+}

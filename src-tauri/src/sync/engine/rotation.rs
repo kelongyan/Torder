@@ -10,21 +10,6 @@ use crate::sync::crypto::{self};
 use crate::sync::manifest::{ChangeBatch, EncryptionConfig, Manifest};
 use crate::sync::webdav::WebDavClient;
 
-pub async fn fetch_remote_encryption_config(
-    server_url: &str,
-    remote_path: &str,
-    username: Option<String>,
-    password: Option<String>,
-) -> RepositoryResult<Option<EncryptionConfig>> {
-    let client = WebDavClient::new(server_url, username, password)
-        .map_err(|error| RepositoryError::Tauri(error.to_string()))?;
-    let root = validated_remote_root(remote_path)?;
-    let path = format!("{root}/manifest.json");
-    Ok(read_remote_manifest(&client, &path)
-        .await?
-        .and_then(|manifest| manifest.encryption))
-}
-
 /// Rotate the collection key without rewriting historical change batches.
 ///
 /// A new snapshot becomes the hand-off point: devices that have not seen the
