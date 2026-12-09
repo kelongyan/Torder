@@ -103,7 +103,7 @@
   min-width: 0;
   overflow-y: auto;
   border-right: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface-raised) 78%, var(--mica));
+  background: var(--mica-side);
   padding: 16px 12px;
 }
 

@@ -14,11 +14,6 @@ export function SectionHeader({
   /** R4：逾期等警示组用红色标题（设计稿 .group--alert）。 */
   tone?: "danger";
 }) {
-  const ratio =
-    progress && progress.total > 0
-      ? Math.min(1, progress.done / progress.total)
-      : 0;
-
   return (
     <div
       className={`section-header ${tone === "danger" ? "section-header--danger" : ""}`}
@@ -28,29 +23,38 @@ export function SectionHeader({
       </span>
       <span className="section-header-label">{label}</span>
       <span className="section-header-rule" aria-hidden="true" />
-      {progress && (
-        <span
-          className="section-progress"
-          title={`已完成 ${progress.done}/${progress.total}`}
-        >
-          <span
-            className="section-progress-bar"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={progress.total}
-            aria-valuenow={progress.done}
-            aria-label={`已完成 ${progress.done}/${progress.total}`}
-          >
-            <span
-              className="section-progress-fill"
-              style={{ width: `${ratio * 100}%` }}
-            />
-          </span>
-          <span className="section-progress-text">
-            {progress.done}/{progress.total}
-          </span>
-        </span>
-      )}
+      {progress && <SectionProgress {...progress} />}
     </div>
+  );
+}
+
+export function SectionProgress({
+  done,
+  total,
+}: {
+  done: number;
+  total: number;
+}) {
+  const ratio = total > 0 ? Math.min(1, done / total) : 0;
+
+  return (
+    <span className="section-progress" title={`已完成 ${done}/${total}`}>
+      <span
+        className="section-progress-bar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+        aria-label={`已完成 ${done}/${total}`}
+      >
+        <span
+          className="section-progress-fill"
+          style={{ width: `${ratio * 100}%` }}
+        />
+      </span>
+      <span className="section-progress-text" aria-hidden="true">
+        {done}/{total}
+      </span>
+    </span>
   );
 }

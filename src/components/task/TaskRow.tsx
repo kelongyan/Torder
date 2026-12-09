@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import {
   Check,
+  Clock3,
   Flag,
   MoreHorizontal,
   Pencil,
@@ -11,8 +12,15 @@ import {
 import { priorityCopy } from "../../constants/taskConfig";
 import { useSwipeAction } from "../../hooks/useSwipeAction";
 import type { Task, TaskList } from "../../types/database";
+import { isOverdue } from "../../utils/taskDates";
 import { HighlightedText } from "../common/HighlightedText";
-import { TaskMeta } from "./TaskMeta";
+import { TaskListLabel, TaskMeta } from "./TaskMeta";
+
+export type TaskTimelineDate = {
+  kind: "due" | "plan";
+  dateTime: string;
+  label: string;
+};
 
 export function TaskRow({
   task,
@@ -25,6 +33,8 @@ export function TaskRow({
   searchQuery,
   deleted = false,
   timeGutter,
+  timelineDate,
+  onCompletionFeedbackEnd,
   attachmentCount = 0,
   onOpen,
   onToggle,
@@ -45,6 +55,9 @@ export function TaskRow({
   deleted?: boolean;
   /** 今天视图时间轴（提案 D）：行首 HH:mm 时间槽；出现时隐藏元信息里的日期标签。 */
   timeGutter?: string;
+  /** 桌面日期时间线。null 为无日期，保留一列宽度。 */
+  timelineDate?: TaskTimelineDate | null;
+  onCompletionFeedbackEnd?: () => void;
   /** T-15：附件数（0 不显示），App 层从 store.attachmentCounts 查表。 */
   attachmentCount?: number;
   onOpen: (task: Task) => void;
@@ -56,6 +69,20 @@ export function TaskRow({
 }) {
   const completed = task.status === "done";
   const list = lists.find((item) => item.id === task.listId) ?? null;
+  const timeline = timelineDate !== undefined;
+  const overdue = timeline && isOverdue(task.dueAt, task.status);
+  const completionAction = completed ? "恢复任务" : "完成任务";
+  const priority = priorityCopy[task.priority];
+  const priorityIcon = task.priority > 0 && (
+    <span
+      className={`task-priority-icon ${priority.className}`}
+      role="img"
+      title={`${priority.label}优先级`}
+      aria-label={`${priority.label}优先级`}
+    >
+      <Flag aria-hidden="true" />
+    </span>
+  );
 
   // M2.1 移动端滑动手势：左滑完成 / 右滑详情（回收站行与批量模式下行内为复选，不触发）
   const { ref: swipeRef } = useSwipeAction({
@@ -80,11 +107,24 @@ export function TaskRow({
   return (
     <article
       ref={swipeRef}
-      className={`task-item ${priorityCopy[task.priority].className} ${selected ? "selected" : ""} ${completed ? "completed" : ""} ${
+      className={`task-item ${priority.className} ${selected ? "selected" : ""} ${completed ? "completed" : ""} ${
         leaving ? "is-leaving" : ""
-      } ${deleted ? "deleted" : ""}`}
+      } ${deleted ? "deleted" : ""} ${timeline ? "task-item--timeline" : ""} ${
+        onCompletionFeedbackEnd ? "is-completing" : ""
+      }`}
       style={{ "--item-index": motionIndex } as CSSProperties}
       onClick={handleRowClick}
+      onAnimationEnd={
+        onCompletionFeedbackEnd &&
+        ((event) => {
+          if (
+            event.target === event.currentTarget &&
+            event.animationName === "task-completion-trail"
+          ) {
+            onCompletionFeedbackEnd();
+          }
+        })
+      }
     >
       {timeGutter && <span className="task-time">{timeGutter}</span>}
 
@@ -104,43 +144,73 @@ export function TaskRow({
         !deleted && (
           <button
             type="button"
-            className={`task-check ${completed ? "checked" : ""}`}
+            className={`task-check${completed ? " checked" : overdue ? " is-overdue" : ""}`}
             onClick={(event) => {
               event.stopPropagation();
               // M1.4 触感：完成 8ms / 恢复 6ms（navigator.vibrate 桌面不可用时自动 no-op）
               navigator.vibrate?.(completed ? 6 : 8);
               onToggle(task);
             }}
-            aria-label={completed ? "恢复任务" : "完成任务"}
+            aria-label={completionAction}
+            title={
+              timeline
+                ? overdue
+                  ? "已逾期，点击完成"
+                  : completionAction
+                : undefined
+            }
           >
-            {completed && <Check aria-hidden="true" />}
+            {timeline ? (
+              <span className="task-check-mark" aria-hidden="true">
+                {overdue && <Clock3 className="task-check-clock" />}
+                <Check className="task-check-tick" />
+              </span>
+            ) : (
+              completed && <Check aria-hidden="true" />
+            )}
           </button>
         )
       )}
 
+      {timelineDate && (
+        <time
+          className={`task-timeline-time${timelineDate.kind === "due" ? " task-timeline-time--due" : ""}`}
+          dateTime={timelineDate.dateTime}
+          aria-label={
+            timelineDate.kind === "due"
+              ? `截止 ${timelineDate.label}`
+              : undefined
+          }
+        >
+          {timelineDate.label}
+        </time>
+      )}
+
       <div className="task-content">
         <div className="task-title-line">
-          {task.priority > 0 && (
-            <span
-              className={`task-priority-icon ${priorityCopy[task.priority].className}`}
-              title={`${priorityCopy[task.priority].label}优先级`}
-              aria-label={`${priorityCopy[task.priority].label}优先级`}
-            >
-              <Flag aria-hidden="true" />
-            </span>
-          )}
+          {!timeline && priorityIcon}
           <h3>
             <HighlightedText text={task.title} query={searchQuery} />
           </h3>
-          {/* D6：行内备注移除（忠于设计稿两行层级），备注在详情面板查看 */}
         </div>
         <TaskMeta
           task={task}
           list={list}
-          hideDue={Boolean(timeGutter)}
+          hideList={timeline}
+          hideDue={Boolean(timeGutter) || timelineDate?.kind === "due"}
+          hideSchedule={timelineDate?.kind === "plan"}
           attachmentCount={attachmentCount}
         />
       </div>
+
+      {timeline && (
+        <>
+          <div className="task-timeline-list">
+            <TaskListLabel list={list} />
+          </div>
+          {priorityIcon}
+        </>
+      )}
 
       {!batchMode && (
         <div className="task-actions">

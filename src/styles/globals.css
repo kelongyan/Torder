@@ -3,6 +3,7 @@
 @import "./theme-tokens.css";
 @import "./base.css";
 @import "./layout.css";
+@import "./layout-transition.css";
 @import "./task-list.css";
 @import "./board.css";
 @import "./calendar.css";

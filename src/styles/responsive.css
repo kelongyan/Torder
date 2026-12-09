@@ -1184,11 +1184,12 @@
     border-radius: 15px;
   }
 
-  .task-create-dialog .dialog-card {
-    overflow: hidden;
+  .dialog-overlay.task-create-dialog:focus-within {
+    align-items: safe center;
   }
 
-  .dialog-overlay:focus-within:not(:where(.review-dialog)) .dialog-card {
+  .dialog-overlay:focus-within:not(:where(.review-dialog, .task-create-dialog))
+    .dialog-card {
     max-height: calc(var(--app-viewport-height, 100dvh) - 28px);
   }
 

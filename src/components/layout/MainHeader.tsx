@@ -49,6 +49,7 @@ export function MainHeader({
   syncStatus,
   showLayoutControls = true,
   headerHidden = false,
+  onLayoutTransition,
 }: {
   title: string;
   /** 清单页头（ProjectHeader）已承担清单标题时隐藏主头部标题，避免同屏重复。 */
@@ -78,6 +79,7 @@ export function MainHeader({
   showLayoutControls?: boolean;
   /** M3.2 移动端滚动折叠：向下滚动内容时整个主 header 收起（顶部滑出），true 表示收起。 */
   headerHidden?: boolean;
+  onLayoutTransition?: (nextLayout: TaskLayout) => void;
 }) {
   const menuPresence = usePresence(menuOpen, 280);
   const desktop = !isMobile();
@@ -107,7 +109,7 @@ export function MainHeader({
   };
 
   const handleLayoutSelect = (nextLayout: TaskLayout) => {
-    onLayoutChange(nextLayout);
+    (onLayoutTransition ?? onLayoutChange)(nextLayout);
     onMenuToggle();
   };
 
@@ -173,13 +175,16 @@ export function MainHeader({
               {layoutOptions.map((item) => {
                 const Icon = item.icon;
                 const active = layout === item.value;
+                const label = `切换到${item.label}`;
                 return (
                   <button
                     key={item.value}
                     type="button"
                     className={active ? "icon-button active" : "icon-button"}
-                    onClick={() => onLayoutChange(item.value)}
-                    aria-label={`切换到${item.label}`}
+                    onClick={() =>
+                      (onLayoutTransition ?? onLayoutChange)(item.value)
+                    }
+                    aria-label={label}
                     aria-pressed={active}
                     title={item.label}
                   >

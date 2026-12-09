@@ -1,13 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Pencil, Trash2 } from "lucide-react";
 import type { Task, TaskList, TaskScope } from "../../types/database";
-import { useAnimatedTasks } from "../../hooks/useAnimatedTasks";
+import {
+  useAnimatedTasks,
+  type AnimatedTask,
+} from "../../hooks/useAnimatedTasks";
 import { isMobile } from "../../utils/platform";
+import { predictCompletedTask } from "../../utils/taskPrediction";
 import { EmptyState } from "../common/EmptyState";
 import { HoverFrame } from "../common/HoverFrame";
-import { SectionHeader } from "../common/SectionHeader";
-import { TaskRow } from "./TaskRow";
+import { TaskDateTimeline } from "./TaskDateTimeline";
+import { TaskRow, type TaskTimelineDate } from "./TaskRow";
 import { TaskTodayAgenda } from "./TaskTodayAgenda";
+
+const COMPLETION_FALLBACK_MS = 520;
 
 export function TaskListView({
   tasks,
@@ -75,8 +81,35 @@ export function TaskListView({
 }) {
   const deletedView = scope.kind === "view" && scope.view === "deleted";
   const todayView = scope.kind === "view" && scope.view === "today";
-  const sharedHover = !deletedView && !isMobile();
+  const sharedHover = todayView && !isMobile();
+  const [completionFeedback, setCompletionFeedback] = useState(
+    () => new Map<string, { task: Task; index: number }>(),
+  );
+  const completionTimers = useRef(new Map<string, number>());
+  useEffect(() => {
+    const timers = completionTimers.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
   const animatedTasks = useAnimatedTasks(tasks);
+  const displayRows = useMemo(() => {
+    if (completionFeedback.size === 0) return animatedTasks;
+    const rows = animatedTasks.filter(
+      ({ task, leaving }) => !leaving || !completionFeedback.has(task.id),
+    );
+    const visibleIds = new Set(rows.map(({ task }) => task.id));
+    const finishing = [...completionFeedback.values()]
+      .filter(({ task }) => !visibleIds.has(task.id))
+      .sort((a, b) => a.index - b.index);
+    // 只在动效期间保留被筛选掉的事项，数据库的完成状态立即更新。
+    for (const { task, index } of finishing) {
+      rows.splice(index, 0, { task, leaving: false });
+    }
+    return rows;
+  }, [animatedTasks, completionFeedback]);
   /**
    * T-10 甲组「完成后立刻归入已完成」关闭时的留位行为：记住本次浏览中刚打勾的
    * 任务，让它们继续留在「进行中」段的原位，切视图（contentKey 换 key 重挂载）
@@ -90,9 +123,21 @@ export function TaskListView({
   const pinnedDone = useMemo(() => {
     if (moveCompletedImmediately || pinnedDoneIds.length === 0)
       return new Set<string>();
-    const present = new Set(animatedTasks.map((item) => item.task.id));
+    const present = new Set(displayRows.map((item) => item.task.id));
     return new Set(pinnedDoneIds.filter((id) => present.has(id)));
-  }, [animatedTasks, moveCompletedImmediately, pinnedDoneIds]);
+  }, [displayRows, moveCompletedImmediately, pinnedDoneIds]);
+
+  function finishCompletionFeedback(id: string) {
+    const timer = completionTimers.current.get(id);
+    if (timer === undefined) return;
+    window.clearTimeout(timer);
+    completionTimers.current.delete(id);
+    setCompletionFeedback((current) => {
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+  }
 
   function handleToggle(task: Task) {
     if (!moveCompletedImmediately) {
@@ -105,17 +150,43 @@ export function TaskListView({
             : [...ids, task.id],
       );
     }
+    if (task.status === "done") {
+      finishCompletionFeedback(task.id);
+    } else if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const index = displayRows.findIndex(
+        ({ task: rowTask }) => rowTask.id === task.id,
+      );
+      if (index !== -1) {
+        const timers = completionTimers.current;
+        window.clearTimeout(timers.get(task.id));
+        timers.set(
+          task.id,
+          window.setTimeout(
+            () => finishCompletionFeedback(task.id),
+            COMPLETION_FALLBACK_MS,
+          ),
+        );
+        const completedTask = predictCompletedTask(task, true);
+        setCompletionFeedback((current) =>
+          new Map(current).set(task.id, { task: completedTask, index }),
+        );
+      }
+    }
     onToggle(task);
   }
 
-  const activeTasks = animatedTasks.filter(
-    (item) => item.task.status !== "done" || pinnedDone.has(item.task.id),
+  const activeTasks = displayRows.filter(
+    (item) =>
+      item.task.status !== "done" ||
+      pinnedDone.has(item.task.id) ||
+      completionFeedback.has(item.task.id),
   );
-  const completedTasks = animatedTasks.filter(
-    (item) => item.task.status === "done" && !pinnedDone.has(item.task.id),
+  const completedTasks = displayRows.filter(
+    (item) =>
+      item.task.status === "done" &&
+      !pinnedDone.has(item.task.id) &&
+      !completionFeedback.has(item.task.id),
   );
-  const activeCount = activeTasks.filter((item) => !item.leaving).length;
-  const completedCount = completedTasks.filter((item) => !item.leaving).length;
   /**
    * T-14 回收站分组：按 deletedAt 落到「今天删除 / 本周删除 / 更早」三桶。
    * 只在回收站视图用；deletedAt 缺失或不可解析时归入「更早」，保证任务不会因
@@ -150,13 +221,41 @@ export function TaskListView({
       { key: "earlier", label: "更早删除", items: buckets.earlier },
     ].filter((group) => group.items.length > 0);
   }, [animatedTasks, deletedView]);
-  // 分组头完成进度（提案 §3-A）：done/total 挂在第一个分组头上
-  const progress =
-    completedCount > 0 && activeCount + completedCount > 0
-      ? { done: completedCount, total: activeCount + completedCount }
-      : undefined;
+  function renderRow(
+    { task, leaving }: AnimatedTask,
+    index: number,
+    timelineDate?: TaskTimelineDate | null,
+  ) {
+    return (
+      <TaskRow
+        key={task.id}
+        task={task}
+        lists={lists}
+        selected={task.id === selectedTaskId}
+        batchMode={batchMode}
+        batchSelected={batchSelectedIds.includes(task.id)}
+        leaving={leaving}
+        motionIndex={index}
+        searchQuery={searchQuery}
+        deleted={deletedView}
+        timelineDate={timelineDate}
+        onCompletionFeedbackEnd={
+          task.status === "done" && completionFeedback.has(task.id)
+            ? () => finishCompletionFeedback(task.id)
+            : undefined
+        }
+        attachmentCount={attachmentCounts[task.id] ?? 0}
+        onOpen={onOpen}
+        onToggle={deletedView ? onToggle : handleToggle}
+        onDelete={onDelete}
+        onRestore={onRestore}
+        onPermanentDelete={onPermanentDelete}
+        onToggleBatchSelected={onToggleBatchSelected}
+      />
+    );
+  }
 
-  if (loading && tasks.length === 0) {
+  if (loading && tasks.length === 0 && completionFeedback.size === 0) {
     return (
       <div className="list-container">
         <div className="skeleton-list" aria-label="任务加载中">
@@ -190,7 +289,7 @@ export function TaskListView({
     );
   }
 
-  if (tasks.length === 0) {
+  if (tasks.length === 0 && completionFeedback.size === 0) {
     return (
       <div className="list-container">
         <EmptyState
@@ -285,27 +384,7 @@ export function TaskListView({
               <h2 className="trash-group-title">
                 {group.label} <span>{group.items.length}</span>
               </h2>
-              {group.items.map((item, index) => (
-                <TaskRow
-                  key={item.task.id}
-                  task={item.task}
-                  lists={lists}
-                  selected={item.task.id === selectedTaskId}
-                  batchMode={batchMode}
-                  batchSelected={batchSelectedIds.includes(item.task.id)}
-                  leaving={item.leaving}
-                  motionIndex={index}
-                  searchQuery={searchQuery}
-                  deleted
-                  attachmentCount={attachmentCounts[item.task.id] ?? 0}
-                  onOpen={onOpen}
-                  onToggle={onToggle}
-                  onDelete={onDelete}
-                  onRestore={onRestore}
-                  onPermanentDelete={onPermanentDelete}
-                  onToggleBatchSelected={onToggleBatchSelected}
-                />
-              ))}
+              {group.items.map((item, index) => renderRow(item, index))}
             </section>
           ))}
         </>
@@ -324,64 +403,11 @@ export function TaskListView({
           onToggleBatchSelected={onToggleBatchSelected}
         />
       ) : (
-        <>
-          {activeTasks.length > 0 && (
-            <>
-              <SectionHeader
-                label={`进行中 · ${activeCount}`}
-                progress={progress}
-              />
-              {activeTasks.map((item, index) => (
-                <TaskRow
-                  key={item.task.id}
-                  task={item.task}
-                  lists={lists}
-                  selected={item.task.id === selectedTaskId}
-                  batchMode={batchMode}
-                  batchSelected={batchSelectedIds.includes(item.task.id)}
-                  leaving={item.leaving}
-                  motionIndex={index}
-                  searchQuery={searchQuery}
-                  attachmentCount={attachmentCounts[item.task.id] ?? 0}
-                  onOpen={onOpen}
-                  onToggle={handleToggle}
-                  onDelete={onDelete}
-                  onRestore={onRestore}
-                  onPermanentDelete={onPermanentDelete}
-                  onToggleBatchSelected={onToggleBatchSelected}
-                />
-              ))}
-            </>
-          )}
-          {completedTasks.length > 0 && (
-            <>
-              <SectionHeader
-                label={`已完成 · ${completedCount}`}
-                progress={activeTasks.length === 0 ? progress : undefined}
-              />
-              {completedTasks.map((item, index) => (
-                <TaskRow
-                  key={item.task.id}
-                  task={item.task}
-                  lists={lists}
-                  selected={item.task.id === selectedTaskId}
-                  batchMode={batchMode}
-                  batchSelected={batchSelectedIds.includes(item.task.id)}
-                  leaving={item.leaving}
-                  motionIndex={activeTasks.length + index}
-                  searchQuery={searchQuery}
-                  attachmentCount={attachmentCounts[item.task.id] ?? 0}
-                  onOpen={onOpen}
-                  onToggle={handleToggle}
-                  onDelete={onDelete}
-                  onRestore={onRestore}
-                  onPermanentDelete={onPermanentDelete}
-                  onToggleBatchSelected={onToggleBatchSelected}
-                />
-              ))}
-            </>
-          )}
-        </>
+        <TaskDateTimeline
+          items={activeTasks}
+          completedItems={completedTasks}
+          renderRow={renderRow}
+        />
       )}
       {sharedHover && (
         <HoverFrame targetSelector=".task-item:not(.deleted, .is-leaving)" />

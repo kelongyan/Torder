@@ -450,12 +450,12 @@ const ACCENT_LABELS: Array<{
   label: string;
   color: string;
 }> = [
-  { value: "blue", label: "海蓝", color: "#6e9bff" },
-  { value: "violet", label: "紫罗兰", color: "#a98af5" },
-  { value: "teal", label: "青碧", color: "#4bc0c8" },
-  { value: "green", label: "森绿", color: "#43c48d" },
-  { value: "amber", label: "琥珀", color: "#e8b04b" },
-  { value: "rose", label: "玫粉", color: "#f0819e" },
+  { value: "blue", label: "海蓝", color: "var(--swatch-blue)" },
+  { value: "violet", label: "紫罗兰", color: "var(--swatch-violet)" },
+  { value: "teal", label: "青碧", color: "var(--swatch-teal)" },
+  { value: "green", label: "森绿", color: "var(--swatch-green)" },
+  { value: "amber", label: "琥珀", color: "var(--swatch-amber)" },
+  { value: "rose", label: "玫粉", color: "var(--swatch-rose)" },
 ];
 
 export function MeScreen(): JSX.Element {

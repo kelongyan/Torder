@@ -18,6 +18,7 @@ import type {
   Task,
   TaskList,
   TaskScope,
+  TaskLayout,
   UpdateTaskInput,
 } from "../types/database";
 import {
@@ -528,6 +529,37 @@ function App() {
     setSearchViewActive(false);
     void setSearchQuery(searchReturnQuery.current);
   }, [setSearchQuery]);
+
+  const handleLayoutChange = useCallback(
+    (nextLayout: TaskLayout) => {
+      const panel = document.querySelector(".content-motion");
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      if (panel && !reduceMotion) {
+        panel.setAttribute("data-layout-entering", "true");
+        window.setTimeout(() => {
+          setLayout(nextLayout);
+          window.requestAnimationFrame(() => {
+            panel.removeAttribute("data-layout-entering");
+          });
+        }, 150);
+        return;
+      }
+      setLayout(nextLayout);
+    },
+    [setLayout],
+  );
+
+  const layoutTransitionRef = useRef(handleLayoutChange);
+  useEffect(() => {
+    layoutTransitionRef.current = handleLayoutChange;
+  }, [handleLayoutChange]);
+
+  const handleLayoutChangeWithTransition = useCallback(
+    (nextLayout: TaskLayout) => layoutTransitionRef.current(nextLayout),
+    [],
+  );
 
   const openRecurringView = useCallback(() => {
     setRecurringViewActive(true);
@@ -1334,7 +1366,8 @@ function App() {
                 onOpenSidebar={openMobileSidebar}
                 onOpenCreate={() => openTaskCreateDialog()}
                 onOpenSearch={openTaskSearch}
-                onLayoutChange={setLayout}
+                onLayoutChange={handleLayoutChangeWithTransition}
+                onLayoutTransition={handleLayoutChangeWithTransition}
                 onThemeToggle={() => void handleThemeToggle()}
                 onMenuToggle={() => setMenuOpen((open) => !open)}
                 menuOpen={menuOpen}

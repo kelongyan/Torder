@@ -35,12 +35,12 @@ const THEME_TEXT_OPTIONS = THEME_OPTIONS.map(({ value, label }) => ({
 }));
 
 const ACCENT_SWATCHES: Array<{ value: AccentPreference; color: string }> = [
-  { value: "blue", color: "#6e9bff" },
-  { value: "violet", color: "#a98af5" },
-  { value: "teal", color: "#4bc0c8" },
-  { value: "green", color: "#43c48d" },
-  { value: "amber", color: "#e8b04b" },
-  { value: "rose", color: "#f0819e" },
+  { value: "blue", color: "var(--swatch-blue)" },
+  { value: "violet", color: "var(--swatch-violet)" },
+  { value: "teal", color: "var(--swatch-teal)" },
+  { value: "green", color: "var(--swatch-green)" },
+  { value: "amber", color: "var(--swatch-amber)" },
+  { value: "rose", color: "var(--swatch-rose)" },
 ];
 
 export function SettingsAppearanceSection({
