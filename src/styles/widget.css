@@ -62,7 +62,7 @@
   /* 条目行高（≈22px@14）：复选框/色点的对齐 margin 由它派生，别写死像素 */
   --note-lh-item: calc(var(--note-fs) * 1.57);
   /* 便签正文用 Torder Note（Xiaolai 的 GB2312 子集，只有 Regular）：
-     它只声明中文 unicode-range，所以拉丁/数字自动落到 --font-ui 的 Frex Sans */
+     它只声明中文 unicode-range，所以拉丁/数字自动落到 --font-ui 的 HarmonyOS Sans */
   --font-note: "Torder Note", var(--font-ui);
   --note-pin-1: #ff8a4c;
   --note-pin-2: #f56b1f;
