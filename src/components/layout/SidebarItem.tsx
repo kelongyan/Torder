@@ -47,10 +47,7 @@ export function SidebarItem({
       {Icon ? (
         <Icon aria-hidden="true" className="icon-sm" />
       ) : (
-        <span
-          className="list-dot"
-          style={{ backgroundColor: color, color: color }}
-        />
+        <span className="list-dot" style={{ color }} />
       )}
       <span className="nav-item-title">{label}</span>
 

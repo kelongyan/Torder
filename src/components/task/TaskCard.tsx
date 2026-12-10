@@ -1,17 +1,14 @@
 import type { CSSProperties } from "react";
-import { Check } from "lucide-react";
-import { formatTaskDateTime } from "../../utils/taskDates";
+import { CalendarDays, Check, ListTodo } from "lucide-react";
+import {
+  formatTaskDate,
+  formatTaskScheduleDate,
+  isOverdue,
+} from "../../utils/taskDates";
 import { DEFAULT_LIST_COLOR } from "../../constants/listConfig";
 import type { Task, TaskList } from "../../types/database";
 import { HighlightedText } from "../common/HighlightedText";
 
-/**
- * 看板任务卡（紧凑行内化 · 对齐设计稿 V-1）：
- *  - 顶部：行内色点 + 项目名（与 task-list 行内 .list-inline 同形态）
- *  - 标题：单行 truncate
- *  - 底栏：行内化 · 优先级色点 + 子任务进度 + 标签（无 chip 底色）
- *  - 右上：勾选
- */
 export function TaskCard({
   task,
   list,
@@ -39,47 +36,87 @@ export function TaskCard({
   const completedSubtasks = task.subtasks.filter(
     (subtask) => subtask.completed,
   ).length;
+  const completed = task.status === "done";
+  const dueLabel = formatTaskDate(task.dueAt);
+  const scheduleLabel = formatTaskScheduleDate(task.scheduledDate);
+  const dateLabel =
+    dueLabel ?? (scheduleLabel ? `计划 ${scheduleLabel}` : null);
+  const overdue = isOverdue(task.dueAt, task.status);
+  const title = (
+    <span className="board-card-title-text">
+      <HighlightedText text={task.title} query={searchQuery} />
+    </span>
+  );
 
   return (
     <article
-      className={`board-card ${overlay ? "board-card-overlay" : ""} ${selected ? "selected" : ""} ${task.status === "done" ? "completed" : ""} ${priorityClass(task.priority)}`}
+      className={`board-card ${overlay ? "board-card-overlay" : ""} ${selected ? "selected" : ""} ${completed ? "completed" : ""} ${priorityClass(task.priority)}`}
       style={{ "--item-index": motionIndex } as CSSProperties}
       aria-hidden={overlay || undefined}
       onClick={() => {
         if (overlay) return;
         onOpen(task);
       }}
+      onKeyDown={(event) => {
+        if (
+          event.target instanceof HTMLButtonElement &&
+          (event.key === " " || event.key === "Enter")
+        ) {
+          event.stopPropagation();
+        }
+      }}
     >
-      <span
-        className="list-inline board-card-list"
-        style={{ color: listColor }}
-      >
-        <span className="list-dot" aria-hidden="true" />
-        <span className="list-inline-name">{list?.name ?? "未分类"}</span>
-      </span>
+      <h3 className="board-card-title" title={task.title}>
+        {overlay ? (
+          title
+        ) : (
+          <button
+            type="button"
+            className="board-card-open"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen(task);
+            }}
+          >
+            {title}
+          </button>
+        )}
+      </h3>
       <button
         type="button"
-        className={`task-check compact ${task.status === "done" ? "checked" : ""}`}
+        className={`task-check compact ${completed ? "checked" : ""}`}
+        tabIndex={overlay ? -1 : undefined}
         onClick={(event) => {
           event.stopPropagation();
           if (overlay) return;
           onToggle(task);
         }}
-        aria-label={task.status === "done" ? "恢复任务" : "完成任务"}
+        aria-label={completed ? "恢复任务" : "完成任务"}
       >
-        {task.status === "done" && <Check aria-hidden="true" />}
+        {completed && <Check aria-hidden="true" />}
       </button>
-      <h3 className="board-card-title">
-        <HighlightedText text={task.title} query={searchQuery} />
-      </h3>
       <div className="board-card-meta">
-        {task.dueAt && (
-          <span className="board-card-due">
-            {formatTaskDateTime(task.dueAt)}
+        <span
+          className="list-inline board-card-list"
+          style={{ color: listColor }}
+        >
+          <span className="list-dot" aria-hidden="true" />
+          <span className="list-inline-name" title={list?.name ?? "未分类"}>
+            {list?.name ?? "未分类"}
+          </span>
+        </span>
+        {dateLabel && (
+          <span className={`board-card-date${overdue ? " is-overdue" : ""}`}>
+            <CalendarDays className="icon-xs" aria-hidden="true" />
+            {dateLabel}
           </span>
         )}
         {task.subtasks.length > 0 && (
-          <span className="subtask-pill">
+          <span
+            className="board-card-subtasks"
+            title={`子任务 ${completedSubtasks}/${task.subtasks.length}`}
+          >
+            <ListTodo className="icon-xs" aria-hidden="true" />
             {completedSubtasks}/{task.subtasks.length}
           </span>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -15,6 +15,12 @@ import {
 import { usePresence } from "../../hooks/usePresence";
 
 const weekdayLabels = ["一", "二", "三", "四", "五", "六", "日"];
+const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
+const weekdayFormatter = new Intl.DateTimeFormat("zh-CN", { weekday: "short" });
 const quickTimes = ["09:00", "14:00", "18:00", "21:00"];
 const hours = Array.from({ length: 24 }, (_, index) => index);
 const minutes = Array.from({ length: 60 }, (_, index) => index);
@@ -24,14 +30,23 @@ export function TaskDateTimeField({
   onChange,
   label = "截止日期时间",
   variant = "default",
+  validationMessage,
 }: {
   value: string;
   onChange: (value: string) => void;
   label?: string;
-  variant?: "default" | "compact";
+  variant?: "default" | "compact" | "date" | "deadline";
+  validationMessage?: string;
 }) {
+  const errorId = useId();
+  const pickerId = `${errorId}-picker`;
   const containerRef = useRef<HTMLDivElement>(null);
-  const selectedDate = useMemo(() => getSafeDate(value), [value]);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dateOnly = variant === "date";
+  const selectedDate = useMemo(
+    () => getSafeDate(dateOnly && value ? `${value}T00:00` : value),
+    [dateOnly, value],
+  );
   const [open, setOpen] = useState(false);
   const pickerPresence = usePresence(open, 180);
   const [viewDate, setViewDate] = useState(
@@ -53,6 +68,12 @@ export function TaskDateTimeField({
 
   const days = useMemo(() => buildMonthGrid(viewDate), [viewDate]);
   const selectedKey = value ? toDateKey(selectedDate) : "";
+  const dateLabel = value ? dateFormatter.format(selectedDate) : "选择计划日期";
+
+  function closePicker() {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
 
   function togglePicker() {
     if (open) {
@@ -67,6 +88,11 @@ export function TaskDateTimeField({
   }
 
   function selectDate(date: Date) {
+    if (dateOnly) {
+      onChange(toDateKey(date));
+      closePicker();
+      return;
+    }
     const next = new Date(date);
     next.setHours(selectedDate.getHours(), selectedDate.getMinutes(), 0, 0);
     setViewDate(new Date(next.getFullYear(), next.getMonth(), 1));
@@ -86,34 +112,55 @@ export function TaskDateTimeField({
     );
   }
 
-  function pickToday() {
-    const today = new Date();
-    today.setHours(selectedDate.getHours(), selectedDate.getMinutes(), 0, 0);
-    setViewDate(new Date(today.getFullYear(), today.getMonth(), 1));
-    onChange(toLocalDateTimeValue(today));
-  }
-
   return (
     <div
       ref={containerRef}
-      className="form-field date-time-field"
+      className={`form-field date-time-field date-time-field--${variant}`}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && open) {
+        if (event.key === "Escape" && open && !event.nativeEvent.isComposing) {
+          event.preventDefault();
           event.stopPropagation();
-          setOpen(false);
+          closePicker();
         }
       }}
     >
       <span>{label}</span>
       <div className={`date-time-control ${value ? "has-value" : ""}`}>
         <button
+          ref={triggerRef}
           type="button"
           className={`date-time-trigger ${variant === "compact" ? "date-time-compact-trigger" : ""} ${open ? "active" : ""}`}
           onClick={togglePicker}
+          aria-label={`${label}：${value ? (dateOnly ? dateLabel : formatDateTimeLabel(value)) : "未设置"}`}
+          aria-invalid={validationMessage ? true : undefined}
+          aria-describedby={validationMessage ? errorId : undefined}
           aria-haspopup="dialog"
           aria-expanded={open}
+          aria-controls={pickerPresence.rendered ? pickerId : undefined}
         >
-          {variant === "compact" ? (
+          {dateOnly ? (
+            <>
+              <CalendarDays aria-hidden="true" className="icon-sm" />
+              <span className="date-only-value">{dateLabel}</span>
+              {value && (
+                <span className="date-only-weekday">
+                  {weekdayFormatter.format(selectedDate)}
+                </span>
+              )}
+            </>
+          ) : variant === "deadline" ? (
+            <>
+              <Clock3 aria-hidden="true" className="icon-sm" />
+              <span>
+                {value ? formatCompactDateLabel(value) : "设置截止时间"}
+              </span>
+              {value && (
+                <span className="deadline-time">
+                  {formatCompactTimeLabel(value)}
+                </span>
+              )}
+            </>
+          ) : variant === "compact" ? (
             <>
               <span className="date-time-chip date-time-date-chip">
                 <CalendarDays aria-hidden="true" className="icon-sm" />
@@ -134,23 +181,32 @@ export function TaskDateTimeField({
             </>
           )}
         </button>
-        {value && (
+        {value && !dateOnly && (
           <button
             type="button"
             className="date-time-clear"
             onClick={() => onChange("")}
-            aria-label="清除截止日期"
+            aria-label={
+              variant === "deadline" ? "清除截止时间" : "清除截止日期"
+            }
           >
             <X aria-hidden="true" />
           </button>
         )}
       </div>
+      {validationMessage && (
+        <span className="form-field-error" id={errorId} role="alert">
+          {validationMessage}
+        </span>
+      )}
 
       {pickerPresence.rendered && (
         <div
+          id={pickerId}
           className={`date-picker-panel ${pickerPresence.className}`}
           role="dialog"
           aria-label={`选择${label}`}
+          aria-hidden={!open}
         >
           <div>
             <div className="date-picker-toolbar">
@@ -191,91 +247,109 @@ export function TaskDateTimeField({
                   ]
                     .filter(Boolean)
                     .join(" ")}
+                  aria-label={dateFormatter.format(day.date)}
+                  aria-pressed={day.key === selectedKey}
                   onClick={() => selectDate(day.date)}
                 >
                   {day.date.getDate()}
                 </button>
               ))}
             </div>
+            {dateOnly && (
+              <div className="date-only-actions">
+                <button type="button" onClick={() => selectDate(new Date())}>
+                  今天
+                </button>
+                {value && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange("");
+                      closePicker();
+                    }}
+                  >
+                    清除
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="date-picker-time">
-            <div className="date-picker-time-title">
-              <Clock3 aria-hidden="true" className="icon-sm" />
-              <span>时间</span>
-            </div>
-            <div className="time-select-row">
-              <label>
-                <span>时</span>
-                <select
-                  value={String(selectedDate.getHours())}
-                  onChange={(event) =>
-                    selectTime(
-                      Number(event.target.value),
-                      selectedDate.getMinutes(),
-                    )
-                  }
-                >
-                  {hours.map((hour) => (
-                    <option key={hour} value={hour}>
-                      {pad(hour)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>分</span>
-                <select
-                  value={String(selectedDate.getMinutes())}
-                  onChange={(event) =>
-                    selectTime(
-                      selectedDate.getHours(),
-                      Number(event.target.value),
-                    )
-                  }
-                >
-                  {minutes.map((minute) => (
-                    <option key={minute} value={minute}>
-                      {pad(minute)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="quick-time-row">
-              {quickTimes.map((time) => {
-                const [hour, minute] = time.split(":").map(Number);
-                const active =
-                  selectedDate.getHours() === hour &&
-                  selectedDate.getMinutes() === minute;
-                return (
-                  <button
-                    key={time}
-                    type="button"
-                    className={active ? "active" : ""}
-                    onClick={() => selectTime(hour, minute)}
+          {!dateOnly && (
+            <div className="date-picker-time">
+              <div className="date-picker-time-title">
+                <Clock3 aria-hidden="true" className="icon-sm" />
+                <span>时间</span>
+              </div>
+              <div className="time-select-row">
+                <label>
+                  <span>时</span>
+                  <select
+                    value={String(selectedDate.getHours())}
+                    onChange={(event) =>
+                      selectTime(
+                        Number(event.target.value),
+                        selectedDate.getMinutes(),
+                      )
+                    }
                   >
-                    {time}
-                  </button>
-                );
-              })}
+                    {hours.map((hour) => (
+                      <option key={hour} value={hour}>
+                        {pad(hour)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>分</span>
+                  <select
+                    value={String(selectedDate.getMinutes())}
+                    onChange={(event) =>
+                      selectTime(
+                        selectedDate.getHours(),
+                        Number(event.target.value),
+                      )
+                    }
+                  >
+                    {minutes.map((minute) => (
+                      <option key={minute} value={minute}>
+                        {pad(minute)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="quick-time-row">
+                {quickTimes.map((time) => {
+                  const [hour, minute] = time.split(":").map(Number);
+                  const active =
+                    selectedDate.getHours() === hour &&
+                    selectedDate.getMinutes() === minute;
+                  return (
+                    <button
+                      key={time}
+                      type="button"
+                      className={active ? "active" : ""}
+                      onClick={() => selectTime(hour, minute)}
+                    >
+                      {time}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="date-picker-actions">
+                <button type="button" onClick={() => onChange("")}>
+                  清除
+                </button>
+                <button type="button" onClick={() => selectDate(new Date())}>
+                  今天
+                </button>
+                <button type="button" className="primary" onClick={closePicker}>
+                  完成
+                </button>
+              </div>
             </div>
-            <div className="date-picker-actions">
-              <button type="button" onClick={() => onChange("")}>
-                清除
-              </button>
-              <button type="button" onClick={pickToday}>
-                今天
-              </button>
-              <button
-                type="button"
-                className="primary"
-                onClick={() => setOpen(false)}
-              >
-                完成
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       )}
     </div>

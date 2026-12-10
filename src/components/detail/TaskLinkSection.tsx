@@ -222,8 +222,8 @@ function TaskLinkSummary({
   return (
     <>
       <span
-        className="detail-attr-dot"
-        style={{ background: list?.color ?? DEFAULT_LIST_COLOR }}
+        className="detail-attr-dot list-color-mark"
+        style={{ color: list?.color ?? DEFAULT_LIST_COLOR }}
       />
       <span className="task-link-summary-main">
         <strong>

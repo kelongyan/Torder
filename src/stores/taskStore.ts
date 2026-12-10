@@ -26,7 +26,6 @@ import {
   isDeletedScope,
   runOptimistic,
   runOptimisticBatch,
-  takeSnapshot,
 } from "./optimistic";
 import type {
   CreateTaskInput,
@@ -34,21 +33,16 @@ import type {
   Task,
   TaskFilter,
   TaskLayout,
-  TaskPriority,
   TaskScope,
-  TaskSortBy,
   UpdateTaskInput,
 } from "../types/database";
-import { countTaskFilter, emptyTaskFilter } from "../types/database";
+import { emptyTaskFilter } from "../types/database";
 
 export interface TaskState {
   scope: TaskScope;
   layout: TaskLayout;
   searchQuery: string;
-  sortBy: TaskSortBy;
-  /** R04：排序方向。true 升序（早的/小的在前），false 降序。 */
-  sortAsc: boolean;
-  /** R04：筛选面板多选条件（项目 / 标签 / 优先级 / 包含已完成）。 */
+  /** 侧栏选中的标签。 */
   filter: TaskFilter;
   showCompleted: boolean;
   allTasks: Task[];
@@ -66,22 +60,14 @@ export interface TaskState {
   setScope: (scope: TaskScope) => Promise<void>;
   setLayout: (layout: TaskLayout) => void;
   setSearchQuery: (query: string) => Promise<void>;
-  setSortBy: (sortBy: TaskSortBy) => Promise<void>;
-  setSortAsc: (sortAsc: boolean) => Promise<void>;
-  toggleFilterList: (listId: string) => Promise<void>;
   toggleFilterTag: (tag: string) => Promise<void>;
-  toggleFilterPriority: (priority: TaskPriority) => Promise<void>;
-  toggleFilterCompleted: () => Promise<void>;
-  /** T-07：只清标签维度，保留清单/优先级等其他筛选条件。 */
   clearFilterTags: () => Promise<void>;
-  clearFilter: () => Promise<void>;
   /** T-15：详情抽屉增删附件后本地更新计数，免整表重查。 */
   bumpAttachmentCount: (taskId: string, delta: number) => void;
   setShowCompleted: (showCompleted: boolean) => Promise<void>;
   applyViewState: (state: {
     scope: TaskScope;
     searchQuery: string;
-    sortBy: TaskSortBy;
     showCompleted: boolean;
     layout?: TaskLayout;
   }) => Promise<void>;
@@ -105,7 +91,6 @@ export interface TaskState {
       >
     >,
   ) => Promise<void>;
-  reorderTasks: (sourceId: string, targetId: string) => Promise<void>;
   patchTask: (
     id: string,
     patch: Partial<Omit<UpdateTaskInput, "id">>,
@@ -130,8 +115,6 @@ export const useTaskStore = create<TaskState>()(
       scope: defaultTaskScope,
       layout: "list",
       searchQuery: "",
-      sortBy: "priority",
-      sortAsc: true,
       filter: emptyTaskFilter,
       showCompleted: true,
       allTasks: [],
@@ -147,7 +130,12 @@ export const useTaskStore = create<TaskState>()(
       error: null,
 
       setScope: async (scope) => {
-        set({ scope, selectedTaskId: null, batchSelectedIds: [] });
+        set({
+          scope,
+          selectedTaskId: null,
+          batchMode: false,
+          batchSelectedIds: [],
+        });
         if (!get().initialized) {
           await get().loadTasks();
           return;
@@ -172,49 +160,11 @@ export const useTaskStore = create<TaskState>()(
         }));
       },
 
-      setSortBy: async (sortBy) => {
-        set((state) => ({ sortBy, tasks: deriveTasks({ ...state, sortBy }) }));
-      },
-
-      setSortAsc: async (sortAsc) => {
-        set((state) => ({
-          sortAsc,
-          tasks: deriveTasks({ ...state, sortAsc }),
-        }));
-      },
-
-      toggleFilterList: async (listId) => {
-        set((state) =>
-          patchFilter(state, (filter) => ({
-            ...filter,
-            listIds: toggleValue(filter.listIds, listId),
-          })),
-        );
-      },
-
       toggleFilterTag: async (tag) => {
         set((state) =>
           patchFilter(state, (filter) => ({
             ...filter,
             tags: toggleValue(filter.tags, tag),
-          })),
-        );
-      },
-
-      toggleFilterPriority: async (priority) => {
-        set((state) =>
-          patchFilter(state, (filter) => ({
-            ...filter,
-            priorities: toggleValue(filter.priorities, priority),
-          })),
-        );
-      },
-
-      toggleFilterCompleted: async () => {
-        set((state) =>
-          patchFilter(state, (filter) => ({
-            ...filter,
-            includeCompleted: !filter.includeCompleted,
           })),
         );
       },
@@ -239,13 +189,6 @@ export const useTaskStore = create<TaskState>()(
         });
       },
 
-      clearFilter: async () => {
-        set((state) => {
-          const filter = emptyTaskFilter;
-          return { filter, tasks: deriveTasks({ ...state, filter }) };
-        });
-      },
-
       setShowCompleted: async (showCompleted) => {
         set((state) => ({
           showCompleted,
@@ -259,16 +202,15 @@ export const useTaskStore = create<TaskState>()(
         set((state) => ({
           scope: next.scope,
           searchQuery: next.searchQuery,
-          sortBy: next.sortBy,
           showCompleted: next.showCompleted,
           layout: next.layout ?? state.layout,
           selectedTaskId: null,
+          batchMode: false,
           batchSelectedIds: [],
           tasks: deriveTasks({
             ...state,
             scope: next.scope,
             searchQuery: next.searchQuery,
-            sortBy: next.sortBy,
             showCompleted: next.showCompleted,
           }),
         }));
@@ -287,20 +229,18 @@ export const useTaskStore = create<TaskState>()(
         const requestId = ++taskRequestSequence;
         set({ loading: true, error: null });
         try {
-          const { scope, sortBy, trashLoaded } = get();
+          const { scope, trashLoaded } = get();
           const needTrash = trashLoaded || isDeletedScope(scope);
           const [allTasks, trashTasks, attachmentCounts] = await Promise.all([
             queryTasks({
               scope: defaultTaskScope,
               query: "",
-              sortBy,
               showCompleted: true,
             }),
             needTrash
               ? queryTasks({
                   scope: viewScope("deleted"),
                   query: "",
-                  sortBy: "created",
                   showCompleted: true,
                 })
               : Promise.resolve(null),
@@ -626,64 +566,6 @@ export const useTaskStore = create<TaskState>()(
         );
       },
 
-      reorderTasks: async (sourceId, targetId) => {
-        const current = get().tasks.filter((task) => !task.deletedAt);
-        const sourceIndex = current.findIndex((task) => task.id === sourceId);
-        const targetIndex = current.findIndex((task) => task.id === targetId);
-        if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex)
-          return;
-        const reordered = [...current];
-        const [source] = reordered.splice(sourceIndex, 1);
-        reordered.splice(targetIndex, 0, source);
-        const updates: { task: Task; sortOrder: number }[] = [];
-        for (const [index, task] of reordered.entries()) {
-          const sortOrder = index * 1000;
-          if (task.sortOrder === sortOrder) continue;
-          updates.push({ task, sortOrder });
-        }
-        const snapshot = takeSnapshot(get());
-        set((state) => {
-          const patch = {
-            allTasks: state.allTasks.map((task) => {
-              const update = updates.find((item) => item.task.id === task.id);
-              return update ? { ...task, sortOrder: update.sortOrder } : task;
-            }),
-            sortBy: "manual" as TaskSortBy,
-          };
-          return {
-            ...patch,
-            error: null,
-            tasks: deriveTasks({ ...state, ...patch }),
-          };
-        });
-        const results = await Promise.allSettled(
-          updates.map(({ task, sortOrder }) =>
-            updateTask(buildUpdateInput(task, { sortOrder })),
-          ),
-        );
-        const rejected = results.find(
-          (result): result is PromiseRejectedResult =>
-            result.status === "rejected",
-        );
-        if (rejected) {
-          // 手工排序是一个整体状态，任一失败全量回滚
-          set((state) => ({
-            ...snapshot,
-            error: normalizeError(rejected.reason),
-            tasks: deriveTasks({ ...state, ...snapshot }),
-          }));
-          throw rejected.reason;
-        }
-        set((state) => {
-          let allTasks = state.allTasks;
-          for (const result of results) {
-            if (result.status === "fulfilled")
-              allTasks = upsertTask(allTasks, result.value);
-          }
-          return { allTasks, tasks: deriveTasks({ ...state, allTasks }) };
-        });
-      },
-
       patchTask: async (id, patch) => {
         const existing =
           get().allTasks.find((item) => item.id === id) ??
@@ -735,7 +617,6 @@ export const useTaskStore = create<TaskState>()(
           const trashTasks = await queryTasks({
             scope: viewScope("deleted"),
             query: "",
-            sortBy: "created",
             showCompleted: true,
           });
           set((state) => ({
@@ -774,11 +655,23 @@ export const useTaskStore = create<TaskState>()(
     }),
     {
       name: "torder-ui-state",
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<TaskState> | undefined;
+        // 显式还原当前字段，旧版排序和工具栏筛选设置会在读取时丢弃。
+        return {
+          ...current,
+          scope: saved?.scope ?? current.scope,
+          layout: saved?.layout ?? current.layout,
+          showCompleted: saved?.showCompleted ?? current.showCompleted,
+          filter: {
+            ...emptyTaskFilter,
+            tags: saved?.filter?.tags ?? current.filter.tags,
+          },
+        };
+      },
       partialize: (state) => ({
         scope: state.scope,
         layout: state.layout,
-        sortBy: state.sortBy,
-        sortAsc: state.sortAsc,
         filter: state.filter,
         showCompleted: state.showCompleted,
       }),
@@ -794,7 +687,7 @@ export function listScope(listId: string): TaskScope {
   return { kind: "list", listId };
 }
 
-/** 筛选面板：改完 filter 立即按新条件重派生（选中/取消都是同一条路径）。 */
+/** 侧栏标签切换后同步派生当前视图。 */
 function patchFilter(
   state: TaskState,
   next: (filter: TaskFilter) => TaskFilter,
@@ -812,11 +705,6 @@ function toggleValue<T>(list: T[], value: T): T[] {
   return list.includes(value)
     ? list.filter((item) => item !== value)
     : [...list, value];
-}
-
-/** R04 工具栏按钮上的「已筛选」条件数（0 表示无条件）。 */
-export function selectFilterCount(state: TaskState): number {
-  return countTaskFilter(state.filter);
 }
 
 function buildUpdateInput(

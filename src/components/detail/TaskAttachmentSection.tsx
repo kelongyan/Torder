@@ -279,58 +279,56 @@ export function PendingAttachmentSection({
   }
 
   return (
-    <section className="detail-section attachment-section">
-      <div className="detail-section-header">
-        <strong>附件</strong>
-        <span className="attachment-section-meta">{value.length} 个待添加</span>
-      </div>
+    <section className="task-create-attachments" aria-label="附件">
       <AttachmentDropZone
         disabled={disabled}
+        pendingCount={value.length}
         onAddFiles={(paths, kind) => addFiles(paths, kind)}
         onAddWebLink={(url, displayName) => addWebLink(url, displayName)}
         onError={(message) => onToast?.(message, "error")}
       />
-      <div className="attachment-list">
-        {value.map((attachment) => (
-          <div key={attachment.id} className="attachment-row pending">
-            <div className="attachment-row-icon">
-              {attachment.kind === "webLink" ? (
-                <Link aria-hidden="true" />
-              ) : (
-                <Paperclip aria-hidden="true" />
-              )}
+      {value.length > 0 && (
+        <div className="attachment-list">
+          {value.map((attachment) => (
+            <div key={attachment.id} className="attachment-row pending">
+              <div className="attachment-row-icon">
+                {attachment.kind === "webLink" ? (
+                  <Link aria-hidden="true" />
+                ) : (
+                  <Paperclip aria-hidden="true" />
+                )}
+              </div>
+              <div className="attachment-row-main">
+                <strong>{attachment.displayName}</strong>
+                <span>{kindLabel(attachment.kind)}</span>
+              </div>
+              <button
+                type="button"
+                className="icon-button compact"
+                onClick={() => remove(attachment.id)}
+                disabled={disabled}
+                aria-label={`移除附件 ${attachment.displayName}`}
+                title="移除"
+              >
+                <X aria-hidden="true" />
+              </button>
             </div>
-            <div className="attachment-row-main">
-              <strong>{attachment.displayName}</strong>
-              <span>{kindLabel(attachment.kind)}</span>
-            </div>
-            <button
-              type="button"
-              className="icon-button compact"
-              onClick={() => remove(attachment.id)}
-              disabled={disabled}
-              aria-label="移除待添加附件"
-              title="移除"
-            >
-              <X aria-hidden="true" />
-            </button>
-          </div>
-        ))}
-        {value.length === 0 && (
-          <p className="attachment-empty">可先添加附件，创建任务后自动绑定。</p>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
 function AttachmentDropZone({
   disabled,
+  pendingCount,
   onAddFiles,
   onAddWebLink,
   onError,
 }: {
   disabled: boolean;
+  pendingCount?: number;
   onAddFiles: (paths: string[], kind: AttachmentAddKind) => void;
   onAddWebLink: (url: string, displayName: string) => void;
   onError: (message: string) => void;
@@ -342,6 +340,7 @@ function AttachmentDropZone({
   const [linkName, setLinkName] = useState("");
   const zoneRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const ChooseFileIcon = pendingCount === undefined ? FilePlus2 : FolderOpen;
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -546,7 +545,18 @@ function AttachmentDropZone({
         onDrop={handleBrowserDrop}
       >
         <Paperclip aria-hidden="true" className="icon-sm" />
-        <span>拖入文件到这里</span>
+        {pendingCount === undefined ? (
+          <span>拖入文件到这里</span>
+        ) : (
+          <span className="task-create-attachment-label">
+            <strong>附件</strong>
+            {pendingCount > 0 ? (
+              <span>{pendingCount} 个待添加</span>
+            ) : (
+              <span className="task-create-drop-hint">拖入文件添加</span>
+            )}
+          </span>
+        )}
         <div className="attachment-drop-actions">
           <button
             type="button"
@@ -554,7 +564,7 @@ function AttachmentDropZone({
             onClick={() => void chooseFiles()}
             disabled={disabled}
           >
-            <FilePlus2 aria-hidden="true" className="icon-sm" />
+            <ChooseFileIcon aria-hidden="true" className="icon-sm" />
             选择文件
           </button>
           <button
@@ -562,6 +572,7 @@ function AttachmentDropZone({
             className="btn-secondary"
             onClick={() => setLinkOpen((open) => !open)}
             disabled={disabled}
+            aria-expanded={linkOpen}
           >
             <Link aria-hidden="true" className="icon-sm" />
             添加链接
@@ -639,12 +650,14 @@ function AttachmentDropZone({
             value={linkUrl}
             onChange={(event) => setLinkUrl(event.target.value)}
             placeholder="https://example.com/file"
+            aria-label="链接地址"
             disabled={disabled}
           />
           <input
             value={linkName}
             onChange={(event) => setLinkName(event.target.value)}
             placeholder="显示名称，可选"
+            aria-label="链接显示名称（可选）"
             disabled={disabled}
           />
           <button

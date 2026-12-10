@@ -3,30 +3,73 @@ import { Calendar, CalendarDays, ListTodo, Paperclip } from "lucide-react";
 import {
   formatTaskDate,
   formatTaskScheduleDate,
+  formatTimeOfDay,
   isOverdue,
   toLocalDateKey,
 } from "../../utils/taskDates";
 import { DEFAULT_LIST_COLOR } from "../../constants/listConfig";
 import type { Task, TaskList } from "../../types/database";
 
+export function TaskListLabel({ list }: { list: TaskList | null }) {
+  const name = list?.name ?? "未分类";
+
+  return (
+    <span
+      className="list-inline"
+      style={{ color: list?.color ?? DEFAULT_LIST_COLOR }}
+      title={name}
+    >
+      <span className="list-dot" aria-hidden="true" />
+      <span className="list-inline-name">{name}</span>
+    </span>
+  );
+}
+
 export function TaskMeta({
   task,
   list,
+  hideList = false,
   hideDue = false,
+  hideSchedule = false,
+  calendarDate,
   attachmentCount = 0,
 }: {
   task: Task;
   list: TaskList | null;
-  /** 今天视图时间轴：时间已在行首槽位展示，隐藏右侧日期标签避免重复。 */
+  hideList?: boolean;
+  /** 截止时间已显示在时间列。 */
   hideDue?: boolean;
+  /** 计划日已显示在时间列。 */
+  hideSchedule?: boolean;
+  calendarDate?: string;
   /** T-15：附件数（0 不显示），来自 store 的 attachmentCounts 映射。 */
   attachmentCount?: number;
 }) {
-  const dueLabel = formatTaskDate(task.dueAt);
-  const scheduleLabel = formatTaskScheduleDate(task.scheduledDate);
   const dueDateKey = toLocalDateKey(task.dueAt);
-  const showSchedule =
-    scheduleLabel && (!task.dueAt || task.scheduledDate !== dueDateKey);
+  const dueOnGroupDate = dueDateKey !== null && dueDateKey === calendarDate;
+  const dueLabel =
+    !hideDue &&
+    dueDateKey &&
+    task.dueAt &&
+    (dueOnGroupDate
+      ? formatTimeOfDay(new Date(task.dueAt))
+      : formatTaskDate(task.dueAt));
+  const scheduleLabel =
+    !hideSchedule &&
+    task.scheduledDate !== dueDateKey &&
+    task.scheduledDate !== calendarDate &&
+    formatTaskScheduleDate(task.scheduledDate);
+  if (
+    hideList &&
+    !dueLabel &&
+    !scheduleLabel &&
+    task.subtasks.length === 0 &&
+    attachmentCount <= 0 &&
+    task.tags.length === 0
+  ) {
+    return null;
+  }
+
   const overdue = isOverdue(task.dueAt, task.status);
   // 日期紧急度着色（提案 §3-A/C）：今天 accent、明天次级、逾期红、其余灰
   const tomorrow = new Date();
@@ -38,28 +81,24 @@ export function TaskMeta({
       : task.dueAt && dueDateKey === toLocalDateKey(tomorrow.toISOString())
         ? "tomorrow"
         : "";
-  const listColor = list?.color ?? DEFAULT_LIST_COLOR;
   const completedSubtasks = task.subtasks.filter(
     (subtask) => subtask.completed,
   ).length;
 
   return (
     <div className="task-meta">
-      <span
-        className="list-inline"
-        style={{ color: listColor }}
-        title={list?.name ?? "未分类"}
-      >
-        <span className="list-dot" aria-hidden="true" />
-        <span className="list-inline-name">{list?.name ?? "未分类"}</span>
-      </span>
-      {!hideDue && dueLabel && (
-        <span className={`due-label ${urgencyClass}`}>
-          <Calendar aria-hidden="true" className="icon-xs" />
+      {!hideList && <TaskListLabel list={list} />}
+      {dueLabel && (
+        <time
+          className={`due-label ${urgencyClass}`}
+          dateTime={task.dueAt ?? undefined}
+          aria-label={dueOnGroupDate ? `截止 ${dueLabel}` : undefined}
+        >
+          {!dueOnGroupDate && <Calendar aria-hidden="true" className="icon-xs" />}
           {dueLabel}
-        </span>
+        </time>
       )}
-      {showSchedule && (
+      {scheduleLabel && (
         <span className="due-label">
           <CalendarDays aria-hidden="true" className="icon-xs" />
           计划 {scheduleLabel}

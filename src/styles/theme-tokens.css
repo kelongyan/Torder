@@ -1,5 +1,4 @@
-/* R0 theme layer: design color roles plus aliases used by current components.
-   Motion tokens and component animations remain defined in their existing files. */
+/* 主题基础色与兼容别名。桌面主窗和速记窗的专用色阶在强调色预设之后定义。 */
 
 /* S2 backdrop-filter 两档规格：纯净高斯模糊，去除过高 saturate 偏色 */
 :root {
@@ -7,57 +6,64 @@
   --blur-overlay: blur(24px);
 }
 
+/* 共用基础主题。 */
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --wallpaper-base: #282a36;
+  --wallpaper-base: #08090b;
   --wallpaper:
     radial-gradient(
-      120% 70% at 50% 0%,
-      rgba(189, 147, 249, 0.08) 0%,
-      rgba(40, 42, 54, 0) 70%
+      120% 68% at 50% -8%,
+      rgba(139, 157, 255, 0.045) 0%,
+      rgba(8, 9, 11, 0) 68%
     ),
-    #282a36;
-  --mica: #282a36;
-  --mica-side: #21222c;
+    #08090b;
+  --mica: #0e1013;
+  --mica-side: #0a0c0e;
   --titlebar: rgba(255, 255, 255, 0.02);
-  --pop: #343746;
+  --pop: #25292f;
   --pop-line: rgba(255, 255, 255, 0.12);
-  /* 设置分组外壳：深色下比对话框卡面（--mica）抬高一档，用 --pop 混出来 */
-  --surface-raised: color-mix(in srgb, var(--pop) 58%, var(--mica));
-  --scrim: rgba(33, 34, 44, 0.7);
-  --hover: rgba(68, 71, 90, 0.45);
-  --hover-strong: rgba(68, 71, 90, 0.75);
-  --active-bg: #44475a;
-  --sunken: rgba(33, 34, 44, 0.7);
-  --inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --stroke: rgba(98, 114, 164, 0.28);
-  --stroke-mid: rgba(98, 114, 164, 0.45);
-  --stroke-strong: rgba(98, 114, 164, 0.7);
-  --text-1: #f8f8f2;
-  --text-2: #c3ccdb;
-  --text-3: #6272a4;
-  --accent: #bd93f9;
-  --accent-hi: #d1b3ff;
-  --accent-soft: rgba(189, 147, 249, 0.18);
-  --accent-line: rgba(189, 147, 249, 0.45);
-  --on-accent: #282a36;
-  --done: #50fa7b;
-  --danger: #ff5555;
-  --warn: #ffb86c;
-  --p-blue: #8be9fd;
-  --p-violet: #bd93f9;
-  --p-teal: #8be9fd;
-  --p-amber: #ffb86c;
-  --p-rose: #ff79c6;
-  --p-green: #50fa7b;
+  --surface-raised: #1f2227;
+  --scrim: rgba(4, 5, 7, 0.66);
+  --hover: rgba(255, 255, 255, 0.05);
+  --hover-strong: rgba(255, 255, 255, 0.085);
+  --active-bg: rgba(255, 255, 255, 0.1);
+  --sunken: rgba(0, 0, 0, 0.24);
+  --inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --stroke: rgba(255, 255, 255, 0.075);
+  --stroke-mid: rgba(255, 255, 255, 0.13);
+  --stroke-strong: rgba(255, 255, 255, 0.21);
+  --text-1: #eef0f4;
+  --text-2: #aab2bf;
+  --text-3: #8891a0;
+  --accent: var(--swatch-blue);
+  --accent-hi: #a6b3ff;
+  --accent-soft: rgba(139, 157, 255, 0.14);
+  --accent-line: rgba(139, 157, 255, 0.38);
+  --on-accent: #0c0e13;
+  --done: #5fd3a0;
+  --danger: #ff8b96;
+  --warn: #f2b982;
+  --p-blue: #8b9dff;
+  --p-violet: #b6a0ff;
+  --p-teal: #6fd7cc;
+  --p-amber: #e5b36c;
+  --p-rose: #f08fa6;
+  --p-green: #5fd3a0;
+  /* 强调色板（设置面）只在 token 里定义一份，TSX 直接引用变量 */
+  --swatch-blue: #8b9dff;
+  --swatch-violet: #b6a0ff;
+  --swatch-teal: #6fd7cc;
+  --swatch-green: #6fd7a2;
+  --swatch-amber: #e5b36c;
+  --swatch-rose: #f08fa6;
   --shadow-window:
     0 2px 4px rgba(0, 0, 0, 0.35), 0 24px 48px -12px rgba(0, 0, 0, 0.7),
     0 48px 120px -24px rgba(0, 0, 0, 0.8);
   --shadow-pop:
     0 4px 20px -2px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
-  --caption-close: #ff5555;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --caption-close: #b83b45;
   --bg-primary: var(--mica);
   --bg-secondary: var(--mica);
   --bg-tertiary: var(--mica-side);
@@ -78,17 +84,17 @@
   --amber: var(--warn);
   --blue: var(--p-blue);
   --green: var(--done);
-  --on-danger: #ffffff;
-  --on-success: #282a36;
+  --on-danger: #2a0d12;
+  --on-success: #06231a;
   --surface: var(--pop);
   --surface-2: var(--sunken);
   --text-on-accent: var(--on-accent);
-  --focus-ring: color-mix(in srgb, var(--accent) 35%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 38%, transparent);
   --danger-bg: color-mix(in srgb, var(--danger) 16%, transparent);
   --danger-border: color-mix(in srgb, var(--danger) 44%, transparent);
   --success-bg: color-mix(in srgb, var(--done) 16%, transparent);
   --success-border: color-mix(in srgb, var(--done) 44%, transparent);
-  --highlight-bg: color-mix(in srgb, #f1fa8c 22%, transparent);
+  --highlight-bg: color-mix(in srgb, var(--warn) 18%, transparent);
   --overlay-bg: var(--scrim);
   --scrollbar-thumb: var(--stroke-mid);
   --shadow: var(--shadow-card);
@@ -99,55 +105,55 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --wallpaper-base: #f4f6fa;
-  --wallpaper:
-    radial-gradient(
-      100% 60% at 50% 0%,
-      rgba(220, 230, 248, 0.4) 0%,
-      rgba(244, 246, 250, 0) 70%
-    ),
-    linear-gradient(180deg, #f8fafd 0%, #f1f4f9 100%);
-  --mica: #ffffff;
-  --mica-side: #edf1f7;
-  --titlebar: rgba(255, 255, 255, 0.6);
-  --pop: #ffffff;
-  --pop-line: rgba(15, 23, 42, 0.08);
-  /* 设置分组外壳：浅色下 --pop 与 --mica 同为白，只能往下压，靠一层极浅灰显形 */
-  --surface-raised: rgba(15, 23, 42, 0.05);
-  --scrim: rgba(15, 23, 42, 0.32);
-  --hover: rgba(15, 23, 42, 0.04);
-  --hover-strong: rgba(15, 23, 42, 0.07);
-  --active-bg: rgba(15, 23, 42, 0.06);
-  --sunken: rgba(15, 23, 42, 0.035);
-  --inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  --stroke: rgba(15, 23, 42, 0.08);
-  --stroke-mid: rgba(15, 23, 42, 0.13);
-  --stroke-strong: rgba(15, 23, 42, 0.22);
-  --text-1: #0f172a;
-  --text-2: #475569;
-  --text-3: #94a3b8;
-  --accent: #2563eb;
-  --accent-hi: #1d4ed8;
-  --accent-soft: rgba(37, 99, 235, 0.08);
-  --accent-line: rgba(37, 99, 235, 0.28);
+  --wallpaper-base: #e2ded6;
+  --wallpaper: linear-gradient(180deg, #e9e5dd 0%, #e2ded6 100%);
+  --mica: #eee9e0;
+  --mica-side: #e8e3da;
+  --titlebar: rgba(248, 245, 238, 0.62);
+  --pop: #fbf8f1;
+  --pop-line: rgba(40, 34, 24, 0.1);
+  --surface-raised: #eae5dc;
+  --scrim: rgba(38, 32, 22, 0.26);
+  --hover: rgba(40, 34, 24, 0.045);
+  --hover-strong: rgba(40, 34, 24, 0.075);
+  --active-bg: rgba(40, 34, 24, 0.065);
+  --sunken: rgba(40, 34, 24, 0.04);
+  --inset-hi: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --stroke: rgba(40, 34, 24, 0.11);
+  --stroke-mid: rgba(40, 34, 24, 0.17);
+  --stroke-strong: rgba(40, 34, 24, 0.25);
+  --text-1: #1b1916;
+  --text-2: #57534b;
+  --text-3: #6b665d;
+  --accent: var(--swatch-blue);
+  --accent-hi: #2b45ab;
+  --accent-soft: rgba(52, 84, 209, 0.1);
+  --accent-line: rgba(52, 84, 209, 0.26);
   --on-accent: #ffffff;
-  --done: #059669;
-  --danger: #dc2626;
-  --warn: #d97706;
-  --p-blue: #2563eb;
-  --p-violet: #9333ea;
-  --p-teal: #0d9488;
-  --p-amber: #d97706;
-  --p-rose: #e11d48;
-  --p-green: #059669;
+  --done: #0f7b5f;
+  --danger: #c62f3a;
+  --warn: #b45309;
+  --p-blue: #3454d1;
+  --p-violet: #6d5ac4;
+  --p-teal: #0f766e;
+  --p-amber: #a16207;
+  --p-rose: #be123c;
+  --p-green: #0f7b5f;
+  /* 强调色板（设置面）只在 token 里定义一份，TSX 直接引用变量 */
+  --swatch-blue: #3454d1;
+  --swatch-violet: #6544c4;
+  --swatch-teal: #0f6f6a;
+  --swatch-green: #16724d;
+  --swatch-amber: #96530a;
+  --swatch-rose: #b31f4d;
   --shadow-window:
-    0 2px 4px rgba(15, 23, 42, 0.06), 0 24px 48px -14px rgba(15, 23, 42, 0.14),
-    0 48px 110px -30px rgba(15, 23, 42, 0.18);
+    0 2px 4px rgba(16, 24, 40, 0.06), 0 24px 48px -14px rgba(16, 24, 40, 0.14),
+    0 48px 110px -30px rgba(16, 24, 40, 0.18);
   --shadow-pop:
-    0 4px 16px -2px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+    0 4px 16px -2px rgba(16, 24, 40, 0.08), 0 2px 6px rgba(16, 24, 40, 0.04);
   --shadow-card:
-    0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
-  --caption-close: #dc2626;
+    0 1px 2px rgba(16, 24, 40, 0.05), 0 2px 8px rgba(16, 24, 40, 0.04);
+  --caption-close: #c62f3a;
   --bg-primary: var(--wallpaper-base);
   --bg-secondary: var(--mica);
   --bg-tertiary: var(--mica-side);
@@ -170,12 +176,15 @@
   --green: var(--done);
   --on-danger: #ffffff;
   --on-success: #ffffff;
-  --focus-ring: color-mix(in srgb, var(--accent) 24%, transparent);
+  --surface: var(--pop);
+  --surface-2: var(--sunken);
+  --text-on-accent: var(--on-accent);
+  --focus-ring: color-mix(in srgb, var(--accent) 32%, transparent);
   --danger-bg: color-mix(in srgb, var(--danger) 10%, transparent);
   --danger-border: color-mix(in srgb, var(--danger) 30%, transparent);
   --success-bg: color-mix(in srgb, var(--done) 10%, transparent);
   --success-border: color-mix(in srgb, var(--done) 30%, transparent);
-  --highlight-bg: color-mix(in srgb, var(--warn) 18%, transparent);
+  --highlight-bg: color-mix(in srgb, var(--warn) 16%, transparent);
   --overlay-bg: var(--scrim);
   --scrollbar-thumb: var(--stroke-mid);
   --shadow: var(--shadow-card);
@@ -185,86 +194,184 @@
 }
 
 /* ============================================================
-   F2 · T-09 强调色静态预设层（设计稿 §2.4：持久化 data-accent，
-   不走内联变量，避免绕过主题派生）。blue 为默认（无属性即默认）。
-   派生公式：深色 hi=mix(78%,#fff)/soft 16%/line 40%/on-accent 深字；
-   浅色 hi=mix(86%,#000)/soft 10%/line 38%/on-accent 白字（与主体
-   两套主题块的既定透明度保持一致，只换主色调）。
+   Accent presets. Dark-tuned values come first, light-tuned values
+   override them at higher specificity. Every preset also derives
+   hover / soft / line / on-accent, so no surface falls back to the
+   wrong theme's accent.
    ============================================================ */
 
 :root[data-accent="violet"] {
-  --accent: #a98af5;
-  --accent-hi: color-mix(in srgb, var(--accent) 78%, #fff);
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-  --on-accent: #0b1020;
+  --accent: var(--swatch-violet);
+  --accent-hi: #c6b5ff;
+  --accent-soft: rgba(182, 160, 255, 0.14);
+  --accent-line: rgba(182, 160, 255, 0.38);
+  --on-accent: #0c0e13;
 }
 
 :root[data-accent="teal"] {
-  --accent: #4bc0c8;
-  --accent-hi: color-mix(in srgb, var(--accent) 78%, #fff);
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-  --on-accent: #0b1020;
+  --accent: var(--swatch-teal);
+  --accent-hi: #8fe0d7;
+  --accent-soft: rgba(111, 215, 204, 0.14);
+  --accent-line: rgba(111, 215, 204, 0.38);
+  --on-accent: #0c0e13;
 }
 
 :root[data-accent="green"] {
-  --accent: #43c48d;
-  --accent-hi: color-mix(in srgb, var(--accent) 78%, #fff);
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-  --on-accent: #0b1020;
+  --accent: var(--swatch-green);
+  --accent-hi: #8fe0b6;
+  --accent-soft: rgba(111, 215, 162, 0.14);
+  --accent-line: rgba(111, 215, 162, 0.38);
+  --on-accent: #0c0e13;
 }
 
 :root[data-accent="amber"] {
-  --accent: #e8b04b;
-  --accent-hi: color-mix(in srgb, var(--accent) 78%, #fff);
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-  --on-accent: #0b1020;
+  --accent: var(--swatch-amber);
+  --accent-hi: #ebc48c;
+  --accent-soft: rgba(229, 179, 108, 0.14);
+  --accent-line: rgba(229, 179, 108, 0.38);
+  --on-accent: #0c0e13;
 }
 
 :root[data-accent="rose"] {
-  --accent: #f0819e;
-  --accent-hi: color-mix(in srgb, var(--accent) 78%, #fff);
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
-  --on-accent: #0b1020;
+  --accent: var(--swatch-rose);
+  --accent-hi: #f3a8ba;
+  --accent-soft: rgba(240, 143, 166, 0.14);
+  --accent-line: rgba(240, 143, 166, 0.38);
+  --on-accent: #0c0e13;
 }
 
 :root[data-theme="light"][data-accent="violet"] {
-  --accent-hi: color-mix(in srgb, var(--accent) 86%, #000);
-  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
-  --on-accent: #fff;
+  --accent: var(--swatch-violet);
+  --accent-hi: #5338a1;
+  --accent-soft: rgba(101, 68, 196, 0.1);
+  --accent-line: rgba(101, 68, 196, 0.26);
+  --on-accent: #ffffff;
 }
 
 :root[data-theme="light"][data-accent="teal"] {
-  --accent-hi: color-mix(in srgb, var(--accent) 86%, #000);
-  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
-  --on-accent: #fff;
+  --accent: var(--swatch-teal);
+  --accent-hi: #0c5b57;
+  --accent-soft: rgba(15, 111, 106, 0.1);
+  --accent-line: rgba(15, 111, 106, 0.26);
+  --on-accent: #ffffff;
 }
 
 :root[data-theme="light"][data-accent="green"] {
-  --accent-hi: color-mix(in srgb, var(--accent) 86%, #000);
-  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
-  --on-accent: #fff;
+  --accent: var(--swatch-green);
+  --accent-hi: #125d3f;
+  --accent-soft: rgba(22, 114, 77, 0.1);
+  --accent-line: rgba(22, 114, 77, 0.26);
+  --on-accent: #ffffff;
 }
 
 :root[data-theme="light"][data-accent="amber"] {
-  --accent-hi: color-mix(in srgb, var(--accent) 86%, #000);
-  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
-  --on-accent: #fff;
+  --accent: var(--swatch-amber);
+  --accent-hi: #7b4408;
+  --accent-soft: rgba(150, 83, 10, 0.1);
+  --accent-line: rgba(150, 83, 10, 0.26);
+  --on-accent: #ffffff;
 }
 
 :root[data-theme="light"][data-accent="rose"] {
-  --accent-hi: color-mix(in srgb, var(--accent) 86%, #000);
-  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
-  --on-accent: #fff;
+  --accent: var(--swatch-rose);
+  --accent-hi: #93193f;
+  --accent-soft: rgba(179, 31, 77, 0.1);
+  --accent-line: rgba(179, 31, 77, 0.26);
+  --on-accent: #ffffff;
+}
+
+/* 桌面工作区与速记窗共用色板。侧栏、工作区、任务纸面按阅读顺序分层。
+   桌面便签和时钟各自拥有可独立选择的材质。 */
+:root[data-theme="light"]:is([data-desktop-main], .mini-entry) {
+  --mica-side: #e8f1fb;
+  --desktop-workspace: #f4f8fd;
+  --desktop-task-surface: #ffffff;
+  --desktop-task-hover: #ecf4fd;
+  --pop: #fbfdff;
+  --surface-raised: #edf4fc;
+  --text-1: #172d45;
+  --text-2: #3e5772;
+  --text-3: #506782;
+  --stroke: rgb(34 80 130 / 13%);
+  --stroke-mid: rgb(34 80 130 / 21%);
+  --stroke-strong: rgb(34 80 130 / 33%);
+  --hover: rgb(31 95 165 / 6%);
+  --hover-strong: rgb(31 95 165 / 10%);
+  --active-bg: rgb(31 95 165 / 14%);
+  --sunken: rgb(31 95 165 / 5%);
+  --scrim: rgb(19 44 72 / 28%);
+  --task-check-outline: #6d89a7;
+  --list-marker: oklch(from currentColor clamp(0.44, l, 0.54) min(c, 0.13) h);
+  --swatch-blue: #0058d8;
+  --swatch-violet: #644b7f;
+  --swatch-teal: #205d63;
+  --swatch-green: #315e45;
+  --swatch-amber: #764d20;
+  --swatch-rose: #893d55;
+  --done: #306a54;
+  --warn: #865720;
+  --danger: #a33e48;
+  --shadow-card: 0 1px 2px rgb(22 52 87 / 5%);
+  --shadow-pop:
+    0 8px 24px -6px rgb(22 52 87 / 17%), 0 2px 5px rgb(22 52 87 / 6%);
+  --shadow-window:
+    0 20px 60px -16px rgb(19 44 72 / 27%), 0 3px 10px rgb(19 44 72 / 8%);
+}
+
+:root[data-theme="dark"]:is([data-desktop-main], .mini-entry) {
+  --mica-side: #121b28;
+  --desktop-workspace: #172231;
+  --desktop-task-surface: #1e2c3c;
+  --desktop-task-hover: #293b50;
+  --pop: #223246;
+  --surface-raised: #1b2939;
+  --text-1: #eef4fc;
+  --text-2: #bacce0;
+  --text-3: #9fb4cc;
+  --stroke: rgb(173 201 231 / 12%);
+  --stroke-mid: rgb(173 201 231 / 19%);
+  --stroke-strong: rgb(173 201 231 / 30%);
+  --hover: rgb(151 188 225 / 8%);
+  --hover-strong: rgb(151 188 225 / 12%);
+  --active-bg: rgb(151 188 225 / 16%);
+  --sunken: rgb(7 14 24 / 31%);
+  --scrim: rgb(7 14 24 / 64%);
+  --task-check-outline: #7793b0;
+  --list-marker: oklch(from currentColor clamp(0.68, l, 0.78) min(c, 0.11) h);
+  --swatch-blue: #69b3ff;
+  --on-accent: #102238;
+  --swatch-violet: #c5a9de;
+  --swatch-teal: #89c6c7;
+  --swatch-green: #9bc8a7;
+  --swatch-amber: #dbb584;
+  --swatch-rose: #dda0b3;
+  --done: #91c5aa;
+  --warn: #dbb584;
+  --danger: #e7a0a1;
+  --shadow-card: 0 1px 2px rgb(5 12 22 / 18%);
+  --shadow-pop:
+    0 8px 24px -5px rgb(5 12 22 / 44%), 0 2px 5px rgb(5 12 22 / 19%);
+  --shadow-window:
+    0 22px 64px -14px rgb(5 12 22 / 58%), 0 3px 10px rgb(5 12 22 / 24%);
+}
+
+:root[data-theme]:is([data-desktop-main], .mini-entry) {
+  accent-color: var(--accent);
+  --wallpaper: none;
+  --wallpaper-base: var(--mica-side);
+  --mica: var(--desktop-workspace);
+  --bg-secondary: var(--desktop-task-surface);
+  --pop-line: var(--stroke-mid);
+  --p-blue: var(--swatch-blue);
+  --p-violet: var(--swatch-violet);
+  --p-teal: var(--swatch-teal);
+  --p-green: var(--done);
+  --p-amber: var(--warn);
+  --p-rose: var(--swatch-rose);
+  --accent-hi: color-mix(in srgb, var(--accent) 80%, var(--text-1));
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 82%, transparent);
 }
 
 /* ===== 移动端专属 token（M0.2，仅 mobile 作用域内生效，不影响桌面）=====

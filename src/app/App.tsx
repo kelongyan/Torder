@@ -1,35 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import {
-  AlertCircle,
-  CalendarCheck,
-  CalendarClock,
-  CalendarDays,
-  CalendarRange,
-  CheckCircle2,
-  Kanban,
-  Keyboard,
-  ListTodo,
-  PanelLeft,
-  Palette,
-  Plus,
-  Settings,
-  Trash2,
-  X,
-} from "lucide-react";
-import type { CommandEntry } from "../components/command/CommandPalette";
-import { CommandPalette } from "../components/command/CommandPalette";
-import { toggleSidebarCollapsed } from "../hooks/useSidebarCollapsed";
+import { AlertCircle, Plus, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { applyAccentPreference, applyThemePreference } from "../utils/theme";
+import { applyUiFont, cacheUiFont, readCachedUiFont } from "../utils/embeddedFonts";
 import { saveAppSetting } from "../services/settingsService";
 import {
   checkForUpdate,
   dismissUpdatePrompt,
   shouldShowUpdatePrompt,
 } from "../services/appService";
-import { listScope, useTaskStore, viewScope } from "../stores/taskStore";
+import { useTaskStore, viewScope } from "../stores/taskStore";
 import { setFocusDndEnabled } from "../stores/focusStore";
 import type {
   CreateTaskInput,
@@ -37,9 +19,9 @@ import type {
   Task,
   TaskList,
   TaskScope,
+  TaskLayout,
   UpdateTaskInput,
 } from "../types/database";
-import { countTaskFilter } from "../types/database";
 import {
   defaultAppSettings,
   type AppSettings,
@@ -91,7 +73,6 @@ import { notifyFocusFinished } from "../services/focusService";
 import { sendNotice } from "../services/noticeService";
 import { localDateKey } from "../services/taskQuery";
 import { overdueShiftPatches } from "../utils/taskStats";
-import { BatchEditDialog } from "../components/dialog/BatchEditDialog";
 import { ShortcutsDialog } from "../components/dialog/ShortcutsDialog";
 import { ToastHost } from "../components/common/ToastHost";
 import { WindowTitleBar } from "../components/layout/WindowTitleBar";
@@ -132,7 +113,10 @@ type ViewTransitionDocument = Document & {
 
 function App() {
   const [lists, setLists] = useState<TaskList[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(defaultAppSettings);
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    ...defaultAppSettings,
+    uiFont: readCachedUiFont(),
+  }));
   const [appError, setAppError] = useState<string | null>(null);
   const [autoBackup, setAutoBackup] = useState(false);
   const [syncAutoEnabled, setSyncAutoEnabled] = useState(true);
@@ -178,8 +162,6 @@ function App() {
     shortcutsPresence,
     settingsPresence,
     statsPresence,
-    batchEditPresence,
-    commandPalettePresence,
     confirmPresence,
     recurringDialogPresence,
     calendarEventDialogPresence,
@@ -190,8 +172,6 @@ function App() {
     setShortcutsOpen,
     setSettingsOpen,
     setStatsOpen,
-    setBatchEditOpen,
-    setCommandPaletteOpen,
     setConfirmState,
     setRecurringDialogOpen,
     setEditingRecurringRule,
@@ -329,8 +309,6 @@ function App() {
     scope,
     layout,
     searchQuery,
-    sortBy,
-    sortAsc,
     filter,
     showCompleted,
     allTasks,
@@ -344,19 +322,12 @@ function App() {
     setScope,
     setLayout,
     setSearchQuery,
-    setSortBy,
-    setSortAsc,
-    toggleFilterList,
     toggleFilterTag,
-    toggleFilterPriority,
-    toggleFilterCompleted,
     clearFilterTags,
-    clearFilter,
     setShowCompleted,
     addTask,
     saveTask,
     toggleTask,
-    reorderTasks,
     patchTask,
     selectTask,
     toggleBatchMode,
@@ -447,7 +418,6 @@ function App() {
       left.localeCompare(right, "zh-Hans-CN"),
     );
   }, [allTasks]);
-  const filterCount = useMemo(() => countTaskFilter(filter), [filter]);
   // 阶段 D · T-06：当前清单（list scope）与其全量任务（项目头统计口径）。
   const currentList = useMemo(
     () =>
@@ -469,11 +439,10 @@ function App() {
         (view) =>
           sameScope(view.scope, scope) &&
           view.query === searchQuery &&
-          view.sortBy === sortBy &&
           view.showCompleted === showCompleted &&
           view.layout === layout,
       )?.id ?? null,
-    [layout, scope, searchQuery, settings.savedViews, showCompleted, sortBy],
+    [layout, scope, searchQuery, settings.savedViews, showCompleted],
   );
   const defaultListId = useMemo(() => {
     if (scope.kind === "list") return scope.listId;
@@ -484,6 +453,8 @@ function App() {
   }, [lists, scope, settings.defaultListId]);
   const deletedViewActive =
     !recurringViewActive && scope.kind === "view" && scope.view === "deleted";
+  const toggleTrashBatchMode =
+    deletedViewActive && !searchViewActive ? toggleBatchMode : undefined;
   const effectiveLayout = deletedViewActive ? "list" : layout;
   // 清单页头（ProjectHeader）在 list scope 下渲染标题/统计/进度条，主头部标题隐藏，
   // 避免同屏出现两个清单名。渲染条件必须与下方 ProjectHeader 的 JSX 判断保持一致。
@@ -493,7 +464,7 @@ function App() {
     !recurringViewActive &&
     !deletedViewActive &&
     currentList !== null;
-  // R3：视图副标题按设计稿映射（今天=日期、计划=接下来 7 天、已完成=最近 30 天、回收站=保留 30 天）。
+  // R3：视图副标题按设计稿映射（今天=日期、计划=接下来 7 天、已完成=最近 30 天）。
   // 原头部 ViewSummary 进度与分组头进度重复且挤压标题，撤掉后由 MainHeader 显示「N 项 · 布局」兜底。
   // D4 今日已完成段：从 allTasks 筛 completedAt 在今天的任务（不动 taskQuery/Rust 查询语义）。
   const completedTodayTasks = useMemo(
@@ -535,7 +506,6 @@ function App() {
     }
     if (scope.view === "planned") return "接下来 7 天";
     if (scope.view === "completed") return "最近 30 天";
-    if (scope.view === "deleted") return "保留 30 天";
     return null;
   }, [recurringViewActive, scope]);
   const contentKey = useMemo(
@@ -548,7 +518,6 @@ function App() {
             : effectiveLayout,
         scope.kind,
         scope.kind === "view" ? scope.view : scope.listId,
-        sortBy,
         showCompleted,
       ].join(":"),
     [
@@ -556,7 +525,6 @@ function App() {
       recurringViewActive,
       scope,
       searchViewActive,
-      sortBy,
       showCompleted,
     ],
   );
@@ -564,6 +532,37 @@ function App() {
     setSearchViewActive(false);
     void setSearchQuery(searchReturnQuery.current);
   }, [setSearchQuery]);
+
+  const handleLayoutChange = useCallback(
+    (nextLayout: TaskLayout) => {
+      const panel = document.querySelector(".content-motion");
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      if (panel && !reduceMotion) {
+        panel.setAttribute("data-layout-entering", "true");
+        window.setTimeout(() => {
+          setLayout(nextLayout);
+          window.requestAnimationFrame(() => {
+            panel.removeAttribute("data-layout-entering");
+          });
+        }, 150);
+        return;
+      }
+      setLayout(nextLayout);
+    },
+    [setLayout],
+  );
+
+  const layoutTransitionRef = useRef(handleLayoutChange);
+  useEffect(() => {
+    layoutTransitionRef.current = handleLayoutChange;
+  }, [handleLayoutChange]);
+
+  const handleLayoutChangeWithTransition = useCallback(
+    (nextLayout: TaskLayout) => layoutTransitionRef.current(nextLayout),
+    [],
+  );
 
   const openRecurringView = useCallback(() => {
     setRecurringViewActive(true);
@@ -610,6 +609,7 @@ function App() {
     setSavedViewDialogOpen(false);
     setRecurringViewActive(false);
     setTaskSearchOpen(false);
+    setReviewOpen(false);
     if (searchViewActive) exitSearchResults();
     selectTask(null);
     clearBatchSelection();
@@ -639,14 +639,6 @@ function App() {
     }
     if (dialog.statsOpen) {
       setStatsOpen(false);
-      return true;
-    }
-    if (dialog.batchEditOpen) {
-      setBatchEditOpen(false);
-      return true;
-    }
-    if (dialog.commandPaletteOpen) {
-      setCommandPaletteOpen(false);
       return true;
     }
     if (dialog.shortcutsOpen) {
@@ -719,9 +711,7 @@ function App() {
     tagManagerOpen,
     selectedTask,
     selectTask,
-    setBatchEditOpen,
     setCalendarEventDialogOpen,
-    setCommandPaletteOpen,
     setConfirmState,
     setCreateOpen,
     setListDialogOpen,
@@ -744,8 +734,6 @@ function App() {
     // 移动端设置二级面板算独立一层，系统返回才会先退回分类列表
     (mobile && dialog.settingsOpen && dialog.settingsPanel ? 1 : 0) +
     (dialog.statsOpen ? 1 : 0) +
-    (dialog.batchEditOpen ? 1 : 0) +
-    (dialog.commandPaletteOpen ? 1 : 0) +
     (dialog.shortcutsOpen ? 1 : 0) +
     (dialog.createOpen ? 1 : 0) +
     (dialog.listDialogOpen || dialog.editingList ? 1 : 0) +
@@ -775,10 +763,6 @@ function App() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [closeTopLayer, mobile]);
-
-  const openCommandPalette = useCallback(() => {
-    setCommandPaletteOpen(true);
-  }, [setCommandPaletteOpen]);
 
   const openTaskSearch = useCallback(() => {
     setMenuOpen(false);
@@ -964,8 +948,7 @@ function App() {
   useKeyboardShortcuts({
     onOpenCreateDialog: openTaskCreateDialog,
     onOpenShortcuts: handleOpenShortcuts,
-    onToggleBatchMode: toggleBatchMode,
-    onOpenCommandPalette: openCommandPalette,
+    onToggleBatchMode: toggleTrashBatchMode,
     onOpenSearch: openTaskSearch,
     onEscape: closeEverything,
   });
@@ -973,6 +956,11 @@ function App() {
   useEffect(() => applyThemePreference(settings.theme), [settings.theme]);
   // T-09：强调色与主题同一帧应用，保证切换时无中间态
   useEffect(() => applyAccentPreference(settings.accent), [settings.accent]);
+  useEffect(() => {
+    if (!document.documentElement.hasAttribute("data-desktop-main")) return;
+    applyUiFont(settings.uiFont);
+    cacheUiFont(settings.uiFont);
+  }, [settings.uiFont]);
   // 专注免打扰开关注入 focusStore：状态切换由 store 写 focusDndUntil KV，
   // Rust notifier 轮询读取抑制；专注运行中切换开关立即生效/解除。
   useEffect(
@@ -1103,11 +1091,6 @@ function App() {
     requestDeleteSavedView,
   } = savedViewActions;
 
-  async function handleReorderTask(sourceId: string, targetId: string) {
-    await reorderTasks(sourceId, targetId);
-    pushToast("手动排序已更新", "success");
-  }
-
   async function handleBoardMove(
     task: Task,
     columnId: "todo" | "doing" | "done",
@@ -1152,7 +1135,7 @@ function App() {
 
   async function handleThemeToggle() {
     const nextTheme: ThemePreference =
-      settings.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     await saveAppSetting("theme", nextTheme);
     const applyNextTheme = () => {
       const dark = nextTheme === "dark";
@@ -1175,145 +1158,6 @@ function App() {
 
     applyNextTheme();
   }
-
-  /**
-   * F2 · T-01：命令面板命令表。首版覆盖动作、布局切换、视图/清单跳转与
-   * 设置入口；任务搜索待 T-08 落地后并入。
-   */
-  const commandEntries = useMemo<CommandEntry[]>(
-    () => [
-      {
-        id: "create-task",
-        title: "新建事项",
-        group: "动作",
-        keywords: "新建 添加 create new",
-        icon: Plus,
-        run: () => openTaskCreateDialog(),
-      },
-      {
-        id: "layout-list",
-        title: "切换到列表视图",
-        group: "布局",
-        keywords: "列表 视图 list",
-        icon: ListTodo,
-        run: () => setLayout("list"),
-      },
-      {
-        id: "layout-board",
-        title: "切换到看板视图",
-        group: "布局",
-        keywords: "看板 视图 board kanban",
-        icon: Kanban,
-        run: () => setLayout("board"),
-      },
-      {
-        id: "layout-calendar",
-        title: "切换到日历视图",
-        group: "布局",
-        keywords: "日历 视图 calendar",
-        icon: CalendarDays,
-        run: () => setLayout("calendar"),
-      },
-      {
-        id: "layout-month",
-        title: "切换到月历视图",
-        group: "布局",
-        keywords: "月历 视图 month",
-        icon: CalendarRange,
-        run: () => setLayout("month"),
-      },
-      {
-        id: "layout-week",
-        title: "切换到周视图",
-        group: "布局",
-        keywords: "周 视图 week",
-        icon: CalendarClock,
-        run: () => setLayout("week"),
-      },
-      {
-        id: "goto-all",
-        title: "跳转到全部任务",
-        group: "跳转",
-        keywords: "全部 任务 all",
-        icon: ListTodo,
-        run: () => void setScope(viewScope("all")),
-      },
-      {
-        id: "goto-today",
-        title: "跳转到今日任务",
-        group: "跳转",
-        keywords: "今天 今日 today",
-        icon: CalendarCheck,
-        run: () => void setScope(viewScope("today")),
-      },
-      {
-        id: "goto-completed",
-        title: "跳转到已完成",
-        group: "跳转",
-        keywords: "已完成 completed",
-        icon: CheckCircle2,
-        run: () => void setScope(viewScope("completed")),
-      },
-      {
-        id: "goto-trash",
-        title: "跳转到回收站",
-        group: "跳转",
-        keywords: "回收站 删除 trash",
-        icon: Trash2,
-        run: () => void setScope(viewScope("deleted")),
-      },
-      ...lists.map((list) => ({
-        id: `goto-list-${list.id}`,
-        title: `打开清单「${list.name}」`,
-        group: "清单",
-        keywords: "清单 打开 跳转",
-        icon: ListTodo,
-        run: () => void setScope(listScope(list.id)),
-      })),
-      {
-        id: "open-settings",
-        title: "打开设置",
-        group: "应用",
-        keywords: "设置 preferences settings",
-        icon: Settings,
-        run: () => setSettingsOpen(true),
-      },
-      {
-        id: "toggle-theme",
-        title: "切换主题",
-        group: "应用",
-        keywords: "主题 深色 浅色 theme",
-        icon: Palette,
-        run: () => void handleThemeToggle(),
-      },
-      {
-        id: "toggle-sidebar",
-        title: "折叠 / 展开侧栏",
-        group: "应用",
-        keywords: "侧栏 折叠 sidebar",
-        icon: PanelLeft,
-        run: () => toggleSidebarCollapsed(),
-      },
-      {
-        id: "open-shortcuts",
-        title: "查看快捷键",
-        group: "应用",
-        keywords: "快捷键 键盘 shortcuts",
-        icon: Keyboard,
-        run: () => handleOpenShortcuts(),
-      },
-    ],
-    // handleThemeToggle 为组件内普通函数，稳定性足以接受（命令面板仅在打开时消费）
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      lists,
-      setLayout,
-      setScope,
-      openTaskCreateDialog,
-      setSettingsOpen,
-      handleOpenShortcuts,
-    ],
-  );
 
   async function handleCreateTask(
     input: CreateTaskInput,
@@ -1393,39 +1237,20 @@ function App() {
       pushToast,
     });
 
-  // P1-05：任务/批量动作已提取到 useTaskActions。
+  // P1-05：删除和回收站动作已提取到 useTaskActions。
   const {
     requestDeleteTask,
     handleRestoreTask,
     requestPermanentDeleteTask,
     requestEmptyTrash,
-    requestBatchDelete,
-    handleBatchComplete,
     handleBatchRestore,
     requestBatchPermanentDelete,
-    handleBatchUpdate,
   } = useTaskActions({
     tasks,
-    allTasks,
     batchSelectedIds,
     setConfirmState,
     pushToast,
   });
-
-  async function handleSortChange(nextSort: typeof sortBy) {
-    await setSortBy(nextSort);
-    setMenuOpen(false);
-  }
-
-  async function handleSortAscToggle() {
-    await setSortAsc(!sortAsc);
-    pushToast(sortAsc ? "已改为降序" : "已改为升序", "success");
-  }
-
-  async function handleClearFilter() {
-    await clearFilter();
-    pushToast("已清除全部筛选条件", "success");
-  }
 
   async function handleShowCompletedChange() {
     await setShowCompleted(!showCompleted);
@@ -1533,38 +1358,22 @@ function App() {
                   searchViewActive ? searchMatchingTasks.length : tasks.length
                 }
                 layout={effectiveLayout}
-                theme={settings.theme}
-                sortBy={sortBy}
-                sortAsc={sortAsc}
-                filter={filter}
-                filterCount={filterCount}
-                lists={lists}
-                tags={availableTags}
                 showCompleted={showCompleted}
                 batchMode={batchMode}
                 onOpenSidebar={openMobileSidebar}
                 onOpenCreate={() => openTaskCreateDialog()}
                 onOpenSearch={openTaskSearch}
-                onLayoutChange={setLayout}
+                onLayoutChange={handleLayoutChangeWithTransition}
+                onLayoutTransition={handleLayoutChangeWithTransition}
                 onThemeToggle={() => void handleThemeToggle()}
-                onOpenCommandPalette={openCommandPalette}
                 onMenuToggle={() => setMenuOpen((open) => !open)}
                 menuOpen={menuOpen}
-                onSortChange={(nextSort) => void handleSortChange(nextSort)}
-                onSortAscToggle={() => void handleSortAscToggle()}
-                onToggleFilterList={(listId) => void toggleFilterList(listId)}
-                onToggleFilterTag={(tag) => void toggleFilterTag(tag)}
-                onToggleFilterPriority={(priority) =>
-                  void toggleFilterPriority(priority)
-                }
-                onToggleFilterCompleted={() => void toggleFilterCompleted()}
-                onClearFilter={() => void handleClearFilter()}
                 onShowCompletedChange={() => void handleShowCompletedChange()}
                 onOpenSettings={openSettingsDialog}
                 onOpenStats={openStatsDialog}
                 onOpenFocus={() => setFocusOpen(true)}
                 onOpenReview={() => setReviewOpen(true)}
-                onToggleBatchMode={toggleBatchMode}
+                onToggleBatchMode={toggleTrashBatchMode}
                 syncStatus={syncStatus}
                 showLayoutControls={
                   !searchViewActive &&
@@ -1608,8 +1417,6 @@ function App() {
                       lists={lists}
                       loading={loading}
                       selectedTaskId={selectedTaskId}
-                      batchMode={batchMode}
-                      batchSelectedIds={batchSelectedIds}
                       attachmentCounts={attachmentCounts}
                       onOpenTask={(task) => selectTask(task.id)}
                       onToggleTask={(task) => void handleToggleTask(task)}
@@ -1618,7 +1425,6 @@ function App() {
                       onPermanentDeleteTask={(task) =>
                         void requestPermanentDeleteTask(task)
                       }
-                      onToggleBatchSelected={toggleBatchSelected}
                       onExitSearch={exitSearchResults}
                       onOpenCreateDialog={(initialTitle) =>
                         openTaskCreateDialog("", initialTitle)
@@ -1653,10 +1459,12 @@ function App() {
                       searchQuery={searchQuery}
                       scope={scope}
                       trashRetentionDays={settings.trashRetentionDays}
+                      trashFiltered={filter.tags.length > 0}
                       attachmentCounts={attachmentCounts}
                       moveCompletedImmediately={
                         settings.moveCompletedImmediately
                       }
+                      treeLines={settings.taskTreeLines}
                       onOpenCreateDialog={() => openTaskCreateDialog()}
                       onOpen={(task) => selectTask(task.id)}
                       onToggle={(task) => void handleToggleTask(task)}
@@ -1664,15 +1472,12 @@ function App() {
                       onRestore={(task) => void handleRestoreTask(task)}
                       onPermanentDelete={requestPermanentDeleteTask}
                       onToggleBatchSelected={toggleBatchSelected}
-                      onBatchComplete={() => void handleBatchComplete()}
-                      onBatchDelete={requestBatchDelete}
                       onBatchRestore={() => void handleBatchRestore()}
                       onBatchPermanentDelete={requestBatchPermanentDelete}
-                      onBatchEdit={() => setBatchEditOpen(true)}
                       onExitBatch={clearBatchSelection}
                       onEmptyTrash={requestEmptyTrash}
-                      onReorder={(sourceId, targetId) =>
-                        void handleReorderTask(sourceId, targetId)
+                      onExitTrash={() =>
+                        void handleSelectScope({ kind: "view", view: "all" })
                       }
                     />
                   ) : effectiveLayout === "board" ? (
@@ -1727,7 +1532,6 @@ function App() {
               </section>
               {!createPresence.rendered &&
                 !selectedTask &&
-                !batchMode &&
                 !recurringViewActive &&
                 !deletedViewActive &&
                 !mobile && (
@@ -1782,16 +1586,6 @@ function App() {
           onSubmit={handleCreateTask}
           onSubmitRecurring={handleCreateRecurring}
           onToast={pushToast}
-        />
-      )}
-
-      {/* F2 · T-01：命令面板（Ctrl K / 工具栏图标，T-08 并入全局全库搜索） */}
-      {commandPalettePresence.rendered && (
-        <CommandPalette
-          commands={commandEntries}
-          presence={commandPalettePresence.phase}
-          onClose={() => setCommandPaletteOpen(false)}
-          onSearchGlobal={handleOpenSearch}
         />
       )}
 
@@ -1925,23 +1719,12 @@ function App() {
           currentState={{
             scope,
             query: searchQuery,
-            sortBy,
             showCompleted,
             layout,
           }}
           presence={savedViewPresence.phase}
           onClose={() => setSavedViewDialogOpen(false)}
           onSubmit={handleSaveSavedView}
-        />
-      )}
-
-      {batchEditPresence.rendered && (
-        <BatchEditDialog
-          lists={lists}
-          count={batchSelectedIds.length}
-          presence={batchEditPresence.phase}
-          onClose={() => setBatchEditOpen(false)}
-          onSubmit={(patch) => void handleBatchUpdate(patch)}
         />
       )}
 

@@ -233,7 +233,6 @@ pub struct TaskQueryInput {
     pub scope_kind: String,
     pub scope_value: String,
     pub query: Option<String>,
-    pub sort_by: Option<String>,
     pub show_completed: bool,
 }
 

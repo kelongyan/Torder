@@ -12,6 +12,9 @@ import { usePresence } from "../../hooks/usePresence";
 import { CHANGELOG, LICENSES } from "../../constants/changelog";
 import { openExternalLink } from "../../services/appService";
 import type { ToastKind } from "../../types/ui";
+import { isMobile } from "../../utils/platform";
+import embeddedFontLicense from "../../assets/fonts/LICENSE-EmbeddedFonts.txt?raw";
+import harmonyFontLicense from "../../assets/fonts/LICENSE-HarmonyOSSans.txt?raw";
 
 type AboutDialog = "changelog" | "licenses" | null;
 
@@ -27,6 +30,8 @@ export function SettingsAboutExtras({
   const [requested, setRequested] = useState<AboutDialog>(null);
   const presence = usePresence<Exclude<AboutDialog, null>>(requested, 220);
   const openDialog = presence.value;
+  const desktop = !isMobile();
+  const licenseTitle = desktop ? "第三方许可" : "开源许可";
 
   const entries: Array<{
     id: Exclude<AboutDialog, null>;
@@ -34,7 +39,7 @@ export function SettingsAboutExtras({
     icon: LucideIcon;
   }> = [
     { id: "changelog", label: "更新日志", icon: ScrollText },
-    { id: "licenses", label: "开源许可", icon: FileText },
+    { id: "licenses", label: licenseTitle, icon: FileText },
   ];
 
   const externalLinks: Array<{ label: string; url: string; icon: LucideIcon }> =
@@ -62,6 +67,12 @@ export function SettingsAboutExtras({
   return (
     <section className="settings-section">
       <h3 className="settings-section-title">更多信息</h3>
+      {desktop && (
+        <div className="settings-row">
+          <span className="settings-row-label">界面默认字体</span>
+          <span className="settings-row-control">HarmonyOS Sans SC（华为）</span>
+        </div>
+      )}
       {/* 子级入口 = 行 + 尾部 chevron，不再是 5 个 btn-secondary 方框 */}
       {externalLinks.map(({ label, url, icon: Icon }) => (
         <button
@@ -125,7 +136,7 @@ export function SettingsAboutExtras({
 
       {presence.rendered && openDialog === "licenses" && (
         <DialogShell
-          title="开源许可"
+          title={licenseTitle}
           icon={FileText}
           width="560px"
           presence={presence.phase}
@@ -143,6 +154,18 @@ export function SettingsAboutExtras({
                 <span className="license-type">{item.license}</span>
               </div>
             ))}
+            {desktop && (
+              <>
+                <details className="license-font-notice">
+                  <summary>内嵌开源字体许可</summary>
+                  <pre>{embeddedFontLicense}</pre>
+                </details>
+                <details className="license-font-notice">
+                  <summary>HarmonyOS Sans SC 字体许可</summary>
+                  <pre>{harmonyFontLicense}</pre>
+                </details>
+              </>
+            )}
           </div>
         </DialogShell>
       )}

@@ -146,7 +146,6 @@ fn run_case(case: &Value) {
         scope_kind: str_or(input_obj, "scopeKind", "view").to_owned(),
         scope_value: str_or(input_obj, "scopeValue", "").to_owned(),
         query: str_of(input_obj, "query").map(str::to_owned),
-        sort_by: Some(str_or(input_obj, "sortBy", "priority").to_owned()),
         show_completed: bool_or(input_obj, "showCompleted", false),
     };
 

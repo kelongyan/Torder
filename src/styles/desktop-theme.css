@@ -1,0 +1,240 @@
+.list-color-mark {
+  background-color: currentColor;
+}
+
+:root[data-theme][data-desktop-main] {
+  --chrome-surface: var(--mica-side);
+  --popup-surface: var(--pop);
+  --popup-blur: none;
+  --scrim-blur: none;
+  --blur-panel: none;
+  --blur-overlay: none;
+
+  & .window-frame {
+    background: transparent;
+  }
+
+  & .sidebar {
+    background: var(--chrome-surface);
+  }
+
+  & .window-titlebar {
+    background-color: var(--desktop-workspace);
+  }
+
+  @media (width > 720px) and (forced-colors: none) {
+    & .sidebar {
+      border-right-color: transparent;
+      background: linear-gradient(
+          90deg,
+          var(--chrome-surface) calc(100% - var(--space-4)),
+          var(--desktop-workspace)
+        )
+        border-box;
+    }
+  }
+
+  & :is(.main, .section-header, .settings-dialog-desktop .dialog-card) {
+    background: var(--desktop-workspace);
+  }
+
+  &[data-theme="light"] {
+    --workspace-divider: color-mix(in srgb, var(--stroke) 48%, transparent);
+
+    & .sidebar-divider,
+    & .sidebar.collapsed .nav-group-header::before,
+    & .task-tree-branch-heading::after {
+      background: var(--workspace-divider);
+    }
+
+    & .task-timeline-rows {
+      background: color-mix(
+        in srgb,
+        var(--desktop-workspace) 60%,
+        var(--desktop-task-surface)
+      );
+      box-shadow: inset 0 0 0 1px var(--workspace-divider);
+    }
+  }
+
+  & .settings-dialog-desktop {
+    --surface-raised: var(--desktop-task-surface);
+  }
+
+  & :is(.nav-item.active, .header-view-toolbar .icon-button.active) {
+    background: var(--accent-soft);
+  }
+
+  & .header-task-actions .header-create-button {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  & .header-task-actions .header-create-button:hover {
+    background: var(--accent-hi);
+  }
+
+  &[data-theme="light"] .theme-toggle-btn .sun,
+  &[data-theme="dark"] .theme-toggle-btn .moon {
+    display: none;
+  }
+
+  & ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  & :is(input, textarea)::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+
+  & .switch-toggle:not(.is-on) {
+    background: var(--hover);
+    box-shadow: inset 0 0 0 1px var(--task-check-outline);
+  }
+
+  & .switch-toggle i {
+    background: var(--text-secondary);
+  }
+
+  & .switch-toggle.is-on i {
+    background: var(--on-accent);
+  }
+
+  & .nav-item.active .nav-badge {
+    background: transparent;
+  }
+
+  & .nav-item.active .nav-badge.alert {
+    color: var(--danger);
+  }
+
+  & .list-inline-name {
+    color: var(--text-secondary);
+  }
+
+  & .list-dot {
+    box-shadow: none;
+  }
+
+  /* 清单原色来自用户数据。旧数据库的荧光色也沿用其色相，明度和彩度按工作面调整。 */
+  @supports (color: oklch(from currentColor l c h)) {
+    & :is(.list-dot, .list-color-mark) {
+      background-color: var(--list-marker);
+      filter: none;
+    }
+  }
+
+  & :is(.task-check, .batch-check):not(.checked) {
+    border-color: var(--task-check-outline);
+  }
+
+  & :is(.dialog-overlay, .sidebar-backdrop),
+  & .task-search-dialog::backdrop {
+    background: var(--overlay-bg);
+    backdrop-filter: var(--scrim-blur);
+  }
+
+  & :is(.dialog-header, .dialog-footer, .detail-topbar, .detail-dialog-footer) {
+    border-color: color-mix(in srgb, var(--border) 55%, transparent);
+  }
+
+  & :is(.view-menu, .select-panel, .detail-more-menu, .toast) {
+    border-color: var(--pop-line);
+    background: var(--popup-surface);
+    backdrop-filter: var(--popup-blur);
+    box-shadow: var(--shadow-pop), var(--inset-hi);
+  }
+
+  & .toast-action:hover {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  & .task-create-dialog .dialog-card {
+    background: var(--task-create-surface);
+  }
+
+  & .task-create-dialog .dialog-footer .btn-primary {
+    background: var(--accent);
+  }
+
+  & .task-create-dialog .dialog-footer .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hi);
+    box-shadow: var(--shadow-card);
+  }
+
+  & .focus-clock-digits {
+    color: var(--text-1);
+    text-shadow: none;
+  }
+
+  & .focus-dial-indicator {
+    filter: none;
+  }
+
+  @media (max-width: 720px) {
+    & .sidebar {
+      border-color: var(--pop-line);
+      background: var(--popup-surface);
+      backdrop-filter: var(--popup-blur);
+      box-shadow: var(--shadow-pop), var(--inset-hi);
+    }
+  }
+
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    @supports (backdrop-filter: blur(1px)) {
+      --popup-surface: color-mix(in srgb, var(--pop) 96%, transparent);
+      --popup-blur: blur(16px);
+      --scrim-blur: blur(2px);
+    }
+
+    & .window-titlebar {
+      --titlebar-frost: color-mix(
+        in srgb,
+        var(--desktop-task-surface) 76%,
+        var(--desktop-workspace)
+      );
+      position: relative;
+      isolation: isolate;
+      background-image:
+        radial-gradient(
+          ellipse 78% 175% at 20% -56%,
+          color-mix(in srgb, var(--p-blue) 25%, transparent),
+          transparent 84%
+        ),
+        linear-gradient(180deg, var(--titlebar-frost), var(--desktop-workspace));
+    }
+
+    & .window-titlebar::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      background-image: url("../assets/titlebar-grain.png");
+      mask-image: linear-gradient(#000 38%, transparent 94%);
+      opacity: 0.038;
+      pointer-events: none;
+      content: "";
+    }
+
+    /* Mica 透过顶栏上沿和侧栏，顶栏下沿收回到工作区底色。 */
+    &[data-native-mica] {
+      --chrome-surface: color-mix(in srgb, var(--mica-side) 94%, transparent);
+
+      & .window-titlebar {
+        --titlebar-frost: color-mix(
+          in srgb,
+          var(--desktop-task-surface) 76%,
+          transparent
+        );
+        background-color: transparent;
+      }
+    }
+
+    &[data-native-mica],
+    &[data-native-mica] body {
+      background: transparent;
+    }
+  }
+}

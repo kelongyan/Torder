@@ -14,14 +14,20 @@ export function SegmentedControl<T extends string | number>({
   options,
   onChange,
   ariaLabel,
+  iconOnly = false,
 }: {
   value: T;
   options: SegmentedOption<T>[];
   onChange: (value: T) => void;
   ariaLabel?: string;
+  iconOnly?: boolean;
 }) {
   return (
-    <div className="segmented-control" role="radiogroup" aria-label={ariaLabel}>
+    <div
+      className={`segmented-control${iconOnly ? " is-icon-only" : ""}`}
+      role="radiogroup"
+      aria-label={ariaLabel}
+    >
       {options.map((option) => {
         const Icon = option.icon;
         const selected = option.value === value;
@@ -31,6 +37,8 @@ export function SegmentedControl<T extends string | number>({
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={iconOnly ? option.label : undefined}
+            title={iconOnly ? option.label : undefined}
             className={`segmented-option ${selected ? "selected" : ""}`}
             style={
               selected && option.color ? { color: option.color } : undefined
@@ -46,7 +54,7 @@ export function SegmentedControl<T extends string | number>({
                 aria-hidden="true"
               />
             )}
-            <span>{option.label}</span>
+            {!iconOnly && <span>{option.label}</span>}
           </button>
         );
       })}

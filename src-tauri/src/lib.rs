@@ -278,6 +278,7 @@ pub fn run() {
             commands::sync::save_sync_config,
             commands::sync::remove_sync_config,
             commands::sync::rotate_sync_encryption,
+            commands::sync::rebind_sync_collection,
             commands::sync::run_sync,
             commands::calendar_event::list_calendar_events,
             commands::calendar_event::create_calendar_event,

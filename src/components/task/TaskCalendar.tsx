@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { CSSProperties } from "react";
+import { useTaskStore } from "../../stores/taskStore";
 import type { Task, TaskList } from "../../types/database";
 import { groupCalendarTasks } from "../../utils/calendarHelpers";
 import { TaskRow } from "./TaskRow";
@@ -22,22 +22,25 @@ export function TaskCalendar({
   onDelete: (task: Task) => void;
 }) {
   const groups = useMemo(() => groupCalendarTasks(tasks), [tasks]);
+  const attachmentCounts = useTaskStore((state) => state.attachmentCounts);
 
   return (
     <div className="calendar-view">
-      {groups.map((group, groupIndex) => (
-        <section
-          key={group.key}
-          className="calendar-group"
-          style={{ "--item-index": groupIndex } as CSSProperties}
-        >
-          <header>
-            <div>
-              <h2>{group.title}</h2>
-              {group.weekday && <span>{group.weekday}</span>}
-            </div>
-            {group.isToday && <span className="today-badge">今天</span>}
-            <strong>{group.tasks.length} 项</strong>
+      {groups.map((group) => (
+        <section key={group.key} className="calendar-group">
+          <header className="calendar-date">
+            <h2>
+              {group.weekday ? (
+                <time dateTime={group.key}>{group.title}</time>
+              ) : (
+                group.title
+              )}
+            </h2>
+            {group.weekday && (
+              <span className={group.isToday ? "calendar-date-today" : undefined}>
+                {group.isToday ? "今天" : group.weekday}
+              </span>
+            )}
           </header>
           <div className="calendar-items">
             {group.tasks.map((task, index) => (
@@ -46,14 +49,13 @@ export function TaskCalendar({
                 task={task}
                 lists={lists}
                 selected={selectedTaskId === task.id}
-                batchMode={false}
-                batchSelected={false}
                 motionIndex={index}
                 searchQuery={searchQuery}
+                calendarDate={group.weekday ? group.key : undefined}
+                attachmentCount={attachmentCounts[task.id] ?? 0}
                 onOpen={onOpen}
                 onToggle={onToggle}
                 onDelete={onDelete}
-                onToggleBatchSelected={() => undefined}
               />
             ))}
           </div>

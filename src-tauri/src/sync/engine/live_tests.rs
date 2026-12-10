@@ -380,6 +380,118 @@ fn live_run_with_mode_matches_app_entry_point() {
     }
 }
 
+/// 复现用户现场：远端同步目录被清空/重建（换了 collectionId），本机仍绑定旧 ID，
+/// 每次同步都报 incompatible。改绑恢复路径必须能在「远端确实是空集合」时放行，
+/// 把本机数据整体重新上传，而不是把用户永久卡死。
+#[test]
+fn live_rebind_recovers_after_remote_collection_reset() {
+    let Some(config) = live_config() else {
+        eprintln!("live WebDAV test skipped: TORDER_LIVE_DAV_* not set");
+        return;
+    };
+    let remote_root = format!(
+        "{}/rebind-{}",
+        config.root.trim_matches('/'),
+        &uuid::Uuid::new_v4().to_string()[..8]
+    );
+    let client = WebDavClient::new(
+        &config.url,
+        Some(config.user.clone()),
+        Some(config.pass.clone()),
+    )
+    .expect("build WebDAV client");
+    let (device, db_path) = temp_database("rebind");
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        tauri::async_runtime::block_on(async {
+            eprintln!("live rebind root: {remote_root}");
+
+            // 1) 建一个旧集合，本机绑定它（模拟「曾经同步过」）。
+            seed_task(&device, "改绑前就在本机的任务");
+            run_with_client(&device, &client, &remote_root)
+                .await
+                .expect("initial sync");
+            let old_collection = state(&device, "collectionId").expect("bound collection id");
+            assert_eq!(pending(&device), 0);
+
+            // 2) 远端目录被整体清空重建（用户现场：目录被删后重新创建）。
+            purge_remote(&client, &remote_root).await;
+            let (inspection, manifest) = super::inspect_remote_collection(
+                &config.url,
+                &remote_root,
+                Some(config.user.clone()),
+                Some(config.pass.clone()),
+            )
+            .await
+            .expect("inspect reset collection");
+            assert!(!inspection.initialized, "远端应已被清空");
+            assert!(manifest.is_none());
+
+            // 3) 旧绑定下同步必然被拒——这正是用户看到的 incompatible。
+            let error = run_with_client(&device, &client, &remote_root)
+                .await
+                .unwrap_err();
+            assert!(
+                error.to_string().contains("incompatible sync collection"),
+                "旧绑定应报 incompatible，实际：{error}"
+            );
+
+            // 4) 改绑前置校验：远端是空集合 → 放行。
+            super::validate_rebind_target(&old_collection, manifest.as_ref())
+                .expect("empty remote collection must be rebindable");
+
+            // 5) 按 service::rebind_sync_collection 的语义清账本 + 游标。
+            let mut connection = device.connect().expect("connect");
+            sync_repository::clear_local_sync_data(&mut connection).expect("clear sync ledger");
+            for key in [
+                "collectionId",
+                "lastRemoteSequence",
+                "remotePrunedSequence",
+                "lastError",
+                "syncPhase",
+                "syncStartedAt",
+            ] {
+                sync_repository::clear_state(&connection, key).expect("clear state");
+            }
+            drop(connection);
+
+            // 6) 重新同步：按当前库内容重建变更队列并整体上传。
+            run_with_client(&device, &client, &remote_root)
+                .await
+                .expect("sync after rebind");
+            assert_eq!(pending(&device), 0, "改绑后待同步变更应清空");
+            let new_collection = state(&device, "collectionId").expect("new collection id");
+            assert_ne!(new_collection, old_collection, "应绑定到远端新集合");
+            assert_eq!(
+                state(&device, "lastRemoteSequence").as_deref(),
+                Some("1"),
+                "本机数据应作为新集合的第一批上传"
+            );
+
+            // 7) 新设备拉取，确认本机数据真的回到了远端。
+            let (fresh, fresh_path) = temp_database("rebind-fresh");
+            run_with_client(&fresh, &client, &remote_root)
+                .await
+                .expect("fresh device pull");
+            assert!(
+                task_titles(&fresh).contains(&"改绑前就在本机的任务".to_owned()),
+                "新设备应拉到改绑后上传的数据，实际：{:?}",
+                task_titles(&fresh)
+            );
+            drop(fresh);
+            cleanup_database(&fresh_path);
+            eprintln!("live rebind recovery OK");
+        });
+    }));
+
+    tauri::async_runtime::block_on(purge_remote(&client, &remote_root));
+    drop(device);
+    cleanup_database(&db_path);
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
 fn legacy_manifest(collection_id: &str) -> serde_json::Value {
     serde_json::json!({
         "protocol": 1,

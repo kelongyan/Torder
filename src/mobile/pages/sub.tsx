@@ -33,8 +33,6 @@ export function TaskListPage({
   const props = useMobileProps();
   const { openMore, moreMenu } = useTaskMore();
   const allTasks = useTaskStore((s) => s.allTasks);
-  const sortBy = useTaskStore((s) => s.sortBy) ?? "priority";
-  const sortAsc = useTaskStore((s) => s.sortAsc);
 
   const scope: TaskScope | null = useMemo(() => {
     if (kind === "view" && view) return viewScope(view as never);
@@ -49,13 +47,11 @@ export function TaskListPage({
     return filterAndSortTasks(allTasks, {
       scope,
       query: "",
-      sortBy,
-      sortAsc,
       showCompleted: kind === "view" && view === "completed",
       filter:
         kind === "tag" && tag ? { ...emptyTaskFilter, tags: [tag] } : null,
     });
-  }, [allTasks, scope, sortBy, sortAsc, kind, view, tag]);
+  }, [allTasks, scope, kind, view, tag]);
 
   const title = useMemo(() => {
     if (

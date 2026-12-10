@@ -1,4 +1,4 @@
-// 远程探测与路径：inspect_remote、read_remote_manifest、路径工具。
+// 远程探测、同步集合校验与路径工具。
 
 use super::*;
 
@@ -7,12 +7,12 @@ use crate::models::SyncRemoteInspection;
 use crate::sync::manifest::Manifest;
 use crate::sync::webdav::{WebDavClient, WebDavError};
 
-pub async fn inspect_remote(
+pub(crate) async fn inspect_remote_collection(
     server_url: &str,
     remote_path: &str,
     username: Option<String>,
     password: Option<String>,
-) -> RepositoryResult<SyncRemoteInspection> {
+) -> RepositoryResult<(SyncRemoteInspection, Option<Manifest>)> {
     let client = WebDavClient::new(server_url, username, password)
         .map_err(|error| RepositoryError::Tauri(error.to_string()))?;
     client
@@ -20,79 +20,101 @@ pub async fn inspect_remote(
         .await
         .map_err(|error| RepositoryError::Tauri(error.to_string()))?;
     let root = validated_remote_root(remote_path)?;
-    match client.propfind_hrefs(&root).await {
+    let unknown_entries = match client.propfind_hrefs(&root).await {
         Ok(hrefs) => {
             let root_name = root.rsplit('/').next().unwrap_or(&root);
-            let unknown_entries = hrefs
-                .into_iter()
-                .filter_map(|href| {
-                    let name = href.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-                    (!name.is_empty()
-                        && name != root_name
-                        && !matches!(
-                            name,
-                            "manifest.json" | "changes" | "snapshots" | "locks" | "attachments"
-                        ))
-                    .then(|| name.to_owned())
-                })
-                .take(20)
-                .collect::<Vec<_>>();
-            let manifest_path = format!("{root}/manifest.json");
-            let manifest = read_remote_manifest(&client, &manifest_path).await?;
-            let initialized = manifest.is_some();
-            let encryption_key_id = manifest
-                .as_ref()
-                .and_then(|manifest| manifest.encryption.as_ref())
-                .map(|config| config.key_id.clone());
-            Ok(SyncRemoteInspection {
-                initialized,
-                requires_confirmation: !initialized || !unknown_entries.is_empty(),
-                unknown_entries,
-                encryption_enabled: encryption_key_id.is_some(),
-                encryption_key_id,
-            })
+            Some(
+                hrefs
+                    .into_iter()
+                    .filter_map(|href| {
+                        let name = href.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+                        (!name.is_empty()
+                            && name != root_name
+                            && !matches!(
+                                name,
+                                "manifest.json" | "changes" | "snapshots" | "locks" | "attachments"
+                            ))
+                        .then(|| name.to_owned())
+                    })
+                    .take(20)
+                    .collect::<Vec<_>>(),
+            )
         }
-        Err(WebDavError::Http(status)) if missing_remote_collection(status) => {
-            Ok(uninitialized_remote_inspection())
-        }
+        Err(WebDavError::Http(status)) if missing_remote_collection(status) => Some(Vec::new()),
         Err(WebDavError::Http(status))
             if status == reqwest::StatusCode::METHOD_NOT_ALLOWED
                 || status == reqwest::StatusCode::NOT_IMPLEMENTED =>
         {
-            let manifest = read_remote_manifest(&client, &format!("{root}/manifest.json")).await?;
-            let initialized = manifest.is_some();
-            let encryption_key_id = manifest
-                .as_ref()
-                .and_then(|manifest| manifest.encryption.as_ref())
-                .map(|config| config.key_id.clone());
-            Ok(SyncRemoteInspection {
-                initialized,
-                requires_confirmation: !initialized,
-                unknown_entries: if initialized {
-                    Vec::new()
-                } else {
-                    vec!["服务器不支持目录列表，无法确认目录内容".to_owned()]
-                },
-                encryption_enabled: encryption_key_id.is_some(),
-                encryption_key_id,
-            })
+            None
         }
-        Err(error) => Err(RepositoryError::Tauri(error.to_string())),
+        Err(error) => return Err(RepositoryError::Tauri(error.to_string())),
+    };
+    let manifest = read_remote_manifest(&client, &format!("{root}/manifest.json")).await?;
+    let initialized = manifest.is_some();
+    let unknown_entries = unknown_entries.unwrap_or_else(|| {
+        if initialized {
+            Vec::new()
+        } else {
+            vec!["服务器不支持目录列表，无法确认目录内容".to_owned()]
+        }
+    });
+    let encryption_key_id = manifest
+        .as_ref()
+        .and_then(|manifest| manifest.encryption.as_ref())
+        .map(|config| config.key_id.clone());
+    Ok((
+        SyncRemoteInspection {
+            initialized,
+            requires_confirmation: !initialized || !unknown_entries.is_empty(),
+            unknown_entries,
+            encryption_enabled: encryption_key_id.is_some(),
+            encryption_key_id,
+        },
+        manifest,
+    ))
+}
+
+pub(crate) fn validate_collection_binding(
+    bound_id: Option<&str>,
+    remote_id: Option<&str>,
+) -> RepositoryResult<()> {
+    if bound_id.is_some_and(|id| Some(id) != remote_id) {
+        return Err(RepositoryError::Validation("incompatible sync collection"));
+    }
+    Ok(())
+}
+
+/// 判定本机能否改绑到远端当前集合。
+///
+/// 只有「远端集合与本地绑定不同、且远端确实是空的（无历史、无快照、无设备）」
+/// 才允许改绑——这时远端没有任何可丢失的数据，本地才是唯一数据源。
+/// 远端已有历史时一律拒绝：那种情况只能把原目录找回来，或者由用户显式断开重连。
+pub(crate) fn validate_rebind_target(
+    bound_collection_id: &str,
+    manifest: Option<&Manifest>,
+) -> RepositoryResult<()> {
+    match manifest {
+        Some(manifest) if manifest.collection_id == bound_collection_id => Err(
+            RepositoryError::Validation("remote sync collection still matches this device"),
+        ),
+        Some(manifest)
+            if manifest.latest_sequence > 0
+                || manifest.snapshot_sequence > 0
+                || !manifest.devices.is_empty() =>
+        {
+            Err(RepositoryError::Validation(
+                "remote sync collection is not empty; restoring the original directory is the only safe option",
+            ))
+        }
+        Some(manifest) if manifest.encryption.is_some() => Err(RepositoryError::Validation(
+            "remote sync collection is encrypted; configure it with its encryption password first",
+        )),
+        Some(_) | None => Ok(()),
     }
 }
 
 pub(crate) fn missing_remote_collection(status: reqwest::StatusCode) -> bool {
     status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::CONFLICT
-}
-
-fn uninitialized_remote_inspection() -> SyncRemoteInspection {
-    SyncRemoteInspection {
-        initialized: false,
-        requires_confirmation: true,
-        unknown_entries: Vec::new(),
-        encryption_enabled: false,
-        encryption_key_id: None,
-    }
 }
 
 pub(crate) async fn read_remote_manifest(

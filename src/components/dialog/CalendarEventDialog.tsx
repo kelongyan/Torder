@@ -173,9 +173,9 @@ export function CalendarEventDialog({
 
         <div className="form-field">
           <label htmlFor="event-note-input">备注</label>
-          <input
+          <textarea
             id="event-note-input"
-            type="text"
+            rows={3}
             value={note}
             onChange={(e) => {
               setNote(e.target.value);

@@ -1676,6 +1676,121 @@ fn webdav_flow_initializes_manifest_uploads_and_verifies_changes() {
 }
 
 #[test]
+fn bound_collection_is_checked_before_any_remote_write() {
+    let bound_id = uuid::Uuid::new_v4().to_string();
+    let foreign_manifest = json!({
+        "protocol": PROTOCOL,
+        "collectionId": uuid::Uuid::new_v4().to_string(),
+        "format": "torder-sync",
+        "schemaVersion": SCHEMA_VERSION,
+        "latestSequence": 0,
+        "updatedAt": "2026-08-21T00:00:00.000Z"
+    });
+
+    for manifest in [None, Some(foreign_manifest)] {
+        let (address, requests, handle) = spawn_mock_dav(
+            MockDavConfig {
+                manifest,
+                ..MockDavConfig::default()
+            },
+            1,
+        );
+        let client = WebDavClient::new_for_test(address);
+        let path = std::env::temp_dir().join(format!(
+            "torder-sync-bound-collection-{}.sqlite",
+            uuid::Uuid::new_v4()
+        ));
+        let database = Database::initialize(path.clone()).unwrap();
+        let connection = database.connect().unwrap();
+        sync_repository::set_state(&connection, "collectionId", &bound_id).unwrap();
+        drop(connection);
+
+        let error = tauri::async_runtime::block_on(run_with_client(&database, &client, "sync"))
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            RepositoryError::Validation("incompatible sync collection")
+        ));
+        handle.join().unwrap();
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method, "GET");
+        assert!(requests[0].path.ends_with("/manifest.json"));
+        let connection = database.connect().unwrap();
+        assert_eq!(
+            sync_repository::get_state(&connection, "collectionId")
+                .unwrap()
+                .as_deref(),
+            Some(bound_id.as_str()),
+        );
+        drop(connection);
+        drop(database);
+        cleanup_database(&path);
+    }
+}
+
+#[test]
+fn rebind_target_requires_a_different_and_empty_remote_collection() {
+    let bound_id = uuid::Uuid::new_v4().to_string();
+    let empty_manifest = |collection_id: String| Manifest {
+        protocol: PROTOCOL,
+        collection_id,
+        format: "torder-sync".to_owned(),
+        schema_version: SCHEMA_VERSION,
+        latest_sequence: 0,
+        snapshot_sequence: 0,
+        updated_at: "2026-12-09T00:00:00.000Z".to_owned(),
+        encryption: None,
+        devices: Vec::new(),
+    };
+
+    // 远端 manifest 不存在：等同于空集合，可以改绑。
+    assert!(validate_rebind_target(&bound_id, None).is_ok());
+    // 远端是另一个全新集合：可以改绑。
+    assert!(
+        validate_rebind_target(&bound_id, Some(&empty_manifest(uuid::Uuid::new_v4().to_string())))
+            .is_ok()
+    );
+    // 集合 ID 与本机一致：不是「被重置」，无需改绑。
+    assert!(matches!(
+        validate_rebind_target(&bound_id, Some(&empty_manifest(bound_id.clone()))),
+        Err(RepositoryError::Validation(
+            "remote sync collection still matches this device"
+        ))
+    ));
+
+    // 远端已有历史：拒绝，只能找回原目录。
+    let mut with_history = empty_manifest(uuid::Uuid::new_v4().to_string());
+    with_history.latest_sequence = 7;
+    assert!(validate_rebind_target(&bound_id, Some(&with_history)).is_err());
+
+    // 远端有快照或设备记录，同样视为「非空」。
+    let mut with_snapshot = empty_manifest(uuid::Uuid::new_v4().to_string());
+    with_snapshot.latest_sequence = 7;
+    with_snapshot.snapshot_sequence = 5;
+    assert!(validate_rebind_target(&bound_id, Some(&with_snapshot)).is_err());
+    let mut with_device = empty_manifest(uuid::Uuid::new_v4().to_string());
+    with_device.devices.push(ManifestDevice {
+        id: "other-device".to_owned(),
+        name: "other".to_owned(),
+        last_seen_at: "2026-12-09T00:00:00.000Z".to_owned(),
+        last_sequence: 0,
+        enabled: true,
+    });
+    assert!(validate_rebind_target(&bound_id, Some(&with_device)).is_err());
+
+    // 远端空集合但启用了加密：必须先按原加密密码配置，不能直接改绑。
+    let mut encrypted = empty_manifest(uuid::Uuid::new_v4().to_string());
+    encrypted.encryption = Some(crypto::create_config("rebind test password").unwrap().0);
+    assert!(matches!(
+        validate_rebind_target(&bound_id, Some(&encrypted)),
+        Err(RepositoryError::Validation(
+            "remote sync collection is encrypted; configure it with its encryption password first"
+        ))
+    ));
+}
+
+#[test]
 fn encrypted_managed_attachment_uploads_blob_before_metadata_without_plaintext() {
     let _keyring_guard = keyring_test_guard();
     let (config, key) = crypto::create_config("attachment sync password").unwrap();

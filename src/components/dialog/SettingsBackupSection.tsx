@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   open as openFileDialog,
   save as saveFileDialog,
 } from "@tauri-apps/plugin-dialog";
-import { FileDown, FileUp, HardDrive } from "lucide-react";
+import { Clock, FileDown, FileUp, HardDrive } from "lucide-react";
 import type { ToastKind } from "../../types/ui";
 import { usePresence } from "../../hooks/usePresence";
 import { ToggleSwitch } from "../common/ToggleSwitch";
@@ -18,15 +18,20 @@ import {
 import { upsertSetting } from "../../services/settingsService";
 import { isTauri } from "@tauri-apps/api/core";
 import { isMobile } from "../../utils/platform";
+import { SettingsDataRow } from "./SettingsDataRow";
 
 export function SettingsBackupSection({
   autoBackup,
+  children,
   onAutoBackupChange,
+  onBackupCreated,
   onClose,
   onToast,
 }: {
   autoBackup: boolean;
+  children: ReactNode;
   onAutoBackupChange: (enabled: boolean) => void;
+  onBackupCreated: () => void;
   onClose: () => void;
   onToast: (message: string, type: ToastKind) => void;
 }) {
@@ -43,6 +48,7 @@ export function SettingsBackupSection({
     try {
       await backupDatabase();
       onToast("备份完成", "success");
+      onBackupCreated();
     } catch (error) {
       onToast(`备份失败: ${String(error)}`, "error");
     } finally {
@@ -120,61 +126,54 @@ export function SettingsBackupSection({
 
   return (
     <>
-      <section className="settings-section">
-        <h3 className="settings-section-title">备份与迁移</h3>
-        {/* 三条命令各自占一整行：动作就是行本身，不再一排方框挤在一条线上 */}
-        <button
-          type="button"
-          className="settings-row settings-row-action"
-          disabled={busy}
-          onClick={() => void handleBackup()}
-        >
-          <span className="settings-row-label settings-row-nav-label">
-            <HardDrive aria-hidden="true" className="icon-sm" />
+      <section className="settings-section settings-data-section">
+        <h3 className="settings-section-title">本地备份</h3>
+        <SettingsDataRow icon={HardDrive} label="本机快照">
+          <button
+            type="button"
+            className="settings-data-button"
+            disabled={busy}
+            onClick={() => void handleBackup()}
+          >
             立即备份
-          </span>
-        </button>
-        {migrationsAvailable && (
-          <>
+          </button>
+        </SettingsDataRow>
+        <SettingsDataRow icon={Clock} label="启动时自动备份">
+          <ToggleSwitch
+            checked={autoBackup}
+            label="启动时自动备份"
+            disabled={busy}
+            onChange={(next) => void handleAutoBackupToggle(next)}
+          />
+        </SettingsDataRow>
+        {children}
+      </section>
+
+      {migrationsAvailable && (
+        <section className="settings-section settings-data-section">
+          <h3 className="settings-section-title">跨设备迁移</h3>
+          <SettingsDataRow icon={FileDown} label="导出完整备份">
             <button
               type="button"
-              className="settings-row settings-row-action"
+              className="settings-data-button"
               disabled={busy}
               onClick={() => void handleExportPackage()}
             >
-              <span className="settings-row-label settings-row-nav-label">
-                <FileDown aria-hidden="true" className="icon-sm" />
-                导出完整备份
-              </span>
+              保存文件
             </button>
+          </SettingsDataRow>
+          <SettingsDataRow icon={FileUp} label="恢复完整备份">
             <button
               type="button"
-              className="settings-row settings-row-action"
+              className="settings-data-button"
               disabled={busy}
               onClick={() => void handlePickPackage()}
             >
-              <span className="settings-row-label settings-row-nav-label">
-                <FileUp aria-hidden="true" className="icon-sm" />
-                从备份恢复
-              </span>
+              选择备份
             </button>
-          </>
-        )}
-        <div className="settings-row">
-          <div className="settings-row-copy">
-            <span className="settings-row-label">启动时自动备份</span>
-            <span className="settings-row-desc">每次启动后自动存一份快照</span>
-          </div>
-          <div className="settings-row-control">
-            <ToggleSwitch
-              checked={autoBackup}
-              label="启动时自动备份"
-              disabled={busy}
-              onChange={(next) => void handleAutoBackupToggle(next)}
-            />
-          </div>
-        </div>
-      </section>
+          </SettingsDataRow>
+        </section>
+      )}
 
       {migrationPresence.rendered && migrationPresence.value && (
         <div

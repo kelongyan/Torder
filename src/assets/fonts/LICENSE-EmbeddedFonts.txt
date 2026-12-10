@@ -1,38 +1,32 @@
-Torder Note —— 便签用字体子集的来源与许可
+Embedded Open Font License fonts
 
-本文件对应的字体：src/assets/fonts/TorderNote-Regular.woff2
+The selectable fonts listed below were converted from TTF to WOFF2 with their original glyph coverage and names.
 
-来源：小赖字体 / Xiaolai，LXGW（https://github.com/lxgw/kose-font），
-      Version 3.126（2025-09-10）。原始文件 Xiaolai-Regular.ttf 共
-      22,220,806 字节，与官方 release 资产逐字节一致（未改动的上游版本）。
-      字形设计基于 Seto Font（濑尾希砂美 / Nozomi Seto，
-      https://ja.osdn.net/projects/setofont/）。
+Gen Shin Gothic
+http://jikasei.me/font/genshin/
+[Source Han Sans]
+Copyright © 2014, 2015 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
-修改：按 GB2312 汉字表（6,763 字）+ 拉丁/标点/全角区子集化，得 8,175 字形、
-      1,632,172 字节；保留 TrueType 字节码 hinting（fpgm/prep/cvt，小字号
-      清晰度靠它）；家族名改为 "Torder Note"。
-      上游 OFL.txt 未声明 Reserved Font Name，改名是为了让本项目的修改版
-      与用户可能自装的完整 Xiaolai 区分开，便于调试与回退。
-      生成命令（fontTools 4.63，码点表为逗号分隔的 U+XXXX / U+XXXX-YYYY）：
-        pyftsubset Xiaolai-Regular.ttf --flavor=woff2
-          --unicodes-file=<GB2312 + 拉丁/标点/全角码点表>
-          --name-IDs=0,1,2,3,4,5,6,13,14
-          --output-file=TorderNote-Regular.woff2
+[M+ OUTLINE FONTS]
+Copyright(c) 2015 M+ FONTS PROJECT
 
-许可：SIL Open Font License, Version 1.1（原文见下）。字体及其修改版必须以
-      本许可分发、不得单独出售；用该字体排版的文档不受此许可约束。
-      便签中未被本子集覆盖的字符（生僻字、扩展 A/B 等）按 CSS 字体回退规则
-      落到 Frex Sans GB / Noto Sans SC / 系统字体，不构成对这些字体的再分发。
+Smiley Sans
+https://github.com/atelier-anchor/smiley-sans
+Copyright © 2022–2024 atelierAnchor. All rights reserved.
 
-================================================================================
+LXGW WenKai
+https://github.com/lxgw/LxgwWenKai
+Copyright 2021-2025 LXGW (https://github.com/lxgw/LxgwWenKai)
+Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee)
 
-Copyright 2020-2024 LXGW (https://github.com/lxgw/kose-font)
-Copyright 2014 Nozomi Seto (https://ja.osdn.net/projects/setofont/)
+Moon Stars Kai HW
+https://github.com/GuiWonder/MoonStarsKai
+Copyright 2023-2024 Moon Stars Kai Project Authors (https://github.com/GuiWonder/MoonStarsKai)
 
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
-
+Torder Gothic SC Supplement
+Derived from Noto Sans SC 2.04 (https://github.com/notofonts/noto-cjk).
+Copyright © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+This WOFF2 is a renamed Regular subset covering Simplified Chinese characters missing from Gen Shin Gothic.
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -47,7 +41,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The

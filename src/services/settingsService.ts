@@ -1,4 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  cacheUiFont,
+  normalizeUiFont,
+  readCachedUiFont,
+} from "../utils/embeddedFonts";
 import type { Setting } from "../types/database";
 import {
   defaultAppSettings,
@@ -13,7 +18,6 @@ import type {
   SystemView,
   TaskLayout,
   TaskScope,
-  TaskSortBy,
 } from "../types/database";
 
 let browserSettings = createBrowserSettings();
@@ -45,6 +49,7 @@ export function upsertSetting(key: string, value: unknown): Promise<Setting> {
       ...browserSettings.filter((item) => item.key !== setting.key),
       setting,
     ].sort((left, right) => left.key.localeCompare(right.key));
+    if (setting.key === "uiFont") cacheUiFont(normalizeUiFont(value));
     return Promise.resolve({ ...setting });
   }
   return invoke<Setting>("upsert_setting", {
@@ -59,6 +64,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
   return {
     theme: parseTheme(settings.get("theme")),
     accent: parseAccent(settings.get("accent")),
+    uiFont: normalizeUiFont(parseJson(settings.get("uiFont"))),
     defaultReminderMinutes: parseNumber(
       settings.get("defaultReminderMinutes"),
       1440,
@@ -107,6 +113,10 @@ export async function loadAppSettings(): Promise<AppSettings> {
       settings.get("focusDndEnabled"),
       defaultAppSettings.focusDndEnabled,
     ),
+    taskTreeLines: parseBoolean(
+      settings.get("taskTreeLines"),
+      defaultAppSettings.taskTreeLines,
+    ),
   };
 }
 
@@ -136,7 +146,8 @@ function getBrowserSettingsSnapshot(): Setting[] {
 
 function createBrowserSettings(): Setting[] {
   const timestamp = new Date().toISOString();
-  return Object.entries(defaultAppSettings).map(([key, value]) => ({
+  const settings = { ...defaultAppSettings, uiFont: readCachedUiFont() };
+  return Object.entries(settings).map(([key, value]) => ({
     key,
     value: JSON.stringify(value),
     updatedAt: timestamp,
@@ -224,7 +235,17 @@ function parseSystemView(value: string | undefined): SystemView {
 function parseSavedViews(value: string | undefined): SavedTaskView[] {
   const parsed = parseJson(value);
   if (!Array.isArray(parsed)) return defaultAppSettings.savedViews;
-  return parsed.filter(isSavedTaskView);
+  return parsed.filter(isSavedTaskView).map(
+    ({ id, name, icon, scope, query, showCompleted, layout }) => ({
+      id,
+      name,
+      icon,
+      scope,
+      query,
+      showCompleted,
+      layout,
+    }),
+  );
 }
 
 function isSavedTaskView(value: unknown): value is SavedTaskView {
@@ -238,7 +259,6 @@ function isSavedTaskView(value: unknown): value is SavedTaskView {
     isSavedViewIcon(view.icon) &&
     isTaskScope(view.scope) &&
     typeof view.query === "string" &&
-    isTaskSortBy(view.sortBy) &&
     typeof view.showCompleted === "boolean" &&
     isTaskLayout(view.layout)
   );
@@ -258,15 +278,6 @@ function isTaskScope(value: unknown): value is TaskScope {
   const scope = value as Partial<TaskScope>;
   if (scope.kind === "view") return isSystemView(scope.view);
   return scope.kind === "list" && typeof scope.listId === "string";
-}
-
-function isTaskSortBy(value: unknown): value is TaskSortBy {
-  return (
-    value === "priority" ||
-    value === "date" ||
-    value === "created" ||
-    value === "manual"
-  );
 }
 
 function isTaskLayout(value: unknown): value is TaskLayout {

@@ -3,6 +3,7 @@
 @import "./theme-tokens.css";
 @import "./base.css";
 @import "./layout.css";
+@import "./layout-transition.css";
 @import "./task-list.css";
 @import "./board.css";
 @import "./calendar.css";
@@ -14,58 +15,38 @@
 @import "./buttons.css";
 @import "./controls.css";
 @import "./feedback.css";
-@import "./filter.css";
 @import "./responsive.css";
 /* 移动端设置：必须晚于 responsive.css——后者的 .dialog-card / .select-trigger
    窄屏改写与本文件同特异度（0,2,0），靠顺序决胜。 */
 @import "./settings-mobile.css";
 @import "./widget.css";
 @import "./search.css";
+@import "./desktop-theme.css";
 
+/* 公开版随应用分发华为原版 HarmonyOS Sans SC，许可见 LICENSE-HarmonyOSSans.txt。
+   正文使用 400 / 500 / 700 三档，600 和 650 沿用 Bold。 */
 @font-face {
-  font-family: "Frex Sans GB";
-  src: url("../assets/fonts/FrexSansGB-Regular.woff2") format("woff2");
+  font-family: "HarmonyOS Sans SC";
+  src: url("../assets/fonts/HarmonyOS_SansSC_Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Frex Sans GB";
-  src: url("../assets/fonts/FrexSansGB-Medium.woff2") format("woff2");
+  font-family: "HarmonyOS Sans SC";
+  src: url("../assets/fonts/HarmonyOS_SansSC_Medium.ttf") format("truetype");
   font-weight: 500;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Frex Sans GB";
-  src: url("../assets/fonts/FrexSansGB-SemiBold.woff2") format("woff2");
-  font-weight: 600;
+  font-family: "HarmonyOS Sans SC";
+  src: url("../assets/fonts/HarmonyOS_SansSC_Bold.ttf") format("truetype");
+  font-weight: 600 700;
   font-style: normal;
   font-display: swap;
-}
-
-@font-face {
-  font-family: "Frex Sans GB";
-  src: url("../assets/fonts/FrexSansGB-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* 便签手写体 = Xiaolai v3.126 的 GB2312 子集（来源/许可见
-   src/assets/fonts/LICENSE-TorderNote.txt），只有 Regular 一档字重。
-   unicode-range 只接管中文：拉丁字母与数字仍由 Frex Sans GB 出，
-   于是时间 "09:30" 保持等宽清晰，中文正文是手写笔触。
-   未被子集覆盖的汉字（生僻字、扩展 A/B）按字体回退规则落到下一个家族。 */
-@font-face {
-  font-family: "Torder Note";
-  src: url("../assets/fonts/TorderNote-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+3000-303F, U+4E00-9FFF, U+FF00-FFEF;
 }
 
 /* 时钟数字体 = Space Grotesk 的 latin 子集（来源/许可见

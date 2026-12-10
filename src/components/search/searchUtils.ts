@@ -94,8 +94,6 @@ export function searchAllTasks(
     scope: { kind: "view", view: "all" },
     query: trimmed,
     filter,
-    sortBy: "priority",
-    sortAsc: true,
     showCompleted,
   });
 }

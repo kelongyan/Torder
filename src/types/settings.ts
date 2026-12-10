@@ -1,4 +1,5 @@
-import type { SystemView, TaskLayout, TaskScope, TaskSortBy } from "./database";
+import type { SystemView, TaskLayout, TaskScope } from "./database";
+import type { UiFontPreference } from "../utils/embeddedFonts";
 
 export type ThemePreference = "system" | "light" | "dark";
 /** T-09 强调色预设（设计稿 §2.4 六色板）；blue 为默认即无 data-accent 属性。 */
@@ -56,7 +57,6 @@ export interface SavedTaskView {
   icon: SavedViewIcon;
   scope: TaskScope;
   query: string;
-  sortBy: TaskSortBy;
   showCompleted: boolean;
   layout: TaskLayout;
 }
@@ -65,6 +65,7 @@ export interface AppSettings {
   theme: ThemePreference;
   /** T-09：强调色预设，持久化为 data-accent 属性。 */
   accent: AccentPreference;
+  uiFont: UiFontPreference;
   defaultReminderMinutes: number;
   defaultListId: string;
   defaultView: SystemView;
@@ -95,11 +96,18 @@ export interface AppSettings {
   autoPostponeOverdue: boolean;
   /** 阶段 D · T-10 乙组：专注时段免打扰（专注运行期间抑制任务提醒，结束后补发）。 */
   focusDndEnabled: boolean;
+  /**
+   * 桌面列表时间轴的树线与流光动画。默认关闭——它是装饰效果，
+   * 且常驻动画会让列表持续重绘。原先挂在列表标题栏的「流光」开关上，
+   * 2026-12-09 收进设置 → 外观。
+   */
+  taskTreeLines: boolean;
 }
 
 export const defaultAppSettings: AppSettings = {
   theme: "dark",
   accent: "blue",
+  uiFont: "default",
   defaultReminderMinutes: 1440,
   defaultListId: "work",
   defaultView: "all",
@@ -115,6 +123,7 @@ export const defaultAppSettings: AppSettings = {
   reviewReminderTime: "21:00",
   autoPostponeOverdue: false,
   focusDndEnabled: false,
+  taskTreeLines: false,
   notificationSound: "system",
 };
 

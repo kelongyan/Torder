@@ -193,22 +193,38 @@ pub async fn test_sync_connection(
     remote_path: String,
 ) -> Result<SyncRemoteInspection, String> {
     let connection = database.connect().map_err(|error| error.to_string())?;
-    let username = username.or_else(|| {
-        sync_repository::get_state(&connection, "username")
-            .ok()
-            .flatten()
-    });
+    let bound_collection_id = sync_repository::get_state(&connection, "collectionId")
+        .map_err(|error| error.to_string())?;
+    let username = match username {
+        Some(value) => {
+            let value = value.trim().to_owned();
+            (!value.is_empty()).then_some(value)
+        }
+        None => sync_repository::get_state(&connection, "username")
+            .map_err(|error| error.to_string())?,
+    };
     let password = match password.filter(|value| !value.is_empty()) {
         Some(password) => Some(password),
         None => crate::sync::credentials::load(&connection).map_err(|error| error.to_string())?,
     };
+    drop(connection);
     match tokio::time::timeout(
         Duration::from_secs(35),
-        engine::inspect_remote(&server_url, &remote_path, username, password),
+        engine::inspect_remote_collection(&server_url, &remote_path, username, password),
     )
     .await
     {
-        Ok(result) => result.map_err(|error| error.to_string()),
+        Ok(result) => {
+            let (inspection, manifest) = result.map_err(|error| error.to_string())?;
+            engine::validate_collection_binding(
+                bound_collection_id.as_deref(),
+                manifest
+                    .as_ref()
+                    .map(|manifest| manifest.collection_id.as_str()),
+            )
+            .map_err(|error| error.to_string())?;
+            Ok(inspection)
+        }
         Err(_) => Err("WebDAV connection test timed out after 35 seconds".to_owned()),
     }
 }
@@ -264,6 +280,15 @@ pub async fn rotate_sync_encryption(
     new_password: String,
 ) -> Result<(), String> {
     service::rotate_sync_encryption(&app, &database, &runtime, new_password).await
+}
+
+#[tauri::command]
+pub async fn rebind_sync_collection(
+    app: AppHandle,
+    database: State<'_, Database>,
+    runtime: State<'_, SyncRuntime>,
+) -> Result<(), String> {
+    service::rebind_sync_collection(&app, &database, &runtime).await
 }
 
 #[tauri::command]

@@ -1,5 +1,6 @@
 .list-container {
-  width: min(100%, 1000px);
+  --task-list-max-width: 1000px;
+  width: min(100%, var(--task-list-max-width));
   margin: 0 auto;
 }
 
@@ -100,30 +101,101 @@ kbd {
   transition: width var(--motion-soft) var(--ease-out);
 }
 
-.trash-toolbar {
+.content-motion-list:has(> .trash-empty) {
+  display: grid;
+  place-items: center;
+}
+
+.trash-empty {
+  display: grid;
+  width: min(100%, 360px);
+  justify-items: center;
+  gap: 16px;
+  padding: 20px 16px 44px;
+  text-align: center;
+}
+
+.trash-empty-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.trash-empty-icon svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.6;
+}
+
+.trash-empty-copy {
+  display: grid;
+  gap: 6px;
+}
+
+.trash-empty h2 {
+  color: var(--text-1);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.trash-empty p {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.trash-list {
+  max-width: 860px;
+}
+
+.trash-toolbar,
+.trash-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.trash-toolbar {
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  border-bottom: 1px solid var(--stroke);
+  margin-bottom: 16px;
+  padding: 0 8px 8px;
 }
 
-.trash-toolbar .section-header {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  backdrop-filter: none;
-}
-
-/* F1 · T-14：保留策略提示 + 删除时间分组 */
-.trash-retention-note {
-  margin-right: auto;
-  color: var(--text-3);
+.trash-summary {
+  color: var(--text-2);
   font-size: 12px;
 }
 
+.trash-summary strong {
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .trash-group + .trash-group {
-  margin-top: 10px;
+  margin-top: 18px;
+}
+
+.trash-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.trash-group-title span {
+  font-weight: 400;
 }
 
 /* ===== 任务行：现代精致微卡片（告别空荡死黑，建立清晰表面层级） ===== */
@@ -135,16 +207,18 @@ kbd {
   align-items: center;
   gap: 10px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--pop) 40%, transparent);
+  background: var(
+    --desktop-task-surface,
+    color-mix(in srgb, var(--pop) 40%, transparent)
+  );
   margin-bottom: var(--space-1);
   padding: 6px var(--space-3) 6px var(--space-6);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
   transition:
-    background-color 180ms var(--ease-standard),
-    border-color 180ms var(--ease-standard),
-    box-shadow 180ms var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard),
     max-height var(--motion-soft) var(--ease-standard),
     margin var(--motion-soft) var(--ease-standard),
     padding var(--motion-soft) var(--ease-standard),
@@ -154,33 +228,80 @@ kbd {
     calc(var(--item-index, 0) * 18ms) both;
 }
 
-.task-item:hover {
-  background: color-mix(in srgb, var(--pop) 70%, transparent);
-  border-color: var(--stroke-mid);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
-}
-
 .batching .task-item:active {
   transform: scale(0.997);
 }
 
-:root[data-theme="light"] .task-item {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.08);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+:where(:root[data-theme="light"]) .task-item {
+  background: var(--desktop-task-surface, var(--pop));
 }
 
-:root[data-theme="light"] .task-item:hover {
-  background: #ffffff;
-  border-color: rgba(15, 23, 42, 0.16);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+/* 桌面主窗：卡片靠 1px 描边立边，阴影只负责极轻的离层感。 */
+:root[data-desktop-main] .task-item {
+  border-color: var(--stroke);
+  box-shadow: var(--shadow-card);
 }
 
-/* R4 选中态对齐设计稿 is-sel：主色软底 + 1px 内描边 + 左缘 3px×56% 竖条 */
+:root[data-desktop-main] .task-item.selected {
+  border-color: var(--accent-line);
+}
+
+@media (hover: hover) {
+  .task-item:hover {
+    background: var(
+      --desktop-task-hover,
+      color-mix(in srgb, var(--pop) 70%, transparent)
+    );
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  }
+
+  :where(:root[data-theme="light"]) .task-item:hover {
+    background: var(
+      --desktop-task-hover,
+      var(--desktop-task-surface, var(--pop))
+    );
+    box-shadow: 0 2px 6px rgba(16, 24, 40, 0.06);
+  }
+
+  .task-item:where(:not(.deleted, .is-leaving))::after {
+    position: absolute;
+    inset: 2px 5px;
+    border: 1px solid var(--stroke-mid);
+    border-radius: calc(var(--radius) - 1px);
+    content: "";
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity var(--motion-soft) var(--ease-standard),
+      inset var(--motion-panel) var(--ease-standard);
+  }
+
+  .task-item:where(:hover:not(.deleted, .is-leaving))::after {
+    inset: 0;
+    opacity: 1;
+    transition-duration: var(--motion-fast), var(--motion-base);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .list-container.hover-frame-host .task-item::after {
+    content: none;
+  }
+
+  .list-container.hover-frame-host .task-item:hover {
+    box-shadow: none;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  .task-item::after {
+    inset: 0;
+    transition: opacity var(--motion-fast) var(--ease-standard);
+  }
+}
+
+/* 选中态使用强调色底，外框沿用悬浮反馈。 */
 .task-item.selected {
   background: var(--accent-soft);
-  border-color: var(--accent-line);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 
 .task-item.selected::before {
@@ -193,16 +314,6 @@ kbd {
   background: var(--accent);
   transform: translateY(-50%);
   opacity: 1;
-}
-
-.task-item[draggable="true"] {
-  cursor: grab;
-}
-
-.task-item.is-dragging {
-  background: var(--accent-bg);
-  opacity: 0.6;
-  transform: scale(0.99);
 }
 
 .task-item.is-leaving {
@@ -242,23 +353,57 @@ kbd {
   }
 }
 
-/* 回收站视图：整行弱化 */
-.task-item.deleted {
-  opacity: 0.72;
+/* 回收站事项共享分组底色，用分隔线呈现行边界。 */
+.trash-list .task-item.deleted {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--stroke);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 8px;
+  box-shadow: none;
 }
 
-.task-item.deleted:hover {
+.trash-list .task-item.deleted:is(:hover, :focus-within) {
+  background: var(--hover);
+}
+
+.trash-list .task-item.deleted.is-leaving {
+  border-color: transparent;
+}
+
+.trash-list .task-item.deleted .task-actions {
+  position: static;
+  flex: none;
+  align-items: center;
   opacity: 1;
+  transform: none;
 }
 
-.task-item.deleted .task-content h3 {
-  color: var(--text-secondary);
+.trash-list .task-actions button {
+  width: var(--control-md);
+  height: var(--control-md);
+  color: var(--text-2);
 }
 
-.deleted-check {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+.trash-list .task-actions .trash-restore-button {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trash-list .task-actions .trash-restore-button:hover {
+  background: var(--accent-soft);
+}
+
+.trash-list .task-actions .trash-delete-button:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 /* 优先级唯一编码：勾选框边框 + 标题前的 flag 点缀（去掉左侧 3px 优先级条）
@@ -368,34 +513,6 @@ kbd {
   line-height: 20px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-
-.task-grip {
-  position: absolute;
-  top: 50%;
-  left: 6px;
-  display: grid;
-  width: 14px;
-  height: 16px;
-  place-items: center;
-  color: var(--text-muted);
-  opacity: 0;
-  cursor: grab;
-  transform: translateY(-50%);
-  transition: opacity var(--motion-fast) var(--ease-standard);
-}
-
-.task-grip svg {
-  width: 13px;
-  height: 13px;
-}
-
-.task-item:hover .task-grip {
-  opacity: 0.72;
-}
-
-.task-item.is-dragging .task-grip {
-  opacity: 1;
 }
 
 .task-now-line {
@@ -536,6 +653,14 @@ mark {
   background: currentColor;
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
   flex-shrink: 0;
+}
+
+/* 浅色主题下把色点压暗一档。色值本身是用户数据（存库、参与同步），不能按主题
+   改写，所以在渲染层用 filter 保色相压亮度。原色在纯白上最低只有 2.15:1
+   （琥珀）、2.43:1（湖蓝），8px 实心块按非文本 3:1 标准是不合格的；
+   brightness(.75) 之后全部落到 3.7–7.3。 */
+:root[data-theme="light"] .list-dot {
+  filter: brightness(0.75);
 }
 
 .list-inline-name {
@@ -708,6 +833,818 @@ mark {
 .task-actions svg {
   width: var(--icon-md);
   height: var(--icon-md);
+}
+
+/* 桌面任务树：主干、日期分支和行端点沿同一条路径连接。 */
+.list-container:has(> .task-date-timeline) {
+  container: task-date-timeline / inline-size;
+  margin-inline-start: max(
+    0px,
+    calc((100% - var(--task-list-max-width)) / 2 - 56px)
+  );
+}
+
+.task-date-timeline {
+  --tree-trunk-x: 12px;
+  --tree-branch-x: 42px;
+  --tree-leaf-x: 84px;
+  --tree-branch-height: 30px;
+  --tree-branch-center: calc(var(--tree-branch-height) / 2);
+  --tree-row-inset: var(--space-4);
+  --tree-tempo: 1.35;
+  --tree-cycle: calc(7.4s * var(--tree-tempo));
+  --tree-stem-pulse: 22px;
+  --tree-arm-pulse: 16px;
+  --tree-flow-opacity: 0.46;
+  padding-top: 4px;
+}
+
+.task-tree-status {
+  position: relative;
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* 与分组名、组内卡片共用同一条左基线（--tree-leaf-x）。
+     旧值 trunk+15 = 27px，让汇总标题比下面所有内容都靠左，一屏四条基线。 */
+  padding-inline-start: var(--tree-leaf-x);
+  padding-inline-end: var(--tree-row-inset);
+}
+
+.task-tree-status::before,
+.task-tree-status::after {
+  position: absolute;
+  inset-inline-start: var(--tree-trunk-x);
+  content: "";
+}
+
+.task-tree-status::before {
+  inset-block-start: 50%;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  background: var(--desktop-workspace, var(--bg-secondary));
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.task-tree-status::after {
+  inset-block: 50% 0;
+  width: 1px;
+  background: var(--accent-line);
+}
+
+.task-tree-status h2 {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.task-tree-count,
+.task-tree-branch-heading time,
+.task-timeline-time {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-tree-status .task-tree-count,
+.task-timeline-time {
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+/* 时间右对齐：左对齐时 "9:00" 与 "12/12 11:30" 的冒号相差 40px，
+   整列看上去是歪的；右对齐 + tabular-nums 让它们竖成一条线。 */
+.task-timeline-time {
+  text-align: right;
+}
+
+.task-tree-status .section-progress-bar {
+  width: 56px;
+  height: 3px;
+}
+
+.task-tree-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.task-tree-branches,
+.task-timeline-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-timeline-group {
+  --tree-label-color: var(--text-primary);
+  --tree-glow-color: var(--accent);
+  --tree-wire-color: color-mix(
+    in srgb,
+    var(--tree-glow-color) 20%,
+    var(--stroke-mid)
+  );
+  position: relative;
+}
+
+.task-timeline-group:not(:last-child) {
+  padding-bottom: var(--space-3);
+}
+
+.task-timeline-group[data-range="today"] {
+  --tree-label-color: var(--accent);
+  --tree-wire-color: color-mix(in srgb, var(--accent) 43%, transparent);
+}
+
+.task-timeline-group[data-range="overdue"] {
+  --tree-label-color: var(--danger);
+}
+
+.task-timeline-group[data-range="completed"] {
+  --tree-label-color: var(--green);
+  --tree-glow-color: var(--green);
+}
+
+.task-tree-wire {
+  position: absolute;
+  pointer-events: none;
+}
+
+.task-tree-vertical {
+  width: 3px;
+  margin-inline-start: -1px;
+  background: linear-gradient(var(--tree-wire-color), var(--tree-wire-color))
+    center / 1px 100% no-repeat;
+}
+
+.task-tree-trunk {
+  --tree-flow-delay: var(--tree-branch-delay);
+  inset-block: 0;
+  inset-inline-start: var(--tree-trunk-x);
+}
+
+.task-timeline-group:last-child > .task-tree-trunk {
+  inset-block-end: auto;
+  height: var(--tree-branch-center);
+}
+
+.task-tree-elbow {
+  height: 9px;
+  border-inline-start: 1px solid var(--tree-wire-color);
+  border-block-end: 1px solid var(--tree-wire-color);
+  border-end-start-radius: 8px;
+}
+
+.task-tree-branch-arm {
+  --tree-flow-delay: calc(var(--tree-branch-delay) + 0.22s);
+  inset-block-start: calc(var(--tree-branch-center) - 8px);
+  inset-inline-start: var(--tree-trunk-x);
+  width: calc(var(--tree-branch-x) - var(--tree-trunk-x));
+}
+
+.task-tree-branch-heading {
+  position: relative;
+  display: flex;
+  min-height: var(--tree-branch-height);
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-sm);
+  /* 左内衬对齐到卡片左缘（--tree-leaf-x），分组名、卡片、组内行才落在同一条
+     左基线上；旧值 42+8=50px 比卡片还靠左，读起来像悬在树线外面。 */
+  padding-inline: var(--tree-leaf-x) var(--tree-row-inset);
+  color: var(--tree-label-color);
+  /* 分组名是标签，不是标题：旧值 14px/650 比它管的任务标题（13.5px/600）还重，
+     层级倒挂。降到 12.5px 后靠颜色和贯穿细线维持分组感。 */
+  font-size: 12.5px;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+/* 贯穿细线：分组名到右缘的一条 hairline，把「分组」和「组内卡片」分开，
+   顺带把整行变成折叠热区（旧版 fit-content 只有文字宽度可点）。 */
+.task-tree-branch-heading::after {
+  order: 3;
+  flex: 1;
+  min-width: var(--space-4);
+  height: 1px;
+  background: var(--stroke-mid);
+  content: "";
+}
+
+.task-tree-branch-name {
+  order: 1;
+}
+
+.task-tree-branch-heading time {
+  order: 2;
+}
+
+.task-tree-branch-heading .task-tree-count {
+  order: 4;
+}
+
+.task-tree-branch-heading::-webkit-details-marker {
+  display: none;
+}
+
+.task-tree-branch-heading:hover .task-tree-branch-name {
+  color: var(--accent);
+}
+
+.task-tree-branch-heading:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.task-tree-branch-node,
+.task-tree-leaf-node {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--tree-wire-color);
+  border-radius: 50%;
+  background: var(--desktop-workspace, var(--bg-secondary));
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.task-tree-branch-node {
+  inset-block-start: var(--tree-branch-center);
+  inset-inline-start: var(--tree-branch-x);
+  width: 10px;
+  height: 10px;
+}
+
+.task-tree-branch-node::after {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--tree-wire-color);
+  content: "";
+}
+
+.task-tree-chevron {
+  order: 5;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--text-muted);
+}
+
+.task-timeline-group details[open] .task-tree-chevron {
+  transform: rotate(90deg);
+}
+
+.task-timeline-rows {
+  margin-inline-start: var(--tree-leaf-x);
+  border-radius: var(--radius-lg);
+  background: var(--desktop-task-surface, var(--pop));
+  box-shadow: inset 0 0 0 1px var(--stroke);
+}
+
+.task-tree-leaf {
+  --tree-flow-opacity: 0.36;
+  position: relative;
+}
+
+.task-tree-leaf:first-child {
+  border-start-start-radius: var(--radius-lg);
+  border-start-end-radius: var(--radius-lg);
+}
+
+.task-tree-leaf:last-child {
+  border-end-start-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
+}
+
+.task-tree-leaf-stem,
+.task-tree-leaf-arm {
+  inset-inline-start: calc(var(--tree-branch-x) - var(--tree-leaf-x));
+}
+
+.task-tree-leaf-stem {
+  --tree-flow-delay: calc(
+    var(--tree-branch-delay) + 0.46s + var(--tree-leaf-delay)
+  );
+  inset-block: 0;
+}
+
+.task-tree-leaf:first-child > .task-tree-leaf-stem {
+  inset-block-start: calc(-1 * var(--tree-branch-center));
+}
+
+.task-tree-leaf:last-child > .task-tree-leaf-stem {
+  inset-block-end: 50%;
+}
+
+.task-tree-leaf-arm {
+  --tree-flow-delay: calc(
+    var(--tree-branch-delay) + 0.7s + var(--tree-leaf-delay)
+  );
+  inset-block-start: calc(50% - 8px);
+  width: calc(var(--tree-leaf-x) - var(--tree-branch-x));
+}
+
+.task-tree-leaf-node {
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  width: 6px;
+  height: 6px;
+}
+
+.task-tree-leaf:is(:hover, :focus-within, :has(> .selected))
+  > .task-tree-leaf-node {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.task-tree-leaf:has(> .is-leaving)
+  > :is(.task-tree-wire, .task-tree-leaf-node) {
+  opacity: 0;
+}
+
+.task-date-timeline[data-tree-lines="off"]
+  :is(.task-tree-wire, .task-tree-branch-node, .task-tree-leaf-node) {
+  display: none;
+}
+
+.task-date-timeline[data-tree-lines="off"] .task-tree-status::before,
+.task-date-timeline[data-tree-lines="off"] .task-tree-status::after {
+  content: none;
+}
+
+/* 关掉树线后，左侧 84px 的连线槽里已经没有任何东西，
+   留着就是一条莫名的空白。整列收起，卡片回到容器左缘，
+   分组层级只由分组名的贯穿细线表达。 */
+.task-date-timeline[data-tree-lines="off"] {
+  --tree-leaf-x: 0px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-date-timeline[data-tree-lines="on"] .task-tree-wire::after {
+    position: absolute;
+    opacity: 0;
+    animation-duration: var(--tree-cycle);
+    animation-delay: calc(var(--tree-flow-delay) * var(--tree-tempo));
+    animation-iteration-count: infinite;
+    animation-timing-function: linear;
+    content: "";
+  }
+
+  .task-date-timeline[data-tree-lines="on"] .task-tree-vertical::after {
+    inset: 0;
+    background: linear-gradient(
+        180deg,
+        transparent,
+        var(--tree-glow-color) 60%,
+        transparent
+      )
+      center calc(-1 * var(--tree-stem-pulse)) / 1px var(--tree-stem-pulse)
+      no-repeat;
+    animation-name: task-tree-flow-down;
+  }
+
+  .task-date-timeline[data-tree-lines="on"] .task-tree-elbow::after {
+    inset: auto 0 -1px 5px;
+    height: 1px;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        var(--tree-glow-color) 60%,
+        transparent
+      )
+      calc(-1 * var(--tree-arm-pulse)) center / var(--tree-arm-pulse) 1px
+      no-repeat;
+    animation-name: task-tree-flow-across;
+  }
+}
+
+@keyframes task-tree-flow-down {
+  0%,
+  2% {
+    background-position: center calc(-1 * var(--tree-stem-pulse));
+    opacity: 0;
+  }
+  5%,
+  18% {
+    opacity: var(--tree-flow-opacity);
+  }
+  24%,
+  100% {
+    background-position: center calc(100% + var(--tree-stem-pulse));
+    opacity: 0;
+  }
+}
+
+@keyframes task-tree-flow-across {
+  0%,
+  4% {
+    background-position: calc(-1 * var(--tree-arm-pulse)) center;
+    opacity: 0;
+  }
+  6%,
+  12% {
+    opacity: var(--tree-flow-opacity);
+  }
+  16%,
+  100% {
+    background-position: calc(100% + var(--tree-arm-pulse)) center;
+    opacity: 0;
+  }
+}
+
+.task-timeline-group:is([data-range="today"], [data-range="overdue"])
+  .task-timeline-time--due {
+  color: var(--tree-label-color);
+}
+
+.task-timeline-time--due {
+  font-weight: 600;
+}
+
+:root[data-desktop-main] .task-timeline-rows .task-item {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  margin: 0;
+  padding-inline: var(--tree-row-inset);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  :root[data-desktop-main] .task-timeline-rows .task-item:hover {
+    background: var(--desktop-task-hover, var(--bg-hover));
+  }
+}
+
+:root[data-desktop-main] .task-timeline-rows .task-item:focus-within {
+  background: var(--desktop-task-hover, var(--bg-hover));
+}
+
+:root[data-desktop-main] .task-timeline-rows .task-item.selected {
+  background: var(--accent-soft);
+}
+
+/* 时间轴行只有一行 20px 文字时，48px 的 min-height 会上下各留 14px 空。
+   实测 12 行里 0 行有第二行元信息，所以收到 40px。
+   真有元信息（子任务 / 附件 / 标签）的行自然高度就是 52px，min-height 不再参与，
+   不需要再写一条 :has(.task-meta) 的特例。 */
+.task-timeline-rows .task-item:not(.is-leaving) {
+  min-height: 40px;
+  padding-block: 6px;
+}
+
+/* 组内相邻行之间不画分隔线：卡片本身有描边，行靠留白和 hover 区分，
+   加一条 1px 线会让每一行都像独立小格子。 */
+
+.task-timeline-rows .task-item::before,
+.task-timeline-rows .task-item::after {
+  content: none;
+}
+
+/* 列宽按真实内容定：最宽的是 "12/18 21:00"，实测 77px，给到 80px。
+   旧值 92px 每行白扔 12–44px，还把标题整体往右推。
+   时间右对齐 + tabular-nums，冒号才能在竖向上对齐成一条。
+   注意每个 .task-item 都是独立的 grid，所以这一列必须定宽——用 auto 会按行各自
+   撑开，标题起点就又不齐了。 */
+.task-item--timeline {
+  display: grid;
+  grid-template-columns:
+    var(--control-sm) 80px minmax(0, 1fr)
+    56px minmax(0, 88px) 15px;
+  column-gap: var(--space-2);
+}
+
+.task-item--timeline > :is(.task-check, .batch-check) {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+
+.task-item--timeline > .task-check {
+  --task-status-border: var(--task-check-outline, var(--stroke-strong));
+  --task-status-background: transparent;
+  --task-status-color: var(--text-secondary);
+  width: var(--control-sm);
+  min-width: var(--control-sm);
+  height: var(--control-sm);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--task-status-color);
+  box-shadow: none;
+  animation: none;
+}
+
+.task-item--timeline > .task-check.checked {
+  --task-status-border: var(--green);
+  --task-status-background: var(--green);
+  --task-status-color: var(--on-success);
+}
+
+.task-item--timeline > .task-check.is-overdue {
+  --task-status-border: var(--danger);
+  --task-status-background: var(--danger-bg);
+  --task-status-color: var(--danger);
+}
+
+.task-item--timeline
+  > .task-check:not(.checked, .is-overdue):is(:hover, :focus-visible) {
+  --task-status-border: var(--accent);
+  --task-status-background: var(--accent-soft);
+  --task-status-color: var(--accent);
+}
+
+.task-check-mark {
+  position: relative;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid var(--task-status-border);
+  border-radius: 50%;
+  background: var(--task-status-background);
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
+}
+
+.task-check-mark svg {
+  grid-area: 1 / 1;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  stroke-width: 2;
+}
+
+.task-check-mark .task-check-tick,
+.task-item--timeline
+  > .task-check:is(:hover, :focus-visible)
+  .task-check-clock {
+  opacity: 0;
+}
+
+.task-item--timeline
+  > .task-check:is(.checked, :hover, :focus-visible)
+  .task-check-tick {
+  opacity: 1;
+}
+
+.task-item--timeline .task-check .task-check-tick path {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-item--timeline.is-completing .task-check-mark {
+    animation: task-completion-pop 340ms var(--ease-out) both;
+  }
+
+  .task-item--timeline.is-completing .task-check .task-check-tick path {
+    animation: check-draw 180ms var(--ease-out) 38ms both;
+  }
+
+  .task-item--timeline.is-completing .task-check-mark::before,
+  .task-item--timeline.is-completing .task-check-mark::after {
+    position: absolute;
+    pointer-events: none;
+    content: "";
+  }
+
+  .task-item--timeline.is-completing .task-check-mark::before {
+    inset: -2px;
+    border: 1px solid var(--green);
+    border-radius: 50%;
+    animation: task-completion-ripple 340ms var(--ease-out) 50ms both;
+  }
+
+  .task-item--timeline.is-completing .task-check-mark::after {
+    inset: -7px;
+    background:
+      radial-gradient(circle at 14% 31%, var(--green) 1px, transparent 2px),
+      radial-gradient(circle at 73% 10%, var(--green) 1px, transparent 2px),
+      radial-gradient(circle at 89% 73%, var(--green) 1px, transparent 2px);
+    animation: task-completion-spark 355ms var(--ease-out) 55ms both;
+  }
+
+  .task-timeline-rows .task-item--timeline.is-completing::after {
+    position: absolute;
+    inset: auto var(--tree-row-inset) 2px;
+    height: 2px;
+    border: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--green), transparent 74%);
+    pointer-events: none;
+    transform-origin: left center;
+    transition: none;
+    content: "";
+    animation: task-completion-trail 420ms var(--ease-out) both;
+  }
+}
+
+@keyframes task-completion-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  36% {
+    transform: scale(1.15);
+  }
+  65% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes task-completion-ripple {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  28% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes task-completion-spark {
+  0% {
+    opacity: 0;
+    transform: scale(0.52) rotate(-8deg);
+  }
+  30% {
+    opacity: 0.64;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.36) rotate(7deg);
+  }
+}
+
+@keyframes task-completion-trail {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.03);
+  }
+  37% {
+    opacity: 0.47;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+.task-item--timeline.completed .task-content h3 {
+  color: var(--text-secondary);
+  font-weight: 500;
+  background-image: none;
+  animation: none;
+}
+
+.task-item--timeline.completed .task-content h3 mark {
+  background: var(--highlight-bg);
+}
+
+.task-item--timeline > .task-timeline-time {
+  grid-area: 1 / 2;
+}
+
+.task-item--timeline > .task-content {
+  grid-area: 1 / 3;
+  grid-template-rows: auto;
+}
+
+/* 标题与元信息一律左对齐。
+   这里曾经写着 `justify-content: center`，于是每行标题按自身宽度居中，
+   12 行标题起点最大相差 128px，扫读时视线要在中间来回找、形不成基线。
+   时间轴行只有一列内容，居中没有任何视觉收益。 */
+.task-item--timeline :is(.task-title-line, .task-meta) {
+  justify-content: flex-start;
+}
+
+.task-item--timeline > .task-actions {
+  grid-area: 1 / 4;
+}
+
+.task-timeline-list {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+  grid-area: 1 / 5;
+}
+
+.task-timeline-list .list-inline-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-item--timeline > .task-priority-icon {
+  grid-area: 1 / 6;
+  margin: 0;
+}
+
+.task-timeline-rows .task-actions {
+  position: static;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.task-timeline-rows
+  .task-item:is(:hover, :focus-within, .selected)
+  .task-actions {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.task-timeline-rows .task-actions .task-action-soon {
+  display: none;
+}
+
+.task-timeline-rows .task-actions .task-action-edit {
+  display: grid;
+}
+
+.task-timeline-rows .task-actions button {
+  width: 26px;
+  height: 26px;
+}
+
+@container task-date-timeline (width < 590px) {
+  .task-date-timeline {
+    --tree-trunk-x: 7px;
+    --tree-branch-x: 28px;
+    --tree-leaf-x: 58px;
+    --tree-row-inset: 10px;
+  }
+
+  .task-tree-branch-heading {
+    font-size: var(--text-sm);
+  }
+
+  .task-tree-status .section-progress-bar {
+    width: 36px;
+  }
+
+  .task-item--timeline {
+    grid-template-columns:
+      var(--control-sm) minmax(0, 1fr) 56px minmax(0, min(72px, 25%))
+      15px;
+    gap: 0 6px;
+  }
+
+  .task-item--timeline > :is(.task-check, .batch-check) {
+    grid-area: 1 / 1 / span 2;
+  }
+
+  .task-item--timeline > .task-content {
+    grid-area: 1 / 2 / 2 / -1;
+  }
+
+  .task-item--timeline > .task-timeline-time {
+    grid-area: 2 / 2;
+    /* 窄屏把时间挪到第二行、占的是 1fr 宽列，右对齐会把它甩到行尾，
+       和标题的起点脱节——这里必须回到左对齐。 */
+    text-align: left;
+  }
+
+  .task-item--timeline > .task-actions {
+    grid-area: 2 / 3;
+  }
+
+  .task-timeline-list {
+    grid-area: 2 / 4;
+  }
+
+  .task-item--timeline > .task-priority-icon {
+    grid-area: 2 / 5;
+  }
+}
+
+@media (hover: none) {
+  .task-timeline-rows .task-actions {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
 }
 
 @media (max-width: 720px) {
@@ -967,27 +1904,42 @@ mark {
   }
 }
 
-/* F2 · T-12：空工作区引导的主操作按钮 */
-.empty-primary-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 14px;
-  border: 1px solid var(--accent-line);
-  border-radius: 999px;
-  background: var(--accent-soft);
-  padding: 8px 18px;
-  color: var(--accent);
-  font-size: 13px;
-  cursor: pointer;
-  transition:
-    background var(--motion-fast) var(--ease-standard),
-    color var(--motion-fast) var(--ease-standard);
+/* F2 · T-12：任务列表空态 */
+.task-empty-state {
+  display: grid;
+  min-height: min(60dvh, 480px);
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
 }
 
-.empty-primary-action:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+.task-empty-icon {
+  width: 36px;
+  height: 36px;
+  color: var(--text-muted);
+  stroke-width: 1.5;
+}
+
+.task-empty-state h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 28px;
+}
+
+.task-empty-state p {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.task-empty-state .empty-primary-action {
+  margin-top: var(--space-1);
 }
 
 /* 阶段 D：项目详情页头（T-06，2026-09-03）；2026-10-05 单行重设计——

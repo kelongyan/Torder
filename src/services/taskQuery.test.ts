@@ -40,7 +40,6 @@ function query(overrides: Partial<QueryTasksInput> = {}): QueryTasksInput {
   return {
     scope: { kind: "view", view: "all" },
     query: "",
-    sortBy: "created",
     showCompleted: false,
     ...overrides,
   };
@@ -293,37 +292,28 @@ describe("filterAndSortTasks · 排序", () => {
     }),
   ];
 
-  it("priority 排序：优先级高在前，同级按截止日期早在前", () => {
+  it("高优先级任务在前", () => {
     expect(
-      filterAndSortTasks(tasks, query({ sortBy: "priority" })).map(
-        (task) => task.id,
-      ),
+      filterAndSortTasks(tasks, query()).map((task) => task.id),
     ).toEqual(["high-priority-early", "mid", "low-priority-late"]);
   });
 
-  it("date 排序：无日期任务靠后，有日期按日期升序", () => {
+  it("同优先级任务按日期升序，无日期任务靠后", () => {
+    const samePriority = tasks.map((task) => ({ ...task, priority: 1 as const }));
     expect(
-      filterAndSortTasks(tasks, query({ sortBy: "date" })).map(
-        (task) => task.id,
-      ),
+      filterAndSortTasks(samePriority, query()).map((task) => task.id),
     ).toEqual(["high-priority-early", "low-priority-late", "mid"]);
   });
 
-  it("manual 排序按 sortOrder；sortAsc=false 时整体反转", () => {
-    const byManual = filterAndSortTasks(tasks, query({ sortBy: "manual" })).map(
-      (task) => task.id,
-    );
-    expect(byManual).toEqual([
-      "high-priority-early",
-      "mid",
-      "low-priority-late",
-    ]);
+  it("优先级与日期相同时按创建时间从新到旧排列", () => {
+    const tied = tasks.map((task) => ({
+      ...task,
+      priority: 1 as const,
+      dueAt: null,
+    }));
     expect(
-      filterAndSortTasks(
-        tasks,
-        query({ sortBy: "manual", sortAsc: false }),
-      ).map((task) => task.id),
-    ).toEqual([...byManual].reverse());
+      filterAndSortTasks(tied, query()).map((task) => task.id),
+    ).toEqual(["low-priority-late", "mid", "high-priority-early"]);
   });
 
   it("结果为深拷贝，修改结果不影响原数组", () => {

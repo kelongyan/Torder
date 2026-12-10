@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { KeyboardEventHandler, ReactNode } from "react";
 import { X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PresencePhase } from "../../hooks/usePresence";
@@ -12,6 +12,7 @@ export function DialogShell({
   overlayClassName,
   leading,
   children,
+  onKeyDown,
   onClose,
 }: {
   title: string;
@@ -23,6 +24,7 @@ export function DialogShell({
   /** 替换头部左侧图标槽（移动端二级页用它放返回按钮）。 */
   leading?: ReactNode;
   children: ReactNode;
+  onKeyDown?: KeyboardEventHandler<HTMLElement>;
   onClose: () => void;
 }) {
   return (
@@ -41,6 +43,7 @@ export function DialogShell({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        onKeyDown={onKeyDown}
         style={{ maxWidth: width }}
       >
         <header className="dialog-header">

@@ -4,9 +4,7 @@ import type { TaskScope } from "../../types/database";
 import { getEmptyCopy } from "../../utils/taskHelpers";
 
 /**
- * F2 · T-12：空工作区引导（缩减版）。
- * 在无任务的列表/今日视图给出「新建第一个事项」入口；搜索无结果等
- * 场景不提供该动作（onPrimary 不传时保持原样）。
+ * F2 · T-12：空工作区引导。搜索无结果时只显示状态提示。
  */
 export function EmptyState({
   scope,
@@ -18,37 +16,30 @@ export function EmptyState({
   /** 主引导动作（如打开新建事项弹窗）；仅非搜索空态展示。 */
   onPrimary?: () => void;
 }) {
-  const copy =
-    searchQuery.trim().length > 0
-      ? {
-          icon: Search as LucideIcon,
-          title: `无匹配结果`,
-          body: "",
-        }
-      : getEmptyCopy(scope);
+  const isSearching = searchQuery.trim().length > 0;
+  const copy = isSearching
+    ? { icon: Search as LucideIcon, title: "无匹配结果", body: "" }
+    : getEmptyCopy(scope);
   const Icon = copy.icon;
+  const showTitle =
+    isSearching || scope.kind !== "view" || scope.view !== "all";
   // 搜索态与回收站等只读视图不引导新建
   const isDeletedScope = scope.kind === "view" && scope.view === "deleted";
-  const showPrimary =
-    Boolean(onPrimary) && searchQuery.trim().length === 0 && !isDeletedScope;
+  const showPrimary = Boolean(onPrimary) && !isSearching && !isDeletedScope;
 
   return (
-    <div className="empty-state">
-      {/* R5 对齐设计稿 empty.css：76px 圆底 + 两条列表线示意 */}
-      <div className="empty-art" aria-hidden="true">
-        <span className="empty-art-lines" />
-        <Icon />
-      </div>
-      <h2>{copy.title}</h2>
+    <div className="task-empty-state">
+      <Icon className="task-empty-icon" aria-hidden="true" />
+      {showTitle && <h2>{copy.title}</h2>}
       {copy.body && <p>{copy.body}</p>}
       {showPrimary && (
         <button
           type="button"
-          className="empty-primary-action"
+          className="btn-primary empty-primary-action"
           onClick={onPrimary}
         >
           <Plus aria-hidden="true" className="icon-sm" />
-          新建第一个事项
+          新建事项
         </button>
       )}
       {/* M2.4 移动端操作提示（仅空态引导场景；CSS 默认隐藏，mobile 显示） */}

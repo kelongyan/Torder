@@ -27,10 +27,8 @@ export function SearchScreen(): JSX.Element {
     return filterAndSortTasks(allTasks, {
       scope: viewScope("all"),
       query: q,
-      sortBy: "created",
-      sortAsc: false,
       showCompleted: false,
-    });
+    }).sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }, [allTasks, query]);
 
   const hotTags = props.tags.slice(0, 8);

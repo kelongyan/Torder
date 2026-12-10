@@ -21,6 +21,7 @@ import { isMobile } from "../../utils/platform";
 import { listScope, viewScope } from "../../stores/taskStore";
 import type { TaskList, TaskScope } from "../../types/database";
 import type { SavedTaskView, SavedViewIcon } from "../../types/settings";
+import { HoverFrame } from "../common/HoverFrame";
 import { SidebarItem } from "./SidebarItem";
 import {
   toggleSidebarCollapsed,
@@ -92,6 +93,7 @@ export function Sidebar({
   onClose?: () => void;
 }) {
   const collapsed = useSidebarCollapsed();
+  const desktop = !isMobile();
 
   return (
     <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
@@ -102,7 +104,7 @@ export function Sidebar({
           <div className="brand-subtitle">待办清单</div>
         </div>
         {/* 安卓端：侧栏为抽屉形态，靠 onClose 关闭；折叠态（68px 图标条）是桌面专属交互 */}
-        {!isMobile() && (
+        {desktop && (
           <button
             type="button"
             className="brand-collapse"
@@ -130,7 +132,10 @@ export function Sidebar({
         )}
       </div>
 
-      <nav className="sidebar-nav" aria-label="任务视图">
+      <nav
+        className={`sidebar-nav${desktop ? " hover-frame-host" : ""}`}
+        aria-label="任务视图"
+      >
         <div className="nav-group-header">
           <span className="nav-group-label">导航</span>
         </div>
@@ -180,8 +185,8 @@ export function Sidebar({
             type="button"
             className="btn-add-list"
             onClick={onSavedViewAdd}
-            title="保存当前筛选"
-            aria-label="保存当前筛选"
+            title="保存当前视图"
+            aria-label="保存当前视图"
           >
             <Plus className="icon-xs" />
           </button>
@@ -273,6 +278,9 @@ export function Sidebar({
               />
             ))}
           </>
+        )}
+        {desktop && (
+          <HoverFrame targetSelector=".nav-item, .btn-add-list:not(:disabled)" />
         )}
       </nav>
     </aside>

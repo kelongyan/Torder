@@ -33,6 +33,7 @@ describe("loadAppSettings · 损坏回退", () => {
   it("合法值正确解析", async () => {
     rows.push(
       row("theme", '"dark"'),
+      row("uiFont", '"smiley-sans"'),
       row("notificationsEnabled", "false"),
       row("notificationSound", '"silent"'),
       row("defaultReminderMinutes", "30"),
@@ -40,6 +41,7 @@ describe("loadAppSettings · 损坏回退", () => {
     );
     const settings = await loadAppSettings();
     expect(settings.theme).toBe("dark");
+    expect(settings.uiFont).toBe("smiley-sans");
     expect(settings.notificationsEnabled).toBe(false);
     expect(settings.notificationSound).toBe("silent");
     expect(settings.defaultReminderMinutes).toBe(30);
@@ -59,6 +61,7 @@ describe("loadAppSettings · 损坏回退", () => {
     rows.push(
       row("theme", '"sepia"'),
       row("accent", '"gold"'),
+      row("uiFont", '"Arial"'),
       row("notificationSound", '"bass"'),
       row("defaultPriority", "9"),
       row("defaultDueDate", '"yesterday"'),
@@ -66,6 +69,7 @@ describe("loadAppSettings · 损坏回退", () => {
     const settings = await loadAppSettings();
     expect(settings.theme).toBe(defaultAppSettings.theme);
     expect(settings.accent).toBe(defaultAppSettings.accent);
+    expect(settings.uiFont).toBe(defaultAppSettings.uiFont);
     expect(settings.notificationSound).toBe(
       defaultAppSettings.notificationSound,
     );

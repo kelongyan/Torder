@@ -1,66 +1,152 @@
 .calendar-view {
   display: grid;
-  width: min(100%, 1060px);
-  gap: 20px;
-  margin: 0 auto;
+  width: min(100%, 900px);
+  gap: var(--space-4);
+  margin-inline: auto;
+  container: calendar-list / inline-size;
 }
 
 .calendar-group {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-secondary);
-  overflow: hidden;
-  animation: calendar-group-in var(--motion-panel) var(--ease-out)
-    calc(var(--item-index, 0) * 44ms) both;
-  transition:
-    background-color var(--motion-theme) var(--ease-standard),
-    border-color var(--motion-theme) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-spring);
-  will-change: opacity, transform;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-5);
 }
 
-.calendar-group:hover {
-  box-shadow: var(--shadow);
-}
-
-.calendar-group > header {
-  position: sticky;
-  top: 0;
-  z-index: 3;
+.calendar-date {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-secondary);
-  padding: 14px 16px;
-  transition:
-    background-color var(--motion-theme) var(--ease-standard),
-    border-color var(--motion-theme) var(--ease-standard);
-}
-
-.calendar-group h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 23px;
-  letter-spacing: 0;
-}
-
-.calendar-group header div {
-  min-width: 0;
-  flex: 1;
-}
-
-.calendar-group header div span,
-.calendar-group header strong {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-block: 8px;
   color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 
+.calendar-date h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-date-today {
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
 .calendar-items {
-  padding: 10px;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-secondary) 40%, var(--mica));
+}
+
+:root[data-desktop-main] .calendar-items > .task-item {
+  max-height: none;
+  min-height: 44px;
+  align-items: center;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 6px var(--space-3);
+  box-shadow: none;
+}
+
+:root[data-desktop-main] .calendar-items > .task-item:is(:hover, :focus-within) {
+  background: var(--hover);
+  box-shadow: none;
+}
+
+:root[data-desktop-main] .calendar-items > .task-item.selected {
+  background: var(--accent-soft);
+}
+
+.calendar-items > .task-item::after {
+  content: none;
+}
+
+.calendar-items .task-action-soon {
+  display: none;
+}
+
+.calendar-items .task-actions {
+  position: static;
+  flex: none;
+}
+
+.calendar-items .task-actions .task-action-edit {
+  display: grid;
+}
+
+.calendar-items .task-content {
+  grid-template-rows: auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(42%);
+  column-gap: var(--space-4);
+}
+
+.calendar-items .task-meta {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: flex-end;
+}
+
+.calendar-items .task-title-line h3 {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.calendar-items .task-item.completed .task-title-line h3 {
+  background: none;
+  text-decoration: line-through;
+  animation: none;
+}
+
+.calendar-items .task-item:focus-within .task-actions {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: none) {
+  .calendar-items .task-actions {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@container calendar-list (max-width: 620px) {
+  .calendar-items .task-content {
+    grid-template-rows: auto auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calendar-items .task-meta {
+    grid-column: 1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+}
+
+@container calendar-list (max-width: 480px) {
+  .calendar-group {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-1);
+  }
+
+  .calendar-date {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: 2px var(--space-2);
+  }
+}
+
+@media (max-width: 720px) {
+  .calendar-view {
+    /* 滚到底时，末行操作要避开 54px 高的浮动新建按钮。 */
+    padding-block-end: 54px;
+  }
 }

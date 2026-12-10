@@ -5,15 +5,11 @@ import type { ConfirmState, ToastAction, ToastKind } from "../types/ui";
 import { useTaskStore } from "../stores/taskStore";
 
 /**
- * P1-05：单任务/批量任务动作（删除确认、恢复、永久删除、清空回收站、
- * 批量完成/删除/恢复/永久删除/更新），从 App.tsx 提取。
- * store actions 直接在此订阅；撤销逻辑经 getState() 回读最新 store，
- * 与原 App 内联实现语义一致。
+ * 删除确认、回收站恢复、永久删除与清空回收站。
  */
 export interface TaskActionsDeps {
   /** 当前视图已派生任务（回收站计数等用途）。 */
   tasks: Task[];
-  allTasks: Task[];
   batchSelectedIds: string[];
   setConfirmState: Dispatch<SetStateAction<ConfirmState | null>>;
   pushToast: (
@@ -25,7 +21,6 @@ export interface TaskActionsDeps {
 
 export function useTaskActions({
   tasks,
-  allTasks,
   batchSelectedIds,
   setConfirmState,
   pushToast,
@@ -36,13 +31,10 @@ export function useTaskActions({
     (state) => state.permanentDeleteTask,
   );
   const emptyTrash = useTaskStore((state) => state.emptyTrash);
-  const batchDelete = useTaskStore((state) => state.batchDelete);
-  const batchComplete = useTaskStore((state) => state.batchComplete);
   const batchRestore = useTaskStore((state) => state.batchRestore);
   const batchPermanentDelete = useTaskStore(
     (state) => state.batchPermanentDelete,
   );
-  const batchUpdate = useTaskStore((state) => state.batchUpdate);
 
   const requestDeleteTask = useCallback(
     (task: Task) => {
@@ -113,51 +105,6 @@ export function useTaskActions({
     });
   }, [emptyTrash, pushToast, setConfirmState, tasks.length]);
 
-  const requestBatchDelete = useCallback(() => {
-    if (batchSelectedIds.length === 0) return;
-    const selectedIds = [...batchSelectedIds];
-    setConfirmState({
-      title: "确认批量删除",
-      body: `删除已选 ${batchSelectedIds.length} 项？可从回收站恢复。`,
-      confirmText: "删除",
-      danger: true,
-      onConfirm: async () => {
-        await batchDelete();
-        setConfirmState(null);
-        pushToast("已删除选中任务", "info", {
-          label: "撤销",
-          onClick: async () => {
-            for (const id of selectedIds) {
-              await useTaskStore.getState().restoreTask(id);
-            }
-            pushToast("已撤销批量删除", "success");
-          },
-        });
-      },
-    });
-  }, [batchDelete, batchSelectedIds, pushToast, setConfirmState]);
-
-  const handleBatchComplete = useCallback(async () => {
-    if (batchSelectedIds.length === 0) return;
-    const selectedIds = [...batchSelectedIds];
-    const lookup = new Map(
-      [...allTasks, ...tasks].map((task) => [task.id, task] as const),
-    );
-    const restoreTodoIds = selectedIds.filter(
-      (id) => lookup.get(id)?.status !== "done",
-    );
-    await batchComplete();
-    pushToast("已完成选中任务", "success", {
-      label: "撤销",
-      onClick: async () => {
-        for (const id of restoreTodoIds) {
-          await useTaskStore.getState().toggleTask(id, false);
-        }
-        pushToast("已撤销批量完成", "info");
-      },
-    });
-  }, [allTasks, batchComplete, batchSelectedIds, pushToast, tasks]);
-
   const handleBatchRestore = useCallback(async () => {
     if (batchSelectedIds.length === 0) return;
     const selectedIds = [...batchSelectedIds];
@@ -188,23 +135,12 @@ export function useTaskActions({
     });
   }, [batchPermanentDelete, batchSelectedIds, pushToast, setConfirmState]);
 
-  const handleBatchUpdate = useCallback(
-    async (patch: Parameters<typeof batchUpdate>[0]) => {
-      await batchUpdate(patch);
-      pushToast("已更新选中任务", "success");
-    },
-    [batchUpdate, pushToast],
-  );
-
   return {
     requestDeleteTask,
     handleRestoreTask,
     requestPermanentDeleteTask,
     requestEmptyTrash,
-    requestBatchDelete,
-    handleBatchComplete,
     handleBatchRestore,
     requestBatchPermanentDelete,
-    handleBatchUpdate,
   };
 }

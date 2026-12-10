@@ -120,8 +120,8 @@ export function Select<T extends string | number>({
     if (option.dotColor) {
       return (
         <span
-          className="select-dot"
-          style={{ backgroundColor: option.dotColor }}
+          className="select-dot list-color-mark"
+          style={{ color: option.dotColor }}
           aria-hidden="true"
         />
       );
@@ -187,8 +187,8 @@ export function Select<T extends string | number>({
               >
                 {option.dotColor ? (
                   <span
-                    className="select-dot"
-                    style={{ backgroundColor: option.dotColor }}
+                    className="select-dot list-color-mark"
+                    style={{ color: option.dotColor }}
                     aria-hidden="true"
                   />
                 ) : Icon ? (

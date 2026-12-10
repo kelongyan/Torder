@@ -1,244 +1,72 @@
-/* 看板视图（对齐设计稿 V-1）：
-   - 3 列：待处理 / 进行中 / 已完成，与 design H-2 里「待办 / 进行中 / 已完成」形态一致
-   - 卡片内为单行 + 简略 meta，去除 list chip 与 priority pill，让阅读节奏保持极简 */
-
 .board-view {
   display: grid;
   min-height: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: var(--space-4);
 }
 
 .board-column {
+  display: flex;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-secondary);
-  overflow: hidden;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--stroke) 55%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--mica-side) 76%, transparent);
   animation: column-in var(--motion-panel) var(--ease-out)
     calc(var(--item-index, 0) * 46ms) both;
   transition:
     background-color var(--motion-theme) var(--ease-standard),
-    border-color var(--motion-theme) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-spring);
-  will-change: opacity, transform;
+    border-color var(--motion-theme) var(--ease-standard);
 }
 
-.board-column:hover {
-  box-shadow: var(--shadow);
-}
-
-/* 拖拽进行中：落点列高亮（dnd-kit 的 isOver，见 TaskBoard 的 BoardColumn）。
-   旧实现用 :has(.board-card[draggable]:active) 判断，改用指针拖拽后该选择器失效。 */
 .board-column.is-drag-over {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--mica-side));
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 9%, var(--mica-side));
 }
 
-/* 卡片拖拽包装层：让整张卡都是拖拽起手区，同时保持原卡片布局不变。 */
-.board-card-drag {
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.board-card-drag.is-dragging {
-  opacity: 0.35;
-}
-
-.board-card-drag.is-moving {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-/* 拖拽中的原卡片：保留位置但不再响应 hover。 */
-.board-card-drag.is-dragging .board-card {
-  cursor: grabbing;
-  transform: none;
-}
-
-/* 拖拽浮层里的卡片：不再有 hover 抬升，视觉上跟手。
-   board-card-overlay 与 board-card 是同一个元素，不能用后代选择器。 */
-.board-card.board-card-overlay,
-.board-card.board-card-overlay:hover {
-  cursor: grabbing;
-  transform: none;
-  box-shadow: var(--inset-hi);
-  animation: none;
-}
-
-.board-column > header {
+.board-column-header {
   display: flex;
+  min-height: 48px;
   align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid var(--border);
-  padding: 10px 12px;
+  gap: var(--space-2);
+  margin-inline: var(--space-3);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 
-.board-column h2 {
-  min-width: 0;
-  flex: 1;
+.board-column-header h2 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 20px;
 }
 
-.board-column > header > span:last-child {
-  border-radius: 999px;
-  background: var(--bg-tertiary);
-  padding: 1px 8px 3px;
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 17px;
-  font-variant-numeric: tabular-nums;
-}
-
 .board-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  min-width: 8px;
+  width: 7px;
+  height: 7px;
+  flex: none;
   border-radius: 50%;
 }
 
-.board-cards {
-  display: grid;
-  gap: 8px;
-  padding: 10px;
-}
-
-/* 卡片：相对定位 + 勾选右上 + 色点顶左 + 标题主 + meta 副（行内化） */
-.board-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto auto auto;
-  grid-template-areas:
-    "list check"
-    "title title"
-    "meta meta";
-  align-items: start;
-  column-gap: 8px;
-  row-gap: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-primary);
-  padding: 10px 12px;
-  box-shadow: var(--inset-hi);
-  transition:
-    border-color var(--motion-fast) var(--ease-standard),
-    background-color var(--motion-theme) var(--ease-standard),
-    box-shadow var(--motion-fast) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-spring);
-  animation: card-in var(--motion-soft) var(--ease-out)
-    calc(var(--item-index, 0) * 32ms) both;
-  will-change: opacity, transform;
-}
-
-.board-card:hover,
-.board-card.selected {
-  border-color: var(--accent-border);
-  background: var(--bg-tertiary);
-  box-shadow: var(--shadow-lift), var(--inset-hi);
-  transform: translateY(-2px);
-}
-
-.board-card:active {
-  transform: scale(0.99);
-}
-
-
-
-.board-card.completed h3 {
+.board-column-count {
   color: var(--text-muted);
-  text-decoration: line-through;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
 }
 
-.board-card-list {
-  grid-area: list;
-  min-width: 0;
-  align-self: center;
-  /* 与 .list-inline 复用，但只允许一行截断 */
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-.board-card-list .list-inline-name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  max-width: 160px;
-}
-
-.board-card .task-check {
-  grid-area: check;
-  margin: 0;
-}
-
-.board-card-title {
-  grid-area: title;
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 20px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  transition: color var(--motion-theme) var(--ease-standard);
-}
-
-.board-card-meta {
-  grid-area: meta;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 6px;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-}
-
-.board-card-due {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 110px;
-}
-
-/* ---------- R5 对齐设计稿 board.css（2026-09-01） ---------- */
-.board-view {
-  gap: 12px;
-}
-
-.board-column {
-  border: 1px solid var(--stroke);
-  border-radius: var(--radius-lg);
-  background: var(--mica-side);
-}
-
-/* F1 · T-13 在此列新建：由灰显占位转为真实按钮（设计稿列头 + 号） */
 .board-column-add {
   display: inline-grid;
-  width: 24px;
-  height: 24px;
-  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  margin-inline-start: auto;
   place-items: center;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
+  color: var(--text-secondary);
   transition:
-    background var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
     color var(--motion-fast) var(--ease-standard);
 }
 
@@ -255,4 +83,167 @@
 .board-column-add svg {
   width: 14px;
   height: 14px;
+}
+
+.board-cards {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.board-column-empty {
+  margin: 0;
+  padding: var(--space-4) 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.board-card-drag {
+  min-width: 0;
+  border-radius: var(--radius);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.board-card-drag:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.board-card-drag.is-dragging {
+  opacity: 0.35;
+}
+
+.board-card-drag.is-moving {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.board-card {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title check"
+    "meta meta";
+  align-items: start;
+  gap: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--desktop-task-surface, var(--pop));
+  padding: var(--space-3);
+  animation: card-in var(--motion-soft) var(--ease-out)
+    calc(min(var(--item-index, 0), 6) * 24ms) both;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
+}
+
+.board-card:hover,
+.board-card:focus-within {
+  border-color: var(--border);
+  background: var(--desktop-task-hover, var(--pop));
+}
+
+.board-card.selected {
+  border-color: var(--accent-border);
+  background: color-mix(
+    in srgb,
+    var(--accent) 9%,
+    var(--desktop-task-surface, var(--pop))
+  );
+}
+
+.board-card.board-card-overlay {
+  box-shadow: var(--shadow-pop);
+  cursor: grabbing;
+  pointer-events: none;
+  animation: none;
+}
+
+.board-card-title {
+  grid-area: title;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+}
+
+.board-card-open {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0;
+}
+
+.board-card-title-text {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.board-card.completed {
+  --task-check-ring-active: var(--green);
+}
+
+.board-card.completed .board-card-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.board-card .task-check {
+  grid-area: check;
+  margin: 0;
+}
+
+.board-card .task-check.checked {
+  color: var(--on-success);
+}
+
+.board-card-meta {
+  display: flex;
+  min-width: 0;
+  grid-area: meta;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+
+.board-card-list {
+  min-width: 0;
+  max-width: min(160px, 100%);
+}
+
+.board-card-list .list-inline-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.board-card-date,
+.board-card-subtasks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-card-date.is-overdue {
+  color: var(--danger);
 }

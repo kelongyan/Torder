@@ -356,6 +356,17 @@ async fn run_with_client_mode(
 
 const MAX_SEQUENCE_CONFLICT_RETRIES: usize = 3;
 
+async fn ensure_remote_sync_directories(client: &WebDavClient, root: &str) -> RepositoryResult<()> {
+    for path in remote_collection_paths(root) {
+        match client.mkcol(&path).await {
+            Ok(()) | Err(WebDavError::Http(reqwest::StatusCode::METHOD_NOT_ALLOWED)) => {}
+            Err(WebDavError::Http(reqwest::StatusCode::CONFLICT)) => {}
+            Err(error) => return Err(RepositoryError::Tauri(error.to_string())),
+        }
+    }
+    Ok(())
+}
+
 async fn run_with_client_once(
     database: &Database,
     client: &WebDavClient,
@@ -363,15 +374,8 @@ async fn run_with_client_once(
     initial_mode: InitialSyncMode,
 ) -> RepositoryResult<()> {
     let root = validated_remote_root(remote_path)?;
-    for path in remote_collection_paths(&root) {
-        match client.mkcol(&path).await {
-            Ok(()) | Err(WebDavError::Http(reqwest::StatusCode::METHOD_NOT_ALLOWED)) => {}
-            Err(WebDavError::Http(reqwest::StatusCode::CONFLICT)) => {}
-            Err(error) => return Err(RepositoryError::Tauri(error.to_string())),
-        }
-    }
-
     let mut connection = database.connect()?;
+    let bound_collection_id = sync_repository::get_state(&connection, "collectionId")?;
     let local_encryption = sync_repository::get_state(&connection, "encryptionConfig")?
         .map(|value| {
             serde_json::from_str::<EncryptionConfig>(&value).map_err(|_| {
@@ -380,9 +384,20 @@ async fn run_with_client_once(
         })
         .transpose()?;
     let manifest_path = format!("{root}/manifest.json");
-    let (mut manifest, manifest_etag) =
-        load_or_create_manifest(client, &manifest_path, local_encryption).await?;
+    if bound_collection_id.is_none() {
+        ensure_remote_sync_directories(client, &root).await?;
+    }
+    let (mut manifest, manifest_etag) = load_or_create_manifest(
+        client,
+        &manifest_path,
+        local_encryption,
+        bound_collection_id.as_deref(),
+    )
+    .await?;
     validate_manifest(&manifest)?;
+    if bound_collection_id.is_some() {
+        ensure_remote_sync_directories(client, &root).await?;
+    }
     sync_repository::set_state(&connection, "syncPhase", "download")?;
     let encryption = encryption_context(&connection, manifest.encryption.as_ref())?;
 
@@ -403,12 +418,8 @@ async fn run_with_client_once(
             "this sync device has been revoked",
         ));
     }
-    match sync_repository::get_state(&connection, "collectionId")? {
-        Some(collection_id) if collection_id != manifest.collection_id => {
-            return Err(RepositoryError::Validation("incompatible sync collection"));
-        }
-        Some(_) => {}
-        None => sync_repository::set_state(&connection, "collectionId", &manifest.collection_id)?,
+    if bound_collection_id.is_none() {
+        sync_repository::set_state(&connection, "collectionId", &manifest.collection_id)?;
     }
     bootstrap_existing_objects(&mut connection)?;
     let initial_pending = sync_repository::pending_count(&connection)?;

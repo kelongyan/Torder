@@ -48,7 +48,7 @@ export function SyncDevicesPanel({
             <div key={device.id} className="settings-row">
               <div className="settings-row-copy">
                 <span className="settings-row-label">{device.name}</span>
-                <span className="settings-row-desc">
+                <span className="settings-row-value">
                   {device.current
                     ? "当前设备"
                     : device.enabled
@@ -108,7 +108,7 @@ export function SyncDevicesPanel({
             <span className="settings-row-label">
               {status.encryptionEnabled ? "加密密钥" : "端到端加密"}
             </span>
-            <span className="settings-row-desc">
+            <span className="settings-row-value">
               {status.encryptionEnabled
                 ? status.encryptionKeyAvailable
                   ? "密钥 " + (status.encryptionKeyId ?? "可用")

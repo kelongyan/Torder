@@ -1,0 +1,17 @@
+.content-motion {
+  transition:
+    opacity 180ms var(--ease-standard),
+    transform 240ms var(--ease-out);
+}
+
+.content-motion[data-layout-entering="true"] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.996);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-motion[data-layout-entering="true"] {
+    opacity: 1;
+    transform: none;
+  }
+}

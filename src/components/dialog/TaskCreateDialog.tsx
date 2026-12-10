@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { fromDateTimeLocal } from "../../utils/taskDates";
 import { normalizeError } from "../../utils/normalizeError";
@@ -53,6 +53,8 @@ export function TaskCreateDialog({
   onSubmitRecurring: (input: CreateRecurringRuleInput) => Promise<void>;
   onToast: (message: string, type: ToastKind) => void;
 }) {
+  const formId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<TaskDraft>(() =>
     emptyDraft(defaultListId, defaultReminderMinutes, defaultScheduledDate, {
       priority: defaultPriority,
@@ -130,52 +132,69 @@ export function TaskCreateDialog({
   return (
     <DialogShell
       title="新建任务"
+      subtitle="记下一件事，顺手定好时间"
       icon={Plus}
       presence={presence}
       onClose={onClose}
-      width="620px"
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+          return;
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          const owningForm = (event.target as HTMLElement).closest("form");
+          if (owningForm && owningForm !== formRef.current) return;
+          event.preventDefault();
+          formRef.current?.requestSubmit();
+        }
+      }}
+      width="520px"
       overlayClassName="task-create-dialog form-dialog"
     >
       <form
+        ref={formRef}
+        id={formId}
         className="dialog-form"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
-        onKeyDown={(event) => {
-          if (
-            !event.defaultPrevented &&
-            (event.ctrlKey || event.metaKey) &&
-            event.key === "Enter"
-          ) {
-            event.preventDefault();
-            void submit();
-          }
-        }}
       >
-        {error && <div className="dialog-error-msg">{error}</div>}
+        {error && (
+          <div className="dialog-error-msg" role="alert">
+            {error}
+          </div>
+        )}
         <TaskFormFields
           draft={draft}
           lists={lists}
           onChange={setDraft}
-          onSubmit={() => void submit()}
+          onSubmit={() => formRef.current?.requestSubmit()}
           titleInvalid={touched && !draft.title.trim()}
-          compactDateTime
-        />
-        {!draft.recurrenceFrequency && (
-          <PendingAttachmentSection
-            value={attachments}
-            onChange={setAttachments}
-            disabled={submitting}
-            onToast={onToast}
-          />
-        )}
-        <DialogFooter
-          onCancel={onClose}
-          submitLabel={draft.recurrenceFrequency ? "创建循环任务" : "创建事项"}
-          submitting={submitting}
+          dueDateInvalid={
+            touched && !!draft.recurrenceFrequency && !draft.dueAt
+          }
+          layout="create"
         />
       </form>
+      {!draft.recurrenceFrequency && (
+        <PendingAttachmentSection
+          value={attachments}
+          onChange={setAttachments}
+          disabled={submitting}
+          onToast={onToast}
+        />
+      )}
+      <DialogFooter
+        form={formId}
+        onCancel={onClose}
+        submitIcon={Plus}
+        submitLabel={draft.recurrenceFrequency ? "创建循环任务" : "创建任务"}
+        submitting={submitting}
+      />
     </DialogShell>
   );
 }

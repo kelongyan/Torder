@@ -1,16 +1,11 @@
 import { useMemo, useState } from "react";
 import { Calendar, Filter, Save, Star, Tag } from "lucide-react";
-import {
-  layoutOptions,
-  sortOptions,
-  systemNav,
-} from "../../constants/taskConfig";
+import { layoutOptions, systemNav } from "../../constants/taskConfig";
 import { taskViewCopy } from "../../constants/taskViews";
 import type {
   TaskLayout,
   TaskList,
   TaskScope,
-  TaskSortBy,
   SystemView,
 } from "../../types/database";
 import type { SavedTaskView, SavedViewIcon } from "../../types/settings";
@@ -40,7 +35,6 @@ export function SavedViewDialog({
   currentState: {
     scope: TaskScope;
     query: string;
-    sortBy: TaskSortBy;
     showCompleted: boolean;
     layout: TaskLayout;
   };
@@ -69,9 +63,6 @@ export function SavedViewDialog({
     scopeToValue(view?.scope ?? currentState.scope),
   );
   const [query, setQuery] = useState(view?.query ?? currentState.query);
-  const [sortBy, setSortBy] = useState<TaskSortBy>(
-    view?.sortBy ?? currentState.sortBy,
-  );
   const [layout, setLayout] = useState<TaskLayout>(
     view?.layout ?? currentState.layout,
   );
@@ -89,7 +80,6 @@ export function SavedViewDialog({
       icon,
       scope: valueToScope(scopeValue),
       query: query.trim(),
-      sortBy,
       showCompleted,
       layout,
     });
@@ -97,7 +87,7 @@ export function SavedViewDialog({
 
   return (
     <DialogShell
-      title={view ? "编辑保存视图" : "保存当前筛选"}
+      title={view ? "编辑保存视图" : "保存当前视图"}
       icon={Save}
       presence={presence}
       width="520px"
@@ -151,16 +141,7 @@ export function SavedViewDialog({
               placeholder="例如 tag:项目 p:2 due:今天"
             />
           </div>
-          <div className="form-field">
-            <span>排序</span>
-            <Select
-              value={sortBy}
-              options={sortOptions}
-              onChange={setSortBy}
-              ariaLabel="保存视图排序"
-            />
-          </div>
-          <div className="form-field">
+          <div className="form-field form-grid-full">
             <span>布局</span>
             <Select
               value={layout}

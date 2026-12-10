@@ -14,14 +14,17 @@ pub(crate) async fn load_or_create_manifest(
     client: &WebDavClient,
     manifest_path: &str,
     local_encryption: Option<EncryptionConfig>,
+    bound_collection_id: Option<&str>,
 ) -> RepositoryResult<(Manifest, Option<String>)> {
     match client.get_json_with_etag(manifest_path).await {
         Ok((value, etag)) => {
-            let manifest = serde_json::from_value(value)
+            let manifest: Manifest = serde_json::from_value(value)
                 .map_err(|_| RepositoryError::Validation("invalid remote manifest"))?;
+            validate_collection_binding(bound_collection_id, Some(&manifest.collection_id))?;
             Ok((manifest, etag))
         }
         Err(WebDavError::Http(status)) if missing_remote_collection(status) => {
+            validate_collection_binding(bound_collection_id, None)?;
             let candidate = Manifest {
                 protocol: PROTOCOL,
                 collection_id: uuid::Uuid::new_v4().to_string(),

@@ -256,16 +256,18 @@ fn supports_core_task_views_sorting_and_completion_flow() -> RepositoryResult<()
     let normal = repository.create(task_input("普通任务", 0, None, None, 0))?;
 
     let all_ids = repository
-        .query(query_input("view", "all", None, "priority", true))?
+        .query(query_input("view", "all", None, true))?
         .into_iter()
         .map(|task| task.id)
         .collect::<Vec<_>>();
-    assert_eq!(&all_ids[..2], &[urgent.id.clone(), today.id.clone()]);
-    assert!(all_ids.contains(&normal.id));
+    assert_eq!(
+        all_ids,
+        vec![urgent.id.clone(), today.id.clone(), normal.id]
+    );
 
     assert_eq!(
         repository
-            .query(query_input("view", "today", None, "date", true))?
+            .query(query_input("view", "today", None, true))?
             .into_iter()
             .map(|task| task.id)
             .collect::<Vec<_>>(),
@@ -273,7 +275,7 @@ fn supports_core_task_views_sorting_and_completion_flow() -> RepositoryResult<()
     );
     assert_eq!(
         repository
-            .query(query_input("view", "important", None, "priority", true))?
+            .query(query_input("view", "important", None, true))?
             .into_iter()
             .map(|task| task.id)
             .collect::<Vec<_>>(),
@@ -284,13 +286,13 @@ fn supports_core_task_views_sorting_and_completion_flow() -> RepositoryResult<()
     assert_eq!(completed.status, "done");
     assert!(completed.completed_at.is_some());
     assert_eq!(
-        repository.query(query_input("view", "completed", None, "created", true))?[0]
+        repository.query(query_input("view", "completed", None, true))?[0]
             .id
             .as_str(),
         urgent.id.as_str()
     );
     assert!(!repository
-        .query(query_input("view", "all", None, "priority", false))?
+        .query(query_input("view", "all", None, false))?
         .iter()
         .any(|task| task.id == urgent.id));
 
@@ -298,13 +300,13 @@ fn supports_core_task_views_sorting_and_completion_flow() -> RepositoryResult<()
     assert_eq!(reopened.status, "todo");
     assert!(reopened.completed_at.is_none());
     assert!(repository
-        .query(query_input("view", "completed", None, "created", true))?
+        .query(query_input("view", "completed", None, true))?
         .is_empty());
 
     repository.soft_delete(&today.id)?;
     assert_eq!(
         repository
-            .query(query_input("view", "today", None, "date", true))?
+            .query(query_input("view", "today", None, true))?
             .into_iter()
             .map(|task| task.id)
             .collect::<Vec<_>>(),
@@ -358,14 +360,14 @@ fn scheduled_date_without_deadline_participates_in_planned_views() -> Repository
 
     assert_eq!(
         repository
-            .query(query_input("view", "today", None, "date", true))?
+            .query(query_input("view", "today", None, true))?
             .into_iter()
             .map(|task| task.id)
             .collect::<Vec<_>>(),
         vec![scheduled_only.id.clone()]
     );
     let planned_ids = repository
-        .query(query_input("view", "planned", None, "date", true))?
+        .query(query_input("view", "planned", None, true))?
         .into_iter()
         .map(|task| task.id)
         .collect::<Vec<_>>();
@@ -373,7 +375,7 @@ fn scheduled_date_without_deadline_participates_in_planned_views() -> Repository
     assert!(planned_ids.contains(&overdue.id));
     assert_eq!(
         repository
-            .query(query_input("view", "overdue", None, "date", true))?
+            .query(query_input("view", "overdue", None, true))?
             .into_iter()
             .map(|task| task.id)
             .collect::<Vec<_>>(),
@@ -494,19 +496,19 @@ fn trash_cleanup_and_permanent_delete_hide_deleted_tasks() -> RepositoryResult<(
 
     assert_eq!(
         repository
-            .query(query_input("view", "deleted", None, "created", true))?
+            .query(query_input("view", "deleted", None, true))?
             .len(),
         2
     );
 
     assert_eq!(repository.cleanup_trash(7)?, 1);
-    let remaining = repository.query(query_input("view", "deleted", None, "created", true))?;
+    let remaining = repository.query(query_input("view", "deleted", None, true))?;
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].id, fresh.id);
 
     repository.permanent_delete(&fresh.id)?;
     assert!(repository
-        .query(query_input("view", "deleted", None, "created", true))?
+        .query(query_input("view", "deleted", None, true))?
         .is_empty());
     assert_eq!(repository.empty_trash()?, 0);
     assert!(matches!(
@@ -561,7 +563,7 @@ fn searches_combines_filters_and_handles_one_thousand_tasks() -> RepositoryResul
 
     assert_eq!(
         repository
-            .query(query_input("view", "all", Some("关键字"), "priority", true))?
+            .query(query_input("view", "all", Some("关键字"), true))?
             .into_iter()
             .map(|task| task.id)
             .collect::<Vec<_>>(),
@@ -572,7 +574,6 @@ fn searches_combines_filters_and_handles_one_thousand_tasks() -> RepositoryResul
         scope_kind: "list".to_owned(),
         scope_value: "work".to_owned(),
         query: Some("资料".to_owned()),
-        sort_by: Some("priority".to_owned()),
         show_completed: true,
     })?;
     assert_eq!(combined.len(), 1);
@@ -582,7 +583,6 @@ fn searches_combines_filters_and_handles_one_thousand_tasks() -> RepositoryResul
         scope_kind: "view".to_owned(),
         scope_value: "all".to_owned(),
         query: Some("tag:竞品".to_owned()),
-        sort_by: Some("priority".to_owned()),
         show_completed: true,
     })?;
     assert_eq!(tagged.len(), 1);
@@ -613,7 +613,6 @@ fn searches_combines_filters_and_handles_one_thousand_tasks() -> RepositoryResul
         scope_kind: "view".to_owned(),
         scope_value: "all".to_owned(),
         query: Some("性能验证".to_owned()),
-        sort_by: Some("priority".to_owned()),
         show_completed: true,
     })?;
     let elapsed = started.elapsed();
@@ -656,8 +655,7 @@ fn generates_only_latest_due_recurring_occurrence_idempotently() -> RepositoryRe
     assert_eq!(recurring.generate_due_at(now)?.generated_count, 1);
     assert_eq!(recurring.generate_due_at(now)?.generated_count, 0);
 
-    let tasks =
-        TaskRepository::new(&database).query(query_input("view", "all", None, "date", true))?;
+    let tasks = TaskRepository::new(&database).query(query_input("view", "all", None, true))?;
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0].due_at.as_deref(), Some("2024-01-06T09:00:00Z"));
     assert_eq!(
@@ -858,7 +856,7 @@ fn recurring_edits_preserve_progress_and_deleted_occurrences_regenerate() -> Rep
     let now =
         chrono::DateTime::parse_from_rfc3339("2024-03-10T02:00:00Z")?.with_timezone(&chrono::Utc);
     assert_eq!(recurring.generate_due_at(now)?.generated_count, 1);
-    let generated = tasks.query(query_input("view", "all", None, "date", true))?;
+    let generated = tasks.query(query_input("view", "all", None, true))?;
     assert_eq!(generated.len(), 1);
     assert_eq!(
         generated[0].occurrence_at.as_deref(),
@@ -867,9 +865,7 @@ fn recurring_edits_preserve_progress_and_deleted_occurrences_regenerate() -> Rep
 
     tasks.soft_delete(&generated[0].id)?;
     assert_eq!(
-        tasks
-            .query(query_input("view", "all", None, "date", true))?
-            .len(),
+        tasks.query(query_input("view", "all", None, true))?.len(),
         0
     );
 
@@ -900,7 +896,7 @@ fn recurring_edits_preserve_progress_and_deleted_occurrences_regenerate() -> Rep
         1,
         "软删除的实例不应该永久占用唯一索引，同一 occurrence 必须能重新生成"
     );
-    let regenerated = tasks.query(query_input("view", "all", None, "date", true))?;
+    let regenerated = tasks.query(query_input("view", "all", None, true))?;
     assert_eq!(regenerated.len(), 1);
     assert_eq!(
         regenerated[0].occurrence_at.as_deref(),
@@ -1474,7 +1470,7 @@ fn deletes_default_list_reassigns_members_and_rejects_last_list() -> RepositoryR
             .collect::<Vec<_>>(),
         vec!["personal", "study"]
     );
-    let moved_tasks = tasks.query(query_input("view", "all", None, "date", true))?;
+    let moved_tasks = tasks.query(query_input("view", "all", None, true))?;
     assert_eq!(moved_tasks.len(), 2);
     assert!(moved_tasks.iter().all(|task| task.list_id == "personal"));
     assert_eq!(recurring.get(&rule.id)?.list_id, "personal");
@@ -1528,14 +1524,12 @@ fn query_input(
     scope_kind: &str,
     scope_value: &str,
     query: Option<&str>,
-    sort_by: &str,
     show_completed: bool,
 ) -> TaskQueryInput {
     TaskQueryInput {
         scope_kind: scope_kind.to_owned(),
         scope_value: scope_value.to_owned(),
         query: query.map(str::to_owned),
-        sort_by: Some(sort_by.to_owned()),
         show_completed,
     }
 }

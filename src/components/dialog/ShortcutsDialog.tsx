@@ -23,7 +23,7 @@ export function ShortcutsDialog({
         <ShortcutRow keys="Ctrl+Enter" label="提交表单" />
         <ShortcutRow keys="Esc" label="关闭弹窗" />
         <ShortcutRow keys="?" label="快捷键面板" />
-        <ShortcutRow keys="B" label="批量选择" />
+        <ShortcutRow keys="B" label="回收站批量选择" />
       </div>
     </DialogShell>
   );

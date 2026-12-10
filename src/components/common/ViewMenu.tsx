@@ -1,35 +1,33 @@
 import { BarChart3, Check, Eye, Settings } from "lucide-react";
-import { layoutOptions, sortOptions } from "../../constants/taskConfig";
+import { layoutOptions } from "../../constants/taskConfig";
 import type { PresencePhase } from "../../hooks/usePresence";
-import type { TaskLayout, TaskSortBy } from "../../types/database";
+import type { TaskLayout } from "../../types/database";
 import { isMobile } from "../../utils/platform";
+import { HoverFrame } from "./HoverFrame";
 
 export function ViewMenu({
   layout,
-  sortBy,
   showCompleted,
   presence,
   onLayoutChange,
-  onSortChange,
   onShowCompletedChange,
   onOpenSettings,
   onOpenStats,
 }: {
   layout?: TaskLayout;
-  sortBy: TaskSortBy;
   showCompleted: boolean;
   presence: PresencePhase;
   onLayoutChange?: (layout: TaskLayout) => void;
-  onSortChange: (sortBy: TaskSortBy) => void;
   onShowCompletedChange: () => void;
   onOpenSettings: () => void;
   onOpenStats: () => void;
 }) {
   const showLayoutMenu = layout !== undefined && onLayoutChange !== undefined;
+  const mobile = isMobile();
 
   return (
     <div
-      className={`view-menu ${presence === "exit" ? "is-exiting" : "is-entering"}`}
+      className={`view-menu${mobile ? "" : " hover-frame-host"} ${presence === "exit" ? "is-exiting" : "is-entering"}`}
       role="menu"
     >
       {showLayoutMenu && (
@@ -57,25 +55,6 @@ export function ViewMenu({
           <div className="menu-separator" />
         </div>
       )}
-      <div className="menu-label">排序方式</div>
-      {sortOptions.map((item) => {
-        const Icon = item.icon;
-        return (
-          <button
-            key={item.value}
-            type="button"
-            className={`menu-item ${sortBy === item.value ? "active" : ""}`}
-            onClick={() => onSortChange(item.value)}
-          >
-            <Icon aria-hidden="true" className="icon-sm" />
-            <span>{item.label}</span>
-            {sortBy === item.value && (
-              <Check aria-hidden="true" className="icon-sm" />
-            )}
-          </button>
-        );
-      })}
-      <div className="menu-separator" />
       <div className="menu-label">显示</div>
       <button
         type="button"
@@ -93,8 +72,9 @@ export function ViewMenu({
       </button>
       <button type="button" className="menu-item" onClick={onOpenSettings}>
         <Settings aria-hidden="true" className="icon-sm" />
-        <span>{isMobile() ? "设置" : "设置与备份"}</span>
+        <span>{mobile ? "设置" : "设置与备份"}</span>
       </button>
+      {!mobile && <HoverFrame targetSelector=".menu-item:not(:disabled)" />}
     </div>
   );
 }

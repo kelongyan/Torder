@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { FileUp, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FileUp, History, RefreshCw } from "lucide-react";
 import type {
   CreateTaskInput,
   RecurringRule,
@@ -17,6 +17,9 @@ import {
   type BackupImportPreview,
 } from "../../services/backupService";
 import { toLocalDateKey } from "../../utils/taskDates";
+import { SettingsBackupSection } from "./SettingsBackupSection";
+import { SettingsDataRow } from "./SettingsDataRow";
+import { SettingsExportRow } from "./SettingsExportRow";
 
 type ImportKind = "csv" | "markdown" | "json";
 
@@ -28,12 +31,18 @@ interface ImportPreview {
   recurringRules: Array<Partial<RecurringRule>>;
 }
 
-export function SettingsImportSection({
+export function SettingsDataSection({
+  autoBackup,
   lists,
+  onAutoBackupChange,
+  onClose,
   onToast,
   onImported,
 }: {
+  autoBackup: boolean;
   lists: TaskList[];
+  onAutoBackupChange: (enabled: boolean) => void;
+  onClose: () => void;
   onToast: (message: string, type: ToastKind) => void;
   onImported: () => Promise<void>;
 }) {
@@ -46,33 +55,35 @@ export function SettingsImportSection({
   const [backupPaths, setBackupPaths] = useState<string[]>([]);
   const [backupPreview, setBackupPreview] =
     useState<BackupImportPreview | null>(null);
+  const backupListRequest = useRef(0);
+
+  const loadBackupOptions = useCallback(
+    (showToast = false) => {
+      const request = ++backupListRequest.current;
+      return listBackups()
+        .then((backups) => {
+          if (request !== backupListRequest.current) return;
+          setBackupPaths(backups);
+          setBackupPreview((current) =>
+            current && backups.includes(current.path) ? current : null,
+          );
+          if (showToast) onToast("备份列表已刷新", "success");
+        })
+        .catch((error) => {
+          if (request === backupListRequest.current) {
+            onToast(`读取备份失败: ${String(error)}`, "error");
+          }
+        });
+    },
+    [onToast],
+  );
 
   useEffect(() => {
-    let mounted = true;
-    void listBackups()
-      .then((backups) => {
-        if (mounted) setBackupPaths(backups);
-      })
-      .catch((error) => {
-        if (mounted) onToast(`读取备份失败: ${String(error)}`, "error");
-      });
+    void loadBackupOptions();
     return () => {
-      mounted = false;
+      backupListRequest.current += 1;
     };
-  }, [onToast]);
-
-  async function loadBackupOptions(showToast = true) {
-    try {
-      const backups = await listBackups();
-      setBackupPaths(backups);
-      if (!backups.some((path) => path === backupPreview?.path)) {
-        setBackupPreview(null);
-      }
-      if (showToast) onToast("备份列表已刷新", "success");
-    } catch (error) {
-      onToast(`读取备份失败: ${String(error)}`, "error");
-    }
-  }
+  }, [loadBackupOptions]);
 
   async function handleFile(file: File) {
     try {
@@ -232,131 +243,132 @@ export function SettingsImportSection({
   }
 
   return (
-    <section className="settings-section">
-      <h3 className="settings-section-title">导入</h3>
-      <input
-        ref={inputRef}
-        type="file"
-        hidden
-        accept=".csv,.md,.markdown,.json,application/json,text/csv,text/markdown"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) void handleFile(file);
-        }}
-      />
-      <button
-        type="button"
-        className="settings-row settings-row-action"
-        disabled={busy}
-        onClick={() => inputRef.current?.click()}
+    <>
+      <SettingsBackupSection
+        autoBackup={autoBackup}
+        onAutoBackupChange={onAutoBackupChange}
+        onBackupCreated={loadBackupOptions}
+        onClose={onClose}
+        onToast={onToast}
       >
-        <span className="settings-row-label settings-row-nav-label">
-          <FileUp aria-hidden="true" className="icon-sm" />
-          从文件导入
-        </span>
-        <span className="settings-row-control">
-          <span className="settings-row-desc">CSV · Markdown · JSON</span>
-        </span>
-      </button>
-      <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">从本地备份恢复</span>
-          <span className="settings-row-desc">
-            {backupPaths.length === 0
-              ? "暂无可选备份"
-              : `本地共有 ${backupPaths.length} 份自动备份`}
-          </span>
-        </div>
-        <div className="settings-row-control is-wide">
-          <select
-            className="settings-backup-select"
-            value={backupPreview?.path ?? ""}
-            onChange={(event) => void handleBackupPreview(event.target.value)}
-            disabled={busy || backupPaths.length === 0}
-            aria-label="选择旧备份"
-          >
-            <option value="">
-              {backupPaths.length === 0 ? "暂无本地备份" : "选择旧备份"}
-            </option>
-            {backupPaths.map((path) => (
-              <option key={path} value={path}>
-                {backupName(path)}
-              </option>
-            ))}
-          </select>
+        <SettingsDataRow icon={History} label="恢复本地备份">
+          {backupPaths.length > 0 ? (
+            <select
+              className="settings-data-select"
+              value={backupPreview?.path ?? ""}
+              onChange={(event) => void handleBackupPreview(event.target.value)}
+              disabled={busy}
+              aria-label="选择旧备份"
+              title={backupPreview?.name}
+            >
+              <option value="">选择备份</option>
+              {backupPaths.map((path) => (
+                <option key={path} value={path}>
+                  {backupName(path)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="settings-row-value">暂无本地备份</span>
+          )}
           <button
             type="button"
-            className="settings-ghost-button"
-            onClick={() => void loadBackupOptions()}
+            className="settings-data-button is-icon-only"
+            onClick={() => void loadBackupOptions(true)}
             disabled={busy}
             aria-label="刷新备份列表"
+            title="刷新备份列表"
           >
-            <RefreshCw aria-hidden="true" className="icon-xs" />
-            刷新
+            <RefreshCw aria-hidden="true" className="icon-sm" />
           </button>
-        </div>
-      </div>
-      {preview && (
-        <ImportPreviewCard
-          name={preview.name}
-          summary={`${preview.lists.length} 个清单 · ${preview.tasks.length} 个任务 · ${preview.recurringRules.length} 条循环规则`}
-          picks={[
-            {
-              label: "清单",
-              checked: includeLists,
-              disabled: preview.lists.length === 0,
-              onChange: setIncludeLists,
-            },
-            {
-              label: "任务",
-              checked: includeTasks,
-              disabled: preview.tasks.length === 0,
-              onChange: setIncludeTasks,
-            },
-            {
-              label: "循环规则",
-              checked: includeRecurring,
-              disabled: preview.recurringRules.length === 0,
-              onChange: setIncludeRecurring,
-            },
-          ]}
-          importDisabled={
-            busy || (!includeLists && !includeTasks && !includeRecurring)
-          }
-          onImport={() => void importPreview()}
+        </SettingsDataRow>
+        {backupPreview && (
+          <ImportPreviewCard
+            name={backupPreview.name}
+            summary={`${backupPreview.listCount} 个清单 · ${backupPreview.taskCount} 个任务 · ${backupPreview.recurringRuleCount} 条循环规则`}
+            picks={[
+              {
+                label: "清单",
+                checked: includeLists,
+                disabled: backupPreview.listCount === 0,
+                onChange: setIncludeLists,
+              },
+              {
+                label: "任务",
+                checked: includeTasks,
+                disabled: backupPreview.taskCount === 0,
+                onChange: setIncludeTasks,
+              },
+              {
+                label: "循环规则",
+                checked: includeRecurring,
+                disabled: backupPreview.recurringRuleCount === 0,
+                onChange: setIncludeRecurring,
+              },
+            ]}
+            importDisabled={
+              busy || (!includeLists && !includeTasks && !includeRecurring)
+            }
+            onImport={() => void importBackupPreview()}
+          />
+        )}
+      </SettingsBackupSection>
+
+      <section className="settings-section settings-data-section">
+        <h3 className="settings-section-title">事项文件</h3>
+        <input
+          ref={inputRef}
+          type="file"
+          hidden
+          accept=".csv,.md,.markdown,.json,application/json,text/csv,text/markdown"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void handleFile(file);
+          }}
         />
-      )}
-      {backupPreview && (
-        <ImportPreviewCard
-          name={backupPreview.name}
-          summary={`${backupPreview.listCount} 个清单 · ${backupPreview.taskCount} 个任务 · ${backupPreview.recurringRuleCount} 条循环规则`}
-          picks={[
-            {
-              label: "清单",
-              checked: includeLists,
-              disabled: backupPreview.listCount === 0,
-              onChange: setIncludeLists,
-            },
-            {
-              label: "任务",
-              checked: includeTasks,
-              disabled: backupPreview.taskCount === 0,
-              onChange: setIncludeTasks,
-            },
-            {
-              label: "循环规则",
-              checked: includeRecurring,
-              disabled: backupPreview.recurringRuleCount === 0,
-              onChange: setIncludeRecurring,
-            },
-          ]}
-          importDisabled={
-            busy || (!includeLists && !includeTasks && !includeRecurring)
-          }
-          onImport={() => void importBackupPreview()}
-        />
-      )}
-    </section>
+        <SettingsDataRow icon={FileUp} label="导入事项">
+          <button
+            type="button"
+            className="settings-data-button"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+          >
+            选择文件
+          </button>
+        </SettingsDataRow>
+        {preview && (
+          <ImportPreviewCard
+            name={preview.name}
+            summary={`${preview.lists.length} 个清单 · ${preview.tasks.length} 个任务 · ${preview.recurringRules.length} 条循环规则`}
+            picks={[
+              {
+                label: "清单",
+                checked: includeLists,
+                disabled: preview.lists.length === 0,
+                onChange: setIncludeLists,
+              },
+              {
+                label: "任务",
+                checked: includeTasks,
+                disabled: preview.tasks.length === 0,
+                onChange: setIncludeTasks,
+              },
+              {
+                label: "循环规则",
+                checked: includeRecurring,
+                disabled: preview.recurringRules.length === 0,
+                onChange: setIncludeRecurring,
+              },
+            ]}
+            importDisabled={
+              busy || (!includeLists && !includeTasks && !includeRecurring)
+            }
+            onImport={() => void importPreview()}
+          />
+        )}
+        <SettingsExportRow onToast={onToast} />
+      </section>
+    </>
   );
 }
 
@@ -385,8 +397,10 @@ function ImportPreviewCard({
   return (
     <div className="settings-import-preview">
       <div className="settings-import-preview-head">
-        <span className="settings-row-label">{name}</span>
-        <span className="settings-row-desc">{summary}</span>
+        <span className="settings-row-label" title={name}>
+          {name}
+        </span>
+        <span className="settings-row-value">{summary}</span>
       </div>
       <div className="settings-import-picks">
         {picks.map((pick) => (
@@ -401,17 +415,14 @@ function ImportPreviewCard({
           </label>
         ))}
       </div>
-      <div className="settings-import-preview-actions">
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={onImport}
-          disabled={importDisabled}
-        >
-          <RefreshCw aria-hidden="true" className="icon-sm" />
-          导入
-        </button>
-      </div>
+      <button
+        type="button"
+        className="settings-data-button is-confirm"
+        onClick={onImport}
+        disabled={importDisabled}
+      >
+        导入
+      </button>
     </div>
   );
 }

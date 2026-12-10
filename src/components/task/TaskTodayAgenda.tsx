@@ -6,7 +6,6 @@ import {
 } from "../../utils/taskDates";
 import type { Task, TaskList } from "../../types/database";
 import type { AnimatedTask } from "../../hooks/useAnimatedTasks";
-import { isMobile } from "../../utils/platform";
 import { SectionHeader } from "../common/SectionHeader";
 import { TaskRow } from "./TaskRow";
 
@@ -21,36 +20,26 @@ export function TaskTodayAgenda({
   completedItems = [],
   lists,
   selectedTaskId,
-  batchMode,
-  batchSelectedIds,
   searchQuery,
   attachmentCounts = {},
   onOpen,
   onToggle,
   onDelete,
-  onToggleBatchSelected,
-  onReorder,
 }: {
   items: AnimatedTask[];
   /** D4 今日已完成段：App 层从 allTasks 筛「completedAt 在今天」的任务传入。 */
   completedItems?: Task[];
   lists: TaskList[];
   selectedTaskId: string | null;
-  batchMode: boolean;
-  batchSelectedIds: string[];
   searchQuery: string;
   /** T-15：`task_id -> 附件数` 映射（App 层透传）。 */
   attachmentCounts?: Record<string, number>;
   onOpen: (task: Task) => void;
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
-  onToggleBatchSelected: (id: string) => void;
-  onReorder: (sourceId: string, targetId: string) => void;
 }) {
   const now = useNowMinute();
   const todayKey = toLocalDateKey(now.toISOString());
-  const [draggingId, setDraggingId] = useState<string | null>(null);
-  const dragEnabled = !isMobile();
 
   const overdueItems = items
     .filter(({ task }) => isOverdue(task.dueAt, task.status))
@@ -82,7 +71,7 @@ export function TaskTodayAgenda({
   function renderRow(
     { task, leaving }: AnimatedTask,
     motionIndex: number,
-    options: { timeGutter?: string; draggable?: boolean } = {},
+    timeGutter?: string,
   ) {
     return (
       <TaskRow
@@ -90,26 +79,14 @@ export function TaskTodayAgenda({
         task={task}
         lists={lists}
         selected={task.id === selectedTaskId}
-        batchMode={batchMode}
-        batchSelected={batchSelectedIds.includes(task.id)}
         leaving={leaving}
         motionIndex={motionIndex}
         searchQuery={searchQuery}
-        timeGutter={options.timeGutter}
+        timeGutter={timeGutter}
         attachmentCount={attachmentCounts[task.id] ?? 0}
         onOpen={onOpen}
         onToggle={onToggle}
         onDelete={onDelete}
-        onToggleBatchSelected={onToggleBatchSelected}
-        draggable={Boolean(options.draggable) && !batchMode && !leaving}
-        dragging={draggingId === task.id}
-        onDragStart={(dragTask) => setDraggingId(dragTask.id)}
-        onDragOver={() => undefined}
-        onDrop={(dragTask) => {
-          if (draggingId) onReorder(draggingId, dragTask.id);
-          setDraggingId(null);
-        }}
-        onDragEnd={() => setDraggingId(null)}
       />
     );
   }
@@ -153,18 +130,18 @@ export function TaskTodayAgenda({
             label={`今天 · ${liveCount(agendaItems) + liveCount(alldayItems)}`}
           />
           {agendaItems.flatMap(({ task, leaving }, index) => {
-            const row = renderRow({ task, leaving }, index, {
-              timeGutter: formatTimeOfDay(new Date(task.dueAt!)),
-            });
+            const row = renderRow(
+              { task, leaving },
+              index,
+              formatTimeOfDay(new Date(task.dueAt!)),
+            );
             return index === insertAt
               ? [<TaskNowLine key={`now-${task.id}`} now={now} />, row]
               : [row];
           })}
           {agendaItems.length > 0 && insertAt < 0 && <TaskNowLine now={now} />}
           {alldayItems.map((item, index) =>
-            renderRow(item, agendaItems.length + index, {
-              draggable: dragEnabled,
-            }),
+            renderRow(item, agendaItems.length + index),
           )}
         </Fragment>
       )}
@@ -177,15 +154,12 @@ export function TaskTodayAgenda({
               task={task}
               lists={lists}
               selected={task.id === selectedTaskId}
-              batchMode={batchMode}
-              batchSelected={batchSelectedIds.includes(task.id)}
               motionIndex={index}
               searchQuery={searchQuery}
               attachmentCount={attachmentCounts[task.id] ?? 0}
               onOpen={onOpen}
               onToggle={onToggle}
               onDelete={onDelete}
-              onToggleBatchSelected={onToggleBatchSelected}
             />
           ))}
         </Fragment>

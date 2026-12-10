@@ -131,8 +131,7 @@ export function TaskBoard({
   async function handleDragEnd(event: DragEndEvent) {
     const cardData = event.active.data.current as BoardCardDragData | undefined;
     const columnData = event.over?.data.current as
-      | BoardColumnDropData
-      | undefined;
+      BoardColumnDropData | undefined;
     const task = cardData?.kind === "card" ? cardData.task : null;
     const columnId =
       columnData?.kind === "column" ? columnData.columnId : undefined;
@@ -189,9 +188,7 @@ export function TaskBoard({
           {activeTask ? (
             <TaskCard
               task={activeTask}
-              list={
-                lists.find((item) => item.id === activeTask.listId) ?? null
-              }
+              list={lists.find((item) => item.id === activeTask.listId) ?? null}
               searchQuery={searchQuery}
               selected={false}
               onOpen={() => undefined}
@@ -254,12 +251,19 @@ function BoardColumn({
       ref={setNodeRef}
       className={`board-column${isOver ? " is-drag-over" : ""}`}
       style={{ "--item-index": index } as CSSProperties}
+      aria-label={title}
       aria-busy={movingTaskId !== null || undefined}
     >
-      <header>
-        <span className="board-dot" style={{ backgroundColor: color }} />
+      <header className="board-column-header">
+        <span
+          className="board-dot"
+          style={{ backgroundColor: color }}
+          aria-hidden="true"
+        />
         <h2>{title}</h2>
-        <span>{tasks.length}</span>
+        <span className="board-column-count" aria-label={`${tasks.length} 项`}>
+          {tasks.length}
+        </span>
         {/* F1 · T-13 在此列新建：done 列不给入口（新建一条「已完成」无工作流意义） */}
         {onQuickCreate && id !== "done" && (
           <button
@@ -268,6 +272,7 @@ function BoardColumn({
               composerColumn === id ? " is-open" : ""
             }`}
             aria-label={`在${title}列新建`}
+            aria-expanded={composerColumn === id}
             onClick={() => setComposerColumn(composerColumn === id ? null : id)}
           >
             <Plus aria-hidden="true" />
@@ -275,6 +280,9 @@ function BoardColumn({
         )}
       </header>
       <div className="board-cards">
+        {tasks.length === 0 && composerColumn !== id && (
+          <p className="board-column-empty">暂无任务</p>
+        )}
         {onQuickCreate && composerColumn === id && (
           <TaskQuickComposer
             lists={lists}
@@ -349,6 +357,7 @@ function DraggableBoardCard({
       }`}
       {...attributes}
       {...listeners}
+      aria-label={task.title}
     >
       <TaskCard
         task={task}

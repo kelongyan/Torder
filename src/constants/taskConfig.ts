@@ -4,10 +4,7 @@ import {
   CalendarDays,
   CalendarRange,
   CheckCircle2,
-  Clock,
-  Flag,
   Grid3X3,
-  GripVertical,
   Inbox,
   ListTodo,
   SquareKanban,
@@ -15,7 +12,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import type { SystemView, TaskLayout, TaskSortBy } from "../types/database";
+import type { SystemView, TaskLayout } from "../types/database";
 
 export const systemNav: Array<{
   view: SystemView;
@@ -41,17 +38,6 @@ export const layoutOptions: Array<{
   { value: "calendar", label: "日历", icon: Calendar },
   { value: "month", label: "月历", icon: Grid3X3 },
   { value: "week", label: "周视图", icon: CalendarRange },
-];
-
-export const sortOptions: Array<{
-  value: TaskSortBy;
-  label: string;
-  icon: LucideIcon;
-}> = [
-  { value: "priority", label: "按优先级", icon: Flag },
-  { value: "date", label: "按截止日期", icon: Calendar },
-  { value: "created", label: "按创建时间", icon: Clock },
-  { value: "manual", label: "手动排序", icon: GripVertical },
 ];
 
 export const priorityCopy: Record<

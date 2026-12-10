@@ -1,4 +1,16 @@
-import type { CSSProperties } from "react";
+import {
+  useState,
+  type CSSProperties,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
+import { Monitor, Moon, Sun } from "lucide-react";
+import {
+  applyUiFont,
+  loadUiFont,
+  uiFontOptions,
+  type UiFontPreference,
+} from "../../utils/embeddedFonts";
 import { saveAppSetting } from "../../services/settingsService";
 import type {
   AccentPreference,
@@ -6,7 +18,13 @@ import type {
   ThemePreference,
 } from "../../types/settings";
 import type { ToastKind } from "../../types/ui";
-import { SegmentedControl } from "../common/SegmentedControl";
+import { isMobile } from "../../utils/platform";
+import {
+  SegmentedControl,
+  type SegmentedOption,
+} from "../common/SegmentedControl";
+import { ToggleSwitch } from "../common/ToggleSwitch";
+import { FontPicker } from "../common/FontPicker";
 import { SettingsWidgetAppearanceSection } from "./SettingsWidgetAppearanceSection";
 
 /**
@@ -18,22 +36,24 @@ import { SettingsWidgetAppearanceSection } from "./SettingsWidgetAppearanceSecti
  * 面板由此前的 4 个分节、11 个描边盒收敛为「界面 + 桌面便签」两个分组。
  */
 
-const THEME_OPTIONS: Array<{
-  value: ThemePreference;
-  label: string;
-}> = [
-  { value: "light", label: "浅色" },
-  { value: "dark", label: "深色" },
-  { value: "system", label: "跟随系统" },
+const THEME_OPTIONS: SegmentedOption<ThemePreference>[] = [
+  { value: "light", label: "浅色", icon: Sun },
+  { value: "dark", label: "深色", icon: Moon },
+  { value: "system", label: "跟随系统", icon: Monitor },
 ];
 
+const THEME_TEXT_OPTIONS = THEME_OPTIONS.map(({ value, label }) => ({
+  value,
+  label,
+}));
+
 const ACCENT_SWATCHES: Array<{ value: AccentPreference; color: string }> = [
-  { value: "blue", color: "#6e9bff" },
-  { value: "violet", color: "#a98af5" },
-  { value: "teal", color: "#4bc0c8" },
-  { value: "green", color: "#43c48d" },
-  { value: "amber", color: "#e8b04b" },
-  { value: "rose", color: "#f0819e" },
+  { value: "blue", color: "var(--swatch-blue)" },
+  { value: "violet", color: "var(--swatch-violet)" },
+  { value: "teal", color: "var(--swatch-teal)" },
+  { value: "green", color: "var(--swatch-green)" },
+  { value: "amber", color: "var(--swatch-amber)" },
+  { value: "rose", color: "var(--swatch-rose)" },
 ];
 
 export function SettingsAppearanceSection({
@@ -42,9 +62,12 @@ export function SettingsAppearanceSection({
   onToast,
 }: {
   settings: AppSettings;
-  onSettingsChange: (settings: AppSettings) => void;
+  onSettingsChange: Dispatch<SetStateAction<AppSettings>>;
   onToast: (message: string, type: ToastKind) => void;
 }) {
+  const desktop = !isMobile();
+  const [savingFont, setSavingFont] = useState(false);
+
   /**
    * 其余 pane 的通用落盘模式（saveAppSetting + onSettingsChange + 失败 toast）。
    * 修复 F2 回归：主题卡片与强调色板此前只更新内存 state，重启后回默认值。
@@ -56,7 +79,7 @@ export function SettingsAppearanceSection({
   ) {
     try {
       await saveAppSetting(key, value);
-      onSettingsChange({ ...settings, [key]: value });
+      onSettingsChange((current) => ({ ...current, [key]: value }));
       onToast(message, "success");
     } catch (error) {
       onToast(`设置保存失败: ${String(error)}`, "error");
@@ -79,21 +102,53 @@ export function SettingsAppearanceSection({
     void savePreference("accent", accent, "已更新强调色");
   }
 
+  async function handleFontChange(font: UiFontPreference) {
+    if (savingFont || (font === "default" && font === settings.uiFont)) return;
+    setSavingFont(true);
+    try {
+      await loadUiFont(font);
+      if (font === settings.uiFont) {
+        applyUiFont(font);
+        onToast("已重新加载界面字体", "success");
+      } else {
+        await savePreference("uiFont", font, "已更新界面字体");
+      }
+    } catch {
+      onToast("界面字体加载失败，请重试", "error");
+    } finally {
+      setSavingFont(false);
+    }
+  }
+
   return (
     <>
       <section className="settings-section">
         <h3 className="settings-section-title">界面</h3>
         <div className="settings-row">
           <span className="settings-row-label">应用主题</span>
-          <div className="settings-row-control is-wide">
-            <SegmentedControl
+          <div
+            className={
+              desktop ? "settings-row-control" : "settings-row-control is-wide"
+            }
+          >
+            <SegmentedControl<ThemePreference>
               value={settings.theme}
-              options={THEME_OPTIONS}
+              options={desktop ? THEME_OPTIONS : THEME_TEXT_OPTIONS}
               onChange={handleThemeChange}
               ariaLabel="应用主题"
+              iconOnly={desktop}
             />
           </div>
         </div>
+        {desktop && (
+          <FontPicker
+            label="界面字体"
+            value={settings.uiFont}
+            options={uiFontOptions}
+            disabled={savingFont}
+            onChange={(font) => void handleFontChange(font)}
+          />
+        )}
         <div className="settings-row">
           <span className="settings-row-label">强调色</span>
           <div className="settings-row-control">
@@ -120,6 +175,24 @@ export function SettingsAppearanceSection({
             </div>
           </div>
         </div>
+        {desktop && (
+          <div className="settings-row">
+            <span className="settings-row-label">列表树线与流光</span>
+            <div className="settings-row-control">
+              <ToggleSwitch
+                checked={settings.taskTreeLines}
+                label="列表树线与流光"
+                onChange={(next) =>
+                  void savePreference(
+                    "taskTreeLines",
+                    next,
+                    next ? "已开启列表树线与流光" : "已关闭列表树线与流光",
+                  )
+                }
+              />
+            </div>
+          </div>
+        )}
       </section>
 
       <SettingsWidgetAppearanceSection onToast={onToast} />

@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   getWidgetSettings,
   patchWidgetSettings,
@@ -12,24 +6,22 @@ import {
 import {
   defaultWidgetAppearance,
   isGlassNoteTheme,
-  listSystemFonts,
   MIN_NOTE_GLASS_OPACITY,
-  noteFontOptions,
   noteThemeOptions,
   type NoteThemeId,
   type WidgetAppearance,
 } from "../../services/widgetAppearance";
-import { FontPicker, type FontPickerOption } from "../common/FontPicker";
+import { FontPicker } from "../common/FontPicker";
+import { embeddedFontOptions } from "../../utils/embeddedFonts";
 import type { ToastKind } from "../../types/ui";
 import { isMobile } from "../../utils/platform";
 import { Check, RotateCcw } from "lucide-react";
 
-const NOTE_THEME_DETAILS: Record<NoteThemeId, { title: string; desc: string }> =
-  {
-    sky: { title: "海蓝纸面", desc: "经典便签 · 温暖手写" },
-    glass: { title: "深色磨砂", desc: "深色亚克力 · 沉浸融桌" },
-    frost: { title: "浅色磨砂", desc: "浅色亚克力 · 柔和融桌" },
-  };
+const NOTE_THEME_TITLES: Record<NoteThemeId, string> = {
+  sky: "海蓝纸面",
+  glass: "深色磨砂",
+  frost: "浅色磨砂",
+};
 
 /** 滑杆拖动期间只更新本地状态，停顿 300ms 才落库——避免每像素一次 IPC */
 const SLIDER_FLUSH_MS = 300;
@@ -37,26 +29,17 @@ const SLIDER_FLUSH_MS = 300;
 type SliderField = "noteGlassOpacity";
 
 /**
- * 设置 → 外观 → 桌面便签个性化：纸色（海蓝 + 磨砂两卡，2026-09-09 老大定稿）+
- * 字体 + 自定义字体导入；布局规约见 docs/appearance-layout-optimization-plan.md §3。
- * 2026-11-03 结构级重构：并入「桌面便签」一个分组——主题是 3 个无边框瓦片
- * （.settings-choice-strip，选中态 = accent-soft 底 + 强调色标题 + 角标对勾），
- * 磨砂浓度、便签字体、恢复默认各占一条设置行。原来 6 张 187×125 描边卡 +
- * 3 个通栏描边容器（字体 / 滑杆 / 重置）的「一排方框」形态到此为止。
+ * 设置 → 外观 → 桌面便签：材质色样与内嵌字体。
  *
  * 2026-09-08 收敛：字号滑杆（锁死 14px）、纸面与显示开关组、旧全局不透明度
  * 滑杆全部移除。2026-09-09 定稿：新增深色磨砂（glass）主题卡，透明度归其
  * 专属——磨砂卡下方横向滑杆（2026-11-02 起 15–100%），实时预览并防抖落库。
  * 2026-11-02（issue #13）：新增浅色磨砂（frost），两种磨砂共用同一滑杆；
- * 主题/字体点击立即落库；卸载时 flush 防抖尾值。
+ * 主题与字体立即落库。卸载时 flush 防抖尾值。
  *
  * - 纸面效果以桌面小窗本体为预览（改动经广播实时生效，
  *   不再设设置界面内的预览卡——2026-08-29 用户定稿移除）。
- * - 字体卡的字样直接用真实字体栈渲染：手写体字样会命中 Torder Note 的
- *   HTTP 缓存（widget 窗口每次启动都拉同一文件），仅外观页首次打开多一次缓存读；
- *   这是主窗唯一引用该字体的地方（AGENTS.md 的「仅 .widget-* 引用」约定以此为例外）。
- * - 主题瓦片用原生 radio（同 name 组自带方向键导航），选中态类名由状态驱动；
- *   预览里的角标对勾与线条都是 aria-hidden 的装饰件，语义只由 radio 承担。
+ * - 材质色样用原生 radio，支持方向键导航。
  * - 写入走 `patchWidgetSettings`（扁平字段），主窗 → widget 窗经
  *   `widget-settings-changed` 广播实时同步；失败回滚到最近成功值并 toast——
  *   与 `SettingsDesktopSection` 的开关同一范式。
@@ -69,8 +52,6 @@ export function SettingsWidgetAppearanceSection({
 }) {
   const [appearance, setAppearance] = useState<WidgetAppearance | null>(null);
   const [busy, setBusy] = useState(false);
-  /** 系统字体家族名（下拉数据源）；null = 尚未加载 */
-  const [systemFonts, setSystemFonts] = useState<string[] | null>(null);
   /** 最近一次成功落库的外观；写失败时按字段回滚到它 */
   const persistedRef = useRef<WidgetAppearance | null>(null);
   const sliderTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -78,31 +59,6 @@ export function SettingsWidgetAppearanceSection({
   const pendingSliderRef = useRef<Partial<
     Pick<WidgetAppearance, SliderField>
   > | null>(null);
-
-  /**
-   * 字体下拉的数据源：预设组 → 已安装字体组。
-   *
-   * 系统字体在**首次打开下拉时**才拉取（`handleOpenFontList` 触发），
-   * 不随设置面板挂载：多数用户不改字体，没必要每次进设置都去枚举注册表。
-   */
-  const fontPickerOptions = useMemo<FontPickerOption[]>(() => {
-    const options: FontPickerOption[] = noteFontOptions.map((font) => ({
-      value: font.id,
-      label: font.name,
-      group: "预设",
-      preview: false,
-    }));
-    for (const family of systemFonts ?? []) {
-      options.push({
-        value: family,
-        label: family,
-        group: "已安装字体",
-        // 用字体自身渲染名字：选之前就能看出长相，比只列名字有用得多
-        preview: true,
-      });
-    }
-    return options;
-  }, [systemFonts]);
 
   useEffect(() => {
     if (isMobile()) return;
@@ -201,18 +157,6 @@ export function SettingsWidgetAppearanceSection({
     ).finally(() => setBusy(false));
   }
 
-  /**
-   * 首次打开字体下拉时拉取系统字体（惰性）。
-   *
-   * `systemFonts === null` 既表示「未加载」也表示「正在加载」，用 ref 之外的
-   * 状态判定会漏掉「加载失败后再次打开」的场景——失败时回填空数组，
-   * 让 UI 明确退化为「只有预设 + 导入字体」，而不是永远卡在「加载中」。
-   */
-  function handleOpenFontList() {
-    if (systemFonts !== null) return;
-    void listSystemFonts().then((fonts) => setSystemFonts(fonts));
-  }
-
   /** 恢复默认外观：重置外观字段（字号已锁死、开关组已无 UI，落库值由
    *  normalizeAppearance 归一），几何/锚点/启用开关不碰 */
   function handleResetDefaults() {
@@ -245,68 +189,50 @@ export function SettingsWidgetAppearanceSection({
   return (
     <section className="settings-section">
       <h3 className="settings-section-title">桌面便签</h3>
-      <div
-        className="settings-choice-strip"
-        role="radiogroup"
-        aria-label="便签主题"
-      >
-        {noteThemeOptions.map((theme) => {
-          const active = appearance.noteTheme === theme.id;
-          const isGlass = isGlassNoteTheme(theme.id);
-          const detail = NOTE_THEME_DETAILS[theme.id];
-          return (
-            <label
-              key={theme.id}
-              className={`settings-choice ${active ? "is-on" : ""}`.trim()}
-              data-note-theme={theme.id}
-            >
-              <input
-                type="radio"
-                name="note-theme"
-                value={theme.id}
-                checked={active}
-                disabled={busy}
-                onChange={() => handleThemeChange(theme.id)}
-              />
-              <span className="settings-choice-preview">
-                <span
-                  className="note-theme-mini-note"
-                  style={
-                    isGlass
-                      ? ({
-                          "--note-glass-alpha": String(
-                            appearance.noteGlassOpacity,
-                          ),
-                        } as CSSProperties)
-                      : undefined
-                  }
-                >
-                  {!isGlass && <span className="note-theme-mini-pin" />}
+      <div className="settings-row">
+        <span className="settings-row-label">便签主题</span>
+        <div className="settings-row-control">
+          <div
+            className="note-theme-picker"
+            role="radiogroup"
+            aria-label="便签主题"
+            style={
+              {
+                "--note-glass-alpha": appearance.noteGlassOpacity,
+              } as CSSProperties
+            }
+          >
+            {noteThemeOptions.map(({ id }) => (
+              <label
+                key={id}
+                className="note-theme-option"
+                data-note-theme={id}
+                title={NOTE_THEME_TITLES[id]}
+              >
+                <input
+                  type="radio"
+                  name="note-theme"
+                  value={id}
+                  aria-label={NOTE_THEME_TITLES[id]}
+                  checked={appearance.noteTheme === id}
+                  disabled={busy}
+                  onChange={() => handleThemeChange(id)}
+                />
+                <span className="note-theme-mini-note" aria-hidden="true">
                   <span className="note-theme-mini-line is-title" />
                   <span className="note-theme-mini-line" />
-                  <span className="note-theme-mini-line is-short" />
-                  <span className="note-theme-mini-line is-check" />
                 </span>
-                <span className="settings-choice-check" aria-hidden="true">
-                  <Check />
-                </span>
-              </span>
-              <span className="settings-choice-title">{detail.title}</span>
-              <span className="settings-choice-desc">{detail.desc}</span>
-            </label>
-          );
-        })}
+                <Check className="note-theme-check" aria-hidden="true" />
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* 磨砂浓度：选中任一磨砂主题时，作为分组内的一条通栏行展开 */}
       {isGlassNoteTheme(appearance.noteTheme) && (
         <div className="settings-row is-stacked">
-          <div className="settings-row-copy">
-            <span className="settings-row-label">磨砂浓度</span>
-            <span className="settings-row-desc">
-              越往右纸面越实、越不透桌面
-            </span>
-          </div>
+          <span className="settings-row-label">磨砂浓度</span>
           <div className="settings-row-control">
             <input
               className="settings-range"
@@ -330,27 +256,16 @@ export function SettingsWidgetAppearanceSection({
         </div>
       )}
 
-      <div className="settings-row">
-        <span className="settings-row-label">便签字体</span>
-        <div className="settings-row-control">
-          <FontPicker
-            value={appearance.noteFont}
-            options={fontPickerOptions}
-            onChange={handleFontChange}
-            disabled={busy}
-            loading={systemFonts === null}
-            onFirstOpen={handleOpenFontList}
-          />
-        </div>
-      </div>
+      <FontPicker
+        label="便签字体"
+        value={appearance.noteFont}
+        options={embeddedFontOptions}
+        disabled={busy}
+        onChange={handleFontChange}
+      />
 
       <div className="settings-row">
-        <div className="settings-row-copy">
-          <span className="settings-row-label">恢复默认外观</span>
-          <span className="settings-row-desc">
-            纸色与字体回到初始值，位置与尺寸不变
-          </span>
-        </div>
+        <span className="settings-row-label">恢复默认外观</span>
         <div className="settings-row-control">
           <button
             type="button"

@@ -30,16 +30,18 @@ pub fn get_app_info() -> AppInfo {
 }
 
 #[tauri::command]
-pub fn set_window_material_theme(window: tauri::WebviewWindow, dark: bool) -> Result<(), String> {
+pub fn set_window_material_theme(window: tauri::WebviewWindow, dark: bool) -> Result<bool, String> {
     #[cfg(target_os = "windows")]
     {
         window_vibrancy::apply_mica(&window, Some(dark)).map_err(|error| error.to_string())?;
+        Ok(true)
     }
 
     #[cfg(not(target_os = "windows"))]
-    let _ = (window, dark);
-
-    Ok(())
+    {
+        let _ = (window, dark);
+        Ok(false)
+    }
 }
 
 /// reqwest 的 `to_string()` 只含外层文案（如「error sending request for url」），

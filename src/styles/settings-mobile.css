@@ -174,7 +174,6 @@
 
 .settings-dialog-mobile .select-trigger,
 .settings-dialog-mobile .font-picker-trigger,
-.settings-dialog-mobile .settings-backup-select,
 .settings-dialog-mobile .settings-row-control input[type="number"],
 .settings-dialog-mobile .settings-row-control input[type="text"],
 .settings-dialog-mobile .settings-row-control input[type="url"],
@@ -233,13 +232,4 @@
   box-shadow:
     0 0 0 2px var(--surface-raised),
     0 0 0 4px var(--swatch);
-}
-
-/* 便签主题瓦片：窄 sheet 上保持一行三张，不再有描边卡需要收边 */
-.settings-dialog-mobile .settings-choice-strip {
-  padding: 4px 12px 8px;
-}
-
-.settings-dialog-mobile .settings-choice {
-  min-width: 0;
 }

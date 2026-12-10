@@ -423,8 +423,8 @@ function TaskDetailContent({
               <span className="detail-attr-label">所属清单</span>
               <span className="detail-attr-value">
                 <span
-                  className="detail-attr-dot"
-                  style={{ background: listColor }}
+                  className="detail-attr-dot list-color-mark"
+                  style={{ color: listColor }}
                 />
                 {list?.name ?? "未分类"}
               </span>
