@@ -655,6 +655,14 @@ mark {
   flex-shrink: 0;
 }
 
+/* 浅色主题下把色点压暗一档。色值本身是用户数据（存库、参与同步），不能按主题
+   改写，所以在渲染层用 filter 保色相压亮度。原色在纯白上最低只有 2.15:1
+   （琥珀）、2.43:1（湖蓝），8px 实心块按非文本 3:1 标准是不合格的；
+   brightness(.75) 之后全部落到 3.7–7.3。 */
+:root[data-theme="light"] .list-dot {
+  filter: brightness(0.75);
+}
+
 .list-inline-name {
   font-size: 11.5px;
   color: inherit;
@@ -840,7 +848,7 @@ mark {
   --tree-trunk-x: 12px;
   --tree-branch-x: 42px;
   --tree-leaf-x: 84px;
-  --tree-branch-height: 36px;
+  --tree-branch-height: 30px;
   --tree-branch-center: calc(var(--tree-branch-height) / 2);
   --tree-row-inset: var(--space-4);
   --tree-tempo: 1.35;
@@ -858,7 +866,9 @@ mark {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-inline-start: calc(var(--tree-trunk-x) + 15px);
+  /* 与分组名、组内卡片共用同一条左基线（--tree-leaf-x）。
+     旧值 trunk+15 = 27px，让汇总标题比下面所有内容都靠左，一屏四条基线。 */
+  padding-inline-start: var(--tree-leaf-x);
   padding-inline-end: var(--tree-row-inset);
 }
 
@@ -915,59 +925,22 @@ mark {
   line-height: 18px;
 }
 
+/* 时间右对齐：左对齐时 "9:00" 与 "12/12 11:30" 的冒号相差 40px，
+   整列看上去是歪的；右对齐 + tabular-nums 让它们竖成一条线。 */
+.task-timeline-time {
+  text-align: right;
+}
+
 .task-tree-status .section-progress-bar {
   width: 56px;
   height: 3px;
 }
 
-.task-tree-controls,
-.task-tree-flow {
+.task-tree-controls {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-2);
-}
-
-.task-tree-flow {
-  min-height: var(--control-sm);
-  gap: 6px;
-  border-radius: var(--radius-sm);
-  padding-inline: 6px;
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-
-.task-tree-flow input {
-  position: relative;
-  width: 28px;
-  height: 16px;
-  appearance: none;
-  margin: 0;
-  border: 1px solid var(--stroke-strong);
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  cursor: inherit;
-}
-
-.task-tree-flow input::after {
-  position: absolute;
-  inset: 2px auto auto 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  content: "";
-}
-
-.task-tree-flow input:checked {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.task-tree-flow input:checked::after {
-  inset-inline-start: 14px;
-  background: var(--on-accent);
 }
 
 .task-tree-branches,
@@ -1046,17 +1019,43 @@ mark {
 .task-tree-branch-heading {
   position: relative;
   display: flex;
-  width: fit-content;
   min-height: var(--tree-branch-height);
   align-items: center;
   gap: var(--space-2);
   border-radius: var(--radius-sm);
-  padding-inline: calc(var(--tree-branch-x) + var(--space-3)) var(--space-2);
+  /* 左内衬对齐到卡片左缘（--tree-leaf-x），分组名、卡片、组内行才落在同一条
+     左基线上；旧值 42+8=50px 比卡片还靠左，读起来像悬在树线外面。 */
+  padding-inline: var(--tree-leaf-x) var(--tree-row-inset);
   color: var(--tree-label-color);
-  font-size: var(--text-md);
+  /* 分组名是标签，不是标题：旧值 14px/650 比它管的任务标题（13.5px/600）还重，
+     层级倒挂。降到 12.5px 后靠颜色和贯穿细线维持分组感。 */
+  font-size: 12.5px;
   font-weight: 650;
   list-style: none;
   cursor: pointer;
+}
+
+/* 贯穿细线：分组名到右缘的一条 hairline，把「分组」和「组内卡片」分开，
+   顺带把整行变成折叠热区（旧版 fit-content 只有文字宽度可点）。 */
+.task-tree-branch-heading::after {
+  order: 3;
+  flex: 1;
+  min-width: var(--space-4);
+  height: 1px;
+  background: var(--stroke-mid);
+  content: "";
+}
+
+.task-tree-branch-name {
+  order: 1;
+}
+
+.task-tree-branch-heading time {
+  order: 2;
+}
+
+.task-tree-branch-heading .task-tree-count {
+  order: 4;
 }
 
 .task-tree-branch-heading::-webkit-details-marker {
@@ -1067,8 +1066,7 @@ mark {
   color: var(--accent);
 }
 
-.task-tree-branch-heading:focus-visible,
-.task-tree-flow input:focus-visible {
+.task-tree-branch-heading:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1100,6 +1098,7 @@ mark {
 }
 
 .task-tree-chevron {
+  order: 5;
   width: var(--icon-sm);
   height: var(--icon-sm);
   color: var(--text-muted);
@@ -1185,6 +1184,13 @@ mark {
 .task-date-timeline[data-tree-lines="off"] .task-tree-status::before,
 .task-date-timeline[data-tree-lines="off"] .task-tree-status::after {
   content: none;
+}
+
+/* 关掉树线后，左侧 84px 的连线槽里已经没有任何东西，
+   留着就是一条莫名的空白。整列收起，卡片回到容器左缘，
+   分组层级只由分组名的贯穿细线表达。 */
+.task-date-timeline[data-tree-lines="off"] {
+  --tree-leaf-x: 0px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1279,10 +1285,6 @@ mark {
 }
 
 @media (hover: hover) {
-  .task-tree-flow:hover {
-    background: var(--bg-hover);
-  }
-
   :root[data-desktop-main] .task-timeline-rows .task-item:hover {
     background: var(--desktop-task-hover, var(--bg-hover));
   }
@@ -1296,31 +1298,32 @@ mark {
   background: var(--accent-soft);
 }
 
+/* 时间轴行只有一行 20px 文字时，48px 的 min-height 会上下各留 14px 空。
+   实测 12 行里 0 行有第二行元信息，所以收到 40px。
+   真有元信息（子任务 / 附件 / 标签）的行自然高度就是 52px，min-height 不再参与，
+   不需要再写一条 :has(.task-meta) 的特例。 */
 .task-timeline-rows .task-item:not(.is-leaving) {
-  min-height: 48px;
+  min-height: 40px;
   padding-block: 6px;
 }
 
-.task-tree-leaf + .task-tree-leaf:not(:has(> .is-leaving))::before {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: var(--tree-row-inset);
-  z-index: 1;
-  height: 1px;
-  background: var(--stroke);
-  content: "";
-  pointer-events: none;
-}
+/* 组内相邻行之间不画分隔线：卡片本身有描边，行靠留白和 hover 区分，
+   加一条 1px 线会让每一行都像独立小格子。 */
 
 .task-timeline-rows .task-item::before,
 .task-timeline-rows .task-item::after {
   content: none;
 }
 
+/* 列宽按真实内容定：最宽的是 "12/18 21:00"，实测 77px，给到 80px。
+   旧值 92px 每行白扔 12–44px，还把标题整体往右推。
+   时间右对齐 + tabular-nums，冒号才能在竖向上对齐成一条。
+   注意每个 .task-item 都是独立的 grid，所以这一列必须定宽——用 auto 会按行各自
+   撑开，标题起点就又不齐了。 */
 .task-item--timeline {
   display: grid;
   grid-template-columns:
-    var(--control-sm) 92px minmax(0, 1fr)
+    var(--control-sm) 80px minmax(0, 1fr)
     56px minmax(0, 88px) 15px;
   column-gap: var(--space-2);
 }
@@ -1340,7 +1343,7 @@ mark {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
   background: transparent;
   color: var(--task-status-color);
   box-shadow: none;
@@ -1348,13 +1351,13 @@ mark {
 }
 
 .task-item--timeline > .task-check.checked {
-  --task-status-border: color-mix(in srgb, var(--green) 34%, var(--stroke));
-  --task-status-background: var(--success-bg);
-  --task-status-color: var(--green);
+  --task-status-border: var(--green);
+  --task-status-background: var(--green);
+  --task-status-color: var(--on-success);
 }
 
 .task-item--timeline > .task-check.is-overdue {
-  --task-status-border: color-mix(in srgb, var(--danger) 34%, var(--stroke));
+  --task-status-border: var(--danger);
   --task-status-background: var(--danger-bg);
   --task-status-color: var(--danger);
 }
@@ -1369,12 +1372,15 @@ mark {
 .task-check-mark {
   position: relative;
   display: grid;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   place-items: center;
   border: 1px solid var(--task-status-border);
-  border-radius: 5px;
+  border-radius: 50%;
   background: var(--task-status-background);
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
 }
 
 .task-check-mark svg {
@@ -1420,7 +1426,7 @@ mark {
   .task-item--timeline.is-completing .task-check-mark::before {
     inset: -2px;
     border: 1px solid var(--green);
-    border-radius: 7px;
+    border-radius: 50%;
     animation: task-completion-ripple 340ms var(--ease-out) 50ms both;
   }
 
@@ -1525,8 +1531,12 @@ mark {
   grid-template-rows: auto;
 }
 
+/* 标题与元信息一律左对齐。
+   这里曾经写着 `justify-content: center`，于是每行标题按自身宽度居中，
+   12 行标题起点最大相差 128px，扫读时视线要在中间来回找、形不成基线。
+   时间轴行只有一列内容，居中没有任何视觉收益。 */
 .task-item--timeline :is(.task-title-line, .task-meta) {
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .task-item--timeline > .task-actions {
@@ -1611,6 +1621,9 @@ mark {
 
   .task-item--timeline > .task-timeline-time {
     grid-area: 2 / 2;
+    /* 窄屏把时间挪到第二行、占的是 1fr 宽列，右对齐会把它甩到行尾，
+       和标题的起点脱节——这里必须回到左对齐。 */
+    text-align: left;
   }
 
   .task-item--timeline > .task-actions {

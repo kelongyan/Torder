@@ -6,13 +6,13 @@ import {
 import {
   defaultWidgetAppearance,
   isGlassNoteTheme,
-  listSystemFonts,
   MIN_NOTE_GLASS_OPACITY,
   noteThemeOptions,
   type NoteThemeId,
   type WidgetAppearance,
 } from "../../services/widgetAppearance";
 import { FontPicker } from "../common/FontPicker";
+import { embeddedFontOptions } from "../../utils/embeddedFonts";
 import type { ToastKind } from "../../types/ui";
 import { isMobile } from "../../utils/platform";
 import { Check, RotateCcw } from "lucide-react";
@@ -29,19 +29,16 @@ const SLIDER_FLUSH_MS = 300;
 type SliderField = "noteGlassOpacity";
 
 /**
- * 设置 → 外观 → 桌面便签：材质色样、常用字体预设与已安装字体。
+ * 设置 → 外观 → 桌面便签：材质色样与内嵌字体。
  *
  * 2026-09-08 收敛：字号滑杆（锁死 14px）、纸面与显示开关组、旧全局不透明度
  * 滑杆全部移除。2026-09-09 定稿：新增深色磨砂（glass）主题卡，透明度归其
  * 专属——磨砂卡下方横向滑杆（2026-11-02 起 15–100%），实时预览并防抖落库。
  * 2026-11-02（issue #13）：新增浅色磨砂（frost），两种磨砂共用同一滑杆；
- * 主题与常用字体立即落库，已安装字体确认应用后落库。卸载时 flush 防抖尾值。
+ * 主题与字体立即落库。卸载时 flush 防抖尾值。
  *
  * - 纸面效果以桌面小窗本体为预览（改动经广播实时生效，
  *   不再设设置界面内的预览卡——2026-08-29 用户定稿移除）。
- * - 字体卡的字样直接用真实字体栈渲染：手写体字样会命中 Torder Note 的
- *   HTTP 缓存（widget 窗口每次启动都拉同一文件），仅外观页首次打开多一次缓存读；
- *   这是主窗唯一引用该字体的地方（AGENTS.md 的「仅 .widget-* 引用」约定以此为例外）。
  * - 材质色样用原生 radio，支持方向键导航。
  * - 写入走 `patchWidgetSettings`（扁平字段），主窗 → widget 窗经
  *   `widget-settings-changed` 广播实时同步；失败回滚到最近成功值并 toast——
@@ -55,9 +52,6 @@ export function SettingsWidgetAppearanceSection({
 }) {
   const [appearance, setAppearance] = useState<WidgetAppearance | null>(null);
   const [busy, setBusy] = useState(false);
-  /** 已安装字体按需加载，null 代表尚未取得结果。 */
-  const [systemFonts, setSystemFonts] = useState<string[] | null>(null);
-  const fontRequestStarted = useRef(false);
   /** 最近一次成功落库的外观；写失败时按字段回滚到它 */
   const persistedRef = useRef<WidgetAppearance | null>(null);
   const sliderTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -163,13 +157,6 @@ export function SettingsWidgetAppearanceSection({
     ).finally(() => setBusy(false));
   }
 
-  /** 首次展开时读取已安装字体，连点也只启动一次请求。 */
-  function handleOpenFontList() {
-    if (fontRequestStarted.current) return;
-    fontRequestStarted.current = true;
-    void listSystemFonts().then((fonts) => setSystemFonts(fonts));
-  }
-
   /** 恢复默认外观：重置外观字段（字号已锁死、开关组已无 UI，落库值由
    *  normalizeAppearance 归一），几何/锚点/启用开关不碰 */
   function handleResetDefaults() {
@@ -270,11 +257,11 @@ export function SettingsWidgetAppearanceSection({
       )}
 
       <FontPicker
+        label="便签字体"
         value={appearance.noteFont}
-        fonts={systemFonts}
+        options={embeddedFontOptions}
         disabled={busy}
         onChange={handleFontChange}
-        onOpen={handleOpenFontList}
       />
 
       <div className="settings-row">

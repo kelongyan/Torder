@@ -12,6 +12,8 @@ import { usePresence } from "../../hooks/usePresence";
 import { CHANGELOG, LICENSES } from "../../constants/changelog";
 import { openExternalLink } from "../../services/appService";
 import type { ToastKind } from "../../types/ui";
+import { isMobile } from "../../utils/platform";
+import embeddedFontLicense from "../../assets/fonts/LICENSE-EmbeddedFonts.txt?raw";
 
 type AboutDialog = "changelog" | "licenses" | null;
 
@@ -143,6 +145,12 @@ export function SettingsAboutExtras({
                 <span className="license-type">{item.license}</span>
               </div>
             ))}
+            {!isMobile() && (
+              <details className="license-font-notice">
+                <summary>内嵌字体许可</summary>
+                <pre>{embeddedFontLicense}</pre>
+              </details>
+            )}
           </div>
         </DialogShell>
       )}

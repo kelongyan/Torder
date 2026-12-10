@@ -1,18 +1,16 @@
 .calendar-view {
+  display: grid;
   width: min(100%, 900px);
+  gap: var(--space-4);
   margin-inline: auto;
   container: calendar-list / inline-size;
 }
 
 .calendar-group {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  column-gap: 16px;
-  padding-block: 6px;
-}
-
-.calendar-group + .calendar-group {
-  border-top: 1px solid var(--stroke);
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-5);
 }
 
 .calendar-date {
@@ -20,51 +18,50 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding-block: 5px;
+  padding-block: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 18px;
 }
 
 .calendar-date h2 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 650;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
 }
 
-.calendar-date-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: var(--text-sm);
-  line-height: 18px;
-}
-
-.calendar-date .today-badge {
-  border-radius: 999px;
-  background: var(--accent-soft);
-  padding: 0 6px;
+.calendar-date-today {
   color: var(--accent-hover);
+  font-weight: 600;
 }
 
-.calendar-items > .task-item {
+.calendar-items {
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-secondary) 40%, var(--mica));
+}
+
+:root[data-desktop-main] .calendar-items > .task-item {
   max-height: none;
-  min-height: 48px;
-  align-items: flex-start;
+  min-height: 44px;
+  align-items: center;
   margin: 0;
+  border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  padding: 4px 8px;
+  padding: 6px var(--space-3);
+  box-shadow: none;
 }
 
-.calendar-items > .task-item:is(:hover, :focus-within) {
+:root[data-desktop-main] .calendar-items > .task-item:is(:hover, :focus-within) {
   background: var(--hover);
   box-shadow: none;
 }
 
-.calendar-items > .task-item.selected {
+:root[data-desktop-main] .calendar-items > .task-item.selected {
   background: var(--accent-soft);
 }
 
@@ -83,6 +80,18 @@
 
 .calendar-items .task-actions .task-action-edit {
   display: grid;
+}
+
+.calendar-items .task-content {
+  grid-template-rows: auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(42%);
+  column-gap: var(--space-4);
+}
+
+.calendar-items .task-meta {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: flex-end;
 }
 
 .calendar-items .task-title-line h3 {
@@ -108,21 +117,30 @@
   }
 }
 
+@container calendar-list (max-width: 620px) {
+  .calendar-items .task-content {
+    grid-template-rows: auto auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calendar-items .task-meta {
+    grid-column: 1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+}
+
 @container calendar-list (max-width: 480px) {
   .calendar-group {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 2px;
+    row-gap: var(--space-1);
   }
 
   .calendar-date {
     flex-direction: row;
     align-items: baseline;
-    gap: 8px;
-    padding: 2px 8px;
-  }
-
-  .calendar-date h2 {
-    font-size: var(--text-lg);
+    gap: var(--space-2);
+    padding: 2px var(--space-2);
   }
 }
 

@@ -372,10 +372,7 @@ export function MonthCalendar({
                                 <span className="month-side-list-name">
                                   <span
                                     className="list-dot"
-                                    style={{
-                                      backgroundColor: listColor,
-                                      color: listColor,
-                                    }}
+                                    style={{ color: listColor }}
                                     aria-hidden="true"
                                   />
                                   <span>{list.name}</span>

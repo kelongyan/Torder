@@ -12,8 +12,6 @@ import {
 import { SectionProgress } from "../common/SectionHeader";
 import type { TaskTimelineDate } from "./TaskRow";
 
-const TREE_LINES_STORAGE_KEY = "torder-task-tree-lines";
-
 const timelineGroups = [
   { key: "overdue", label: "已逾期" },
   { key: "past-plans", label: "过往计划" },
@@ -35,23 +33,19 @@ type TimelineItem = {
 export function TaskDateTimeline({
   items,
   completedItems,
+  treeLines,
   renderRow,
 }: {
   items: AnimatedTask[];
   completedItems: AnimatedTask[];
+  /** 树线与流光动画（设置键 `taskTreeLines`，默认关闭）。 */
+  treeLines: boolean;
   renderRow: (
     item: AnimatedTask,
     index: number,
     date: TaskTimelineDate | null,
   ) => ReactNode;
 }) {
-  const [showTaskTreeLines, setShowTaskTreeLines] = useState(() => {
-    try {
-      return localStorage.getItem(TREE_LINES_STORAGE_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  });
   const [todayKey, setTodayKey] = useState(() => toDateKey(new Date()));
   const [collapsed, setCollapsed] = useState(() => new Set<BranchKey>());
   useEffect(() => {
@@ -68,15 +62,6 @@ export function TaskDateTimeline({
       document.removeEventListener("visibilitychange", updateToday);
     };
   }, []);
-
-  function handleTreeLinesChange(visible: boolean) {
-    setShowTaskTreeLines(visible);
-    try {
-      localStorage.setItem(TREE_LINES_STORAGE_KEY, visible ? "1" : "0");
-    } catch {
-      // 本地存储不可用时，开关仍可在当前视图使用。
-    }
-  }
 
   function setBranchOpen(key: BranchKey, open: boolean) {
     setCollapsed((current) => {
@@ -160,7 +145,7 @@ export function TaskDateTimeline({
   return (
     <div
       className="task-date-timeline"
-      data-tree-lines={showTaskTreeLines ? "on" : "off"}
+      data-tree-lines={treeLines ? "on" : "off"}
     >
       <div className="task-tree-status">
         <h2>
@@ -169,20 +154,11 @@ export function TaskDateTimeline({
             <span className="task-tree-count">进行中 {activeCount}</span>
           )}
         </h2>
-        <div className="task-tree-controls">
-          <label className="task-tree-flow">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={showTaskTreeLines}
-              onChange={(event) =>
-                handleTreeLinesChange(event.currentTarget.checked)
-              }
-            />
-            流光
-          </label>
-          {total > 0 && <SectionProgress done={done} total={total} />}
-        </div>
+        {total > 0 && (
+          <div className="task-tree-controls">
+            <SectionProgress done={done} total={total} />
+          </div>
+        )}
       </div>
       <ol className="task-tree-branches" aria-label="按日期分组的任务">
         {branches.map(({ key, label, headingDate, rows }, branchIndex) => (

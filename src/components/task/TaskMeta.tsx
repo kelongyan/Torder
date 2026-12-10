@@ -3,6 +3,7 @@ import { Calendar, CalendarDays, ListTodo, Paperclip } from "lucide-react";
 import {
   formatTaskDate,
   formatTaskScheduleDate,
+  formatTimeOfDay,
   isOverdue,
   toLocalDateKey,
 } from "../../utils/taskDates";
@@ -30,6 +31,7 @@ export function TaskMeta({
   hideList = false,
   hideDue = false,
   hideSchedule = false,
+  calendarDate,
   attachmentCount = 0,
 }: {
   task: Task;
@@ -39,14 +41,23 @@ export function TaskMeta({
   hideDue?: boolean;
   /** 计划日已显示在时间列。 */
   hideSchedule?: boolean;
+  calendarDate?: string;
   /** T-15：附件数（0 不显示），来自 store 的 attachmentCounts 映射。 */
   attachmentCount?: number;
 }) {
   const dueDateKey = toLocalDateKey(task.dueAt);
-  const dueLabel = !hideDue && dueDateKey && formatTaskDate(task.dueAt);
+  const dueOnGroupDate = dueDateKey !== null && dueDateKey === calendarDate;
+  const dueLabel =
+    !hideDue &&
+    dueDateKey &&
+    task.dueAt &&
+    (dueOnGroupDate
+      ? formatTimeOfDay(new Date(task.dueAt))
+      : formatTaskDate(task.dueAt));
   const scheduleLabel =
     !hideSchedule &&
     task.scheduledDate !== dueDateKey &&
+    task.scheduledDate !== calendarDate &&
     formatTaskScheduleDate(task.scheduledDate);
   if (
     hideList &&
@@ -78,10 +89,14 @@ export function TaskMeta({
     <div className="task-meta">
       {!hideList && <TaskListLabel list={list} />}
       {dueLabel && (
-        <span className={`due-label ${urgencyClass}`}>
-          <Calendar aria-hidden="true" className="icon-xs" />
+        <time
+          className={`due-label ${urgencyClass}`}
+          dateTime={task.dueAt ?? undefined}
+          aria-label={dueOnGroupDate ? `截止 ${dueLabel}` : undefined}
+        >
+          {!dueOnGroupDate && <Calendar aria-hidden="true" className="icon-xs" />}
           {dueLabel}
-        </span>
+        </time>
       )}
       {scheduleLabel && (
         <span className="due-label">

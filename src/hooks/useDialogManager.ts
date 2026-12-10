@@ -36,7 +36,6 @@ export interface DialogManager {
    */
   settingsPanel: SettingsPanelId | null;
   statsOpen: boolean;
-  batchEditOpen: boolean;
   confirmState: ConfirmState | null;
   recurringDialogOpen: boolean;
   editingRecurringRule: RecurringRule | null;
@@ -49,7 +48,6 @@ export interface DialogManager {
   shortcutsPresence: DialogPresence;
   settingsPresence: DialogPresence;
   statsPresence: DialogPresence;
-  batchEditPresence: DialogPresence;
   confirmPresence: DialogPresence;
   recurringDialogPresence: DialogPresence;
   calendarEventDialogPresence: DialogPresence;
@@ -62,7 +60,6 @@ export interface DialogManager {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setSettingsPanel: Dispatch<SetStateAction<SettingsPanelId | null>>;
   setStatsOpen: Dispatch<SetStateAction<boolean>>;
-  setBatchEditOpen: Dispatch<SetStateAction<boolean>>;
   setConfirmState: Dispatch<SetStateAction<ConfirmState | null>>;
   setRecurringDialogOpen: Dispatch<SetStateAction<boolean>>;
   setEditingRecurringRule: Dispatch<SetStateAction<RecurringRule | null>>;
@@ -95,7 +92,6 @@ export function useDialogManager(): DialogManager {
     null,
   );
   const [statsOpen, setStatsOpen] = useState(false);
-  const [batchEditOpen, setBatchEditOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
   const [editingRecurringRule, setEditingRecurringRule] =
@@ -115,7 +111,6 @@ export function useDialogManager(): DialogManager {
   const shortcutsPresence = usePresence(shortcutsOpen, 280);
   const settingsPresence = usePresence(settingsOpen, 280);
   const statsPresence = usePresence(statsOpen, 280);
-  const batchEditPresence = usePresence(batchEditOpen, 280);
   const confirmPresence = usePresence(confirmState, 280);
   const recurringDialogPresence = usePresence(recurringDialogOpen, 280);
   const calendarEventDialogPresence = usePresence(calendarEventDialogOpen, 280);
@@ -173,7 +168,6 @@ export function useDialogManager(): DialogManager {
     setSettingsOpen(false);
     setSettingsPanel(null);
     setStatsOpen(false);
-    setBatchEditOpen(false);
     setConfirmState(null);
     setRecurringDialogOpen(false);
     setEditingRecurringRule(null);
@@ -192,7 +186,6 @@ export function useDialogManager(): DialogManager {
     settingsOpen,
     settingsPanel,
     statsOpen,
-    batchEditOpen,
     confirmState,
     recurringDialogOpen,
     editingRecurringRule,
@@ -205,7 +198,6 @@ export function useDialogManager(): DialogManager {
     shortcutsPresence,
     settingsPresence,
     statsPresence,
-    batchEditPresence,
     confirmPresence,
     recurringDialogPresence,
     calendarEventDialogPresence,
@@ -218,7 +210,6 @@ export function useDialogManager(): DialogManager {
     setSettingsOpen,
     setSettingsPanel,
     setStatsOpen,
-    setBatchEditOpen,
     setConfirmState,
     setRecurringDialogOpen,
     setEditingRecurringRule,

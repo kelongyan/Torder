@@ -37,10 +37,9 @@ export function TaskCalendar({
               )}
             </h2>
             {group.weekday && (
-              <div className="calendar-date-meta">
-                <span>{group.weekday}</span>
-                {group.isToday && <span className="today-badge">今天</span>}
-              </div>
+              <span className={group.isToday ? "calendar-date-today" : undefined}>
+                {group.isToday ? "今天" : group.weekday}
+              </span>
             )}
           </header>
           <div className="calendar-items">
@@ -50,15 +49,13 @@ export function TaskCalendar({
                 task={task}
                 lists={lists}
                 selected={selectedTaskId === task.id}
-                batchMode={false}
-                batchSelected={false}
                 motionIndex={index}
                 searchQuery={searchQuery}
+                calendarDate={group.weekday ? group.key : undefined}
                 attachmentCount={attachmentCounts[task.id] ?? 0}
                 onOpen={onOpen}
                 onToggle={onToggle}
                 onDelete={onDelete}
-                onToggleBatchSelected={() => undefined}
               />
             ))}
           </div>

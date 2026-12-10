@@ -1188,7 +1188,9 @@
     align-items: safe center;
   }
 
-  .dialog-overlay:focus-within:not(:where(.review-dialog, .task-create-dialog))
+  .dialog-overlay:focus-within:not(
+      :where(.stats-dialog, .review-dialog, .task-create-dialog)
+    )
     .dialog-card {
     max-height: calc(var(--app-viewport-height, 100dvh) - 28px);
   }

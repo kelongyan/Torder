@@ -18,7 +18,7 @@ import logoUrl from "../../assets/torder-logo.png";
 import { layoutOptions } from "../../constants/taskConfig";
 import { usePresence } from "../../hooks/usePresence";
 import type { TaskLayout } from "../../types/database";
-import type { SettingsPanelId, ThemePreference } from "../../types/settings";
+import type { SettingsPanelId } from "../../types/settings";
 import type { SyncStatus } from "../../types/sync";
 import { isMobile } from "../../utils/platform";
 import { HoverFrame } from "../common/HoverFrame";
@@ -30,7 +30,6 @@ export function MainHeader({
   meta,
   taskCount,
   layout,
-  theme,
   showCompleted,
   batchMode,
   onOpenSidebar,
@@ -57,7 +56,6 @@ export function MainHeader({
   meta?: string | ReactNode | null;
   taskCount: number;
   layout: TaskLayout;
-  theme: ThemePreference;
   showCompleted: boolean;
   batchMode: boolean;
   onOpenSidebar?: () => void;
@@ -74,7 +72,7 @@ export function MainHeader({
   onOpenFocus: () => void;
   /** 阶段 C · T-04：每日回顾面板。 */
   onOpenReview: () => void;
-  onToggleBatchMode: () => void;
+  onToggleBatchMode?: () => void;
   syncStatus: SyncStatus | null;
   showLayoutControls?: boolean;
   /** M3.2 移动端滚动折叠：向下滚动内容时整个主 header 收起（顶部滑出），true 表示收起。 */
@@ -195,13 +193,13 @@ export function MainHeader({
             </div>
           )}
 
-          {showLayoutControls && desktop && (
+          {desktop && onToggleBatchMode && (
             <button
               type="button"
               className={`icon-button batch-toggle-btn ${batchMode ? "active" : ""}`}
               onClick={onToggleBatchMode}
               aria-label="批量选择"
-              title="批量选择 (B)"
+              title="回收站批量选择 (B)"
               aria-pressed={batchMode}
             >
               <ListChecks aria-hidden="true" className="menu-icon" />
@@ -241,11 +239,8 @@ export function MainHeader({
               aria-label="切换主题"
               title="切换主题"
             >
-              {theme === "dark" ? (
-                <Sun aria-hidden="true" className="theme-icon sun" />
-              ) : (
-                <Moon aria-hidden="true" className="theme-icon moon" />
-              )}
+              <Sun aria-hidden="true" className="theme-icon sun" />
+              <Moon aria-hidden="true" className="theme-icon moon" />
             </button>
 
             {syncStatus?.configured && (

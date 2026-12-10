@@ -38,6 +38,7 @@ android-test-*.png
 
 # Local-only build artifacts and process snapshots (never commit)
 dist-*/
+src/assets/fonts/local/
 docs/
 AGENTS.md
 CLAUDE.md

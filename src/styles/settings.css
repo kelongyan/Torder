@@ -1514,148 +1514,6 @@
   line-height: 18px;
 }
 
-/* --- 统计洞察 --- */
-.stats-overview {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-}
-
-.stats-metric {
-  display: grid;
-  gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-tertiary);
-  padding: 12px;
-  text-align: center;
-}
-
-.stats-metric span {
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.stats-metric strong {
-  color: var(--text-primary);
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 28px;
-}
-
-.stats-section {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-tertiary);
-  padding: 14px 16px;
-}
-
-.stats-section-title {
-  margin: 0 0 12px;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 20px;
-}
-
-.stats-trend {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.stats-trend-col {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.stats-trend-count {
-  color: var(--text-secondary);
-  font-size: 11px;
-  line-height: 14px;
-}
-
-.stats-trend-bar {
-  width: 70%;
-  min-height: 4px;
-  border-radius: 3px;
-  background: var(--accent);
-  opacity: 0.85;
-  transition: height var(--motion-soft) var(--ease-out);
-}
-
-.stats-trend-created {
-  width: 46%;
-  background: var(--blue);
-  opacity: 0.55;
-}
-
-.stats-trend-done {
-  width: 46%;
-  background: var(--green);
-}
-
-.stats-trend-label {
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 14px;
-}
-
-.stats-bar-row {
-  display: grid;
-  grid-template-columns: 84px 1fr 30px;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.stats-bar-row:last-child {
-  margin-bottom: 0;
-}
-
-.stats-bar-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-.stats-bar-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.stats-bar-track {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--bg-secondary);
-  overflow: hidden;
-}
-
-.stats-bar-fill {
-  height: 100%;
-  border-radius: 4px;
-  opacity: 0.85;
-  transition: width var(--motion-soft) var(--ease-out);
-}
-
-.stats-bar-count {
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 18px;
-  text-align: right;
-}
-
 .dialog-delete-btn {
   width: 100%;
   margin-top: 12px;
@@ -1665,148 +1523,9 @@
    纸面 token 全部来自 widget.css（2026-09-08 收敛：海蓝即 :root 默认，主题块已删）。
    设置里的色样用于辨认材质，纸面与字体的实际效果以桌面便签为准。 */
 
-/* 便签字体：行内预设与可展开的已安装字体预览。 */
-
-.font-picker-current,
-.font-picker-preview-name {
+.settings-dialog-desktop .settings-row-control > .font-picker-select {
+  width: 154px;
   max-width: 100%;
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.font-picker-current {
-  max-width: var(--settings-control-w);
-}
-
-.font-picker-workspace {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  padding: 4px 12px 12px;
-}
-
-.font-picker-browser {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: var(--space-2);
-}
-
-.font-picker-search {
-  display: flex;
-  min-height: var(--control-lg);
-  align-items: center;
-  gap: 8px;
-  border-radius: var(--radius-sm);
-  background: var(--hover);
-  padding: 0 8px;
-}
-
-.font-picker-search:focus-within {
-  background: var(--hover-strong);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-
-.font-picker-search > svg {
-  flex: none;
-  color: var(--text-2);
-}
-
-.font-picker-search input {
-  min-width: 0;
-  min-height: var(--control-md);
-  flex: 1;
-  border: 0;
-  outline: none;
-  background: transparent;
-  padding: 0;
-  color: var(--text-1);
-  font-size: var(--text-base);
-}
-
-.font-picker-search input::placeholder {
-  color: var(--text-2);
-}
-
-.font-picker-list {
-  min-height: 0;
-  max-height: 180px;
-  margin: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0;
-  list-style: none;
-  scrollbar-gutter: stable;
-}
-
-.font-picker-list:empty {
-  display: none;
-}
-
-.font-picker-list .select-option.selected {
-  background: var(--accent-soft);
-}
-
-.font-picker-option-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.font-picker-empty {
-  margin: 0;
-  padding: 8px 0;
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.font-picker-preview {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  justify-items: start;
-  gap: 10px;
-  border-radius: var(--radius-sm);
-  background: var(--hover);
-  padding: 10px 12px;
-}
-
-.font-picker-sample {
-  max-width: 100%;
-  color: var(--text-1);
-  font-size: 19px;
-  line-height: 28px;
-  overflow-wrap: anywhere;
-}
-
-.font-picker-sample p {
-  margin: 0;
-}
-
-.font-picker-sample span {
-  color: var(--text-2);
-  font-size: var(--text-base);
-}
-
-.font-picker-preview > .btn-primary {
-  justify-self: end;
-}
-
-@media (max-width: 720px) {
-  .settings-dialog-desktop .settings-font-presets,
-  .font-picker-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-dialog-desktop .settings-font-presets .settings-row-control {
-    width: 100%;
-    justify-self: stretch;
-  }
 }
 
 /* 便签主题色样跟随当前磨砂浓度。 */
@@ -2281,6 +2000,25 @@
 .license-list {
   padding: 16px;
   overflow: auto;
+}
+
+.license-font-notice {
+  margin-top: var(--space-2);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+}
+
+.license-font-notice summary {
+  color: var(--accent-hover);
+  cursor: pointer;
+}
+
+.license-font-notice pre {
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .license-note {

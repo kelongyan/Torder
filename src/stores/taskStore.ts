@@ -130,7 +130,12 @@ export const useTaskStore = create<TaskState>()(
       error: null,
 
       setScope: async (scope) => {
-        set({ scope, selectedTaskId: null, batchSelectedIds: [] });
+        set({
+          scope,
+          selectedTaskId: null,
+          batchMode: false,
+          batchSelectedIds: [],
+        });
         if (!get().initialized) {
           await get().loadTasks();
           return;
@@ -200,6 +205,7 @@ export const useTaskStore = create<TaskState>()(
           showCompleted: next.showCompleted,
           layout: next.layout ?? state.layout,
           selectedTaskId: null,
+          batchMode: false,
           batchSelectedIds: [],
           tasks: deriveTasks({
             ...state,

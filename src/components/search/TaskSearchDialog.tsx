@@ -132,9 +132,8 @@ export function TaskSearchDialog({
                         {list && (
                           <span className="task-search-result-list">
                             <span
-                              style={{
-                                background: list.color ?? "var(--accent)",
-                              }}
+                              className="list-color-mark"
+                              style={{ color: list.color ?? "var(--accent)" }}
                             />
                             {list.name}
                           </span>

@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 import { BarChart3 } from "lucide-react";
 import { DialogShell } from "./DialogShell";
+import { TaskActivityTrend, type TaskActivityDay } from "./TaskActivityTrend";
 import type { PresencePhase } from "../../hooks/usePresence";
 import { priorityCopy } from "../../constants/taskConfig";
 import { DEFAULT_LIST_COLOR } from "../../constants/listConfig";
 import { toLocalDateKey } from "../../utils/taskDates";
+import { localDateKey } from "../../services/taskQuery";
 import type { RecurringRule, Task, TaskList } from "../../types/database";
-
-const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
 
 export function StatsDialog({
   tasks,
@@ -26,170 +26,127 @@ export function StatsDialog({
     () => buildStats(tasks, lists, recurringRules),
     [lists, recurringRules, tasks],
   );
-  // 两组柱（新增 / 完成）共用同一归一化基数，避免相对高度误导
-  const maxTrend = Math.max(
-    1,
-    ...stats.trend.map((item) => item.created),
-    ...stats.trend.map((item) => item.count),
-  );
-  const maxBar = Math.max(
-    1,
-    ...stats.priorityBars.map((item) => item.count),
-    ...stats.listBars.map((item) => item.count),
-  );
+  const taskCounts = [
+    { label: "总任务", value: stats.total },
+    { label: "待办", value: stats.todo },
+    { label: "已完成", value: stats.done },
+  ];
+  const activityMetrics = [
+    { label: "本周完成", value: stats.weekDone },
+    { label: "连续完成", value: `${stats.streak} 天` },
+    { label: "逾期率", value: `${stats.overdueRate}%` },
+    { label: "循环完成", value: `${stats.recurringRate}%` },
+  ];
 
   return (
     <DialogShell
       title="统计洞察"
       icon={BarChart3}
-      width="560px"
+      width="720px"
       presence={presence}
+      overlayClassName="stats-dialog"
       onClose={onClose}
     >
       <div className="dialog-form">
-        <div className="stats-overview">
-          <div className="stats-metric">
-            <span>总任务</span>
-            <strong>{stats.total}</strong>
+        <section className="stats-summary" aria-label="任务总览">
+          <div className="stats-completion">
+            <div className="stats-completion-heading">
+              <h3>完成率</h3>
+              <strong>{stats.rate}%</strong>
+            </div>
+            <div
+              className="stats-bar-track stats-completion-track"
+              aria-hidden="true"
+            >
+              <span style={{ width: `${stats.rate}%` }} />
+            </div>
+            <dl className="stats-task-counts">
+              {taskCounts.map(({ label, value }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <div className="stats-metric">
-            <span>待办</span>
-            <strong>{stats.todo}</strong>
-          </div>
-          <div className="stats-metric">
-            <span>已完成</span>
-            <strong>{stats.done}</strong>
-          </div>
-          <div className="stats-metric">
-            <span>完成率</span>
-            <strong>{stats.rate}%</strong>
-          </div>
-          <div className="stats-metric">
-            <span>本周完成</span>
-            <strong>{stats.weekDone}</strong>
-          </div>
-          <div className="stats-metric">
-            <span>连续完成</span>
-            <strong>{stats.streak}天</strong>
-          </div>
-          <div className="stats-metric">
-            <span>逾期率</span>
-            <strong>{stats.overdueRate}%</strong>
-          </div>
-          <div className="stats-metric">
-            <span>循环完成</span>
-            <strong>{stats.recurringRate}%</strong>
-          </div>
-        </div>
-
-        <section className="stats-section">
-          <h3 className="stats-section-title">最近 7 天新增 / 完成</h3>
-          <div className="stats-trend">
-            {stats.trend.map((item) => (
-              <div key={item.label} className="stats-trend-col">
-                <span className="stats-trend-count">
-                  {item.created > 0 || item.count > 0
-                    ? `${item.created}/${item.count}`
-                    : ""}
-                </span>
-                <div
-                  className="stats-trend-bar stats-trend-created"
-                  style={{
-                    height: `${Math.max(
-                      4,
-                      Math.round((item.created / maxTrend) * 64),
-                    )}px`,
-                  }}
-                />
-                <div
-                  className="stats-trend-bar stats-trend-done"
-                  style={{
-                    height: `${Math.max(
-                      4,
-                      Math.round((item.count / maxTrend) * 64),
-                    )}px`,
-                  }}
-                />
-                <span className="stats-trend-label">{item.label}</span>
+          <dl className="stats-activity-metrics">
+            {activityMetrics.map(({ label, value }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
               </div>
             ))}
-          </div>
+          </dl>
         </section>
 
-        <section className="stats-section">
-          <h3 className="stats-section-title">优先级分布</h3>
-          {stats.priorityBars.map((item) => (
-            <div key={item.label} className="stats-bar-row">
-              <span className="stats-bar-label">
-                <span
-                  className="stats-bar-dot"
-                  style={{ background: item.color }}
-                />
-                {item.label}
-              </span>
-              <div className="stats-bar-track">
-                <div
-                  className="stats-bar-fill"
-                  style={{
-                    width: `${Math.round((item.count / maxBar) * 100)}%`,
-                    background: item.color,
-                  }}
-                />
-              </div>
-              <span className="stats-bar-count">{item.count}</span>
-            </div>
-          ))}
-        </section>
+        <TaskActivityTrend title="最近 7 天" days={stats.trend} />
 
-        <section className="stats-section">
-          <h3 className="stats-section-title">清单分布</h3>
-          {stats.listBars.map((item) => (
-            <div key={item.id} className="stats-bar-row">
-              <span className="stats-bar-label">
-                <span
-                  className="stats-bar-dot"
-                  style={{ background: item.color }}
-                />
-                {item.name}
-              </span>
-              <div className="stats-bar-track">
-                <div
-                  className="stats-bar-fill"
-                  style={{
-                    width: `${Math.round((item.count / maxBar) * 100)}%`,
-                    background: item.color,
-                  }}
-                />
-              </div>
-              <span className="stats-bar-count">{item.count}</span>
-            </div>
-          ))}
-        </section>
+        <div className="stats-breakdown">
+          <section aria-label="优先级分布">
+            <h3>优先级分布</h3>
+            <ul className="stats-priorities">
+              {stats.priorityBars.map((item) => (
+                <li key={item.label}>
+                  <span>{item.label}</span>
+                  <span className="stats-bar-track" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${(item.count / Math.max(1, stats.total)) * 100}%`,
+                        background: item.color,
+                      }}
+                    />
+                  </span>
+                  <strong>{item.count}</strong>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-        <section className="stats-section">
-          <h3 className="stats-section-title">清单完成率</h3>
-          {stats.listRates.map((item) => (
-            <div key={item.id} className="stats-bar-row">
-              <span className="stats-bar-label">
-                <span
-                  className="stats-bar-dot"
-                  style={{ background: item.color }}
-                />
-                {item.name}
-              </span>
-              <div className="stats-bar-track">
-                <div
-                  className="stats-bar-fill"
-                  style={{
-                    width: `${item.rate}%`,
-                    background: item.color,
-                  }}
-                />
-              </div>
-              <span className="stats-bar-count">{item.rate}%</span>
-            </div>
-          ))}
-        </section>
+          <section>
+            <h3>清单概况</h3>
+            {stats.listRows.length > 0 ? (
+              <table className="stats-lists" aria-label="清单概况">
+                <thead>
+                  <tr>
+                    <th scope="col">清单</th>
+                    <th scope="col">任务数</th>
+                    <th scope="col">完成率</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.listRows.map((item) => (
+                    <tr key={item.id}>
+                      <th scope="row">
+                        <span className="stats-list-label">
+                          <span
+                            aria-hidden="true"
+                            className="stats-list-dot list-color-mark"
+                            style={{ color: item.color }}
+                          />
+                          <span title={item.name}>{item.name}</span>
+                        </span>
+                      </th>
+                      <td>{item.count}</td>
+                      <td>
+                        <div className="stats-list-rate">
+                          <span className="stats-bar-track" aria-hidden="true">
+                            <span
+                              className="list-color-mark"
+                              style={{ width: `${item.rate}%`, color: item.color }}
+                            />
+                          </span>
+                          <span>{item.rate}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="insight-empty">暂无清单</p>
+            )}
+          </section>
+        </div>
       </div>
 
       <footer className="dialog-footer">
@@ -240,12 +197,12 @@ function buildStats(
         : 100
       : Math.round((recurringDone / recurringTasks.length) * 100);
 
-  const trend: Array<{ label: string; count: number; created: number }> = [];
+  const trend: TaskActivityDay[] = [];
   for (let offset = 6; offset >= 0; offset -= 1) {
-    const date = new Date();
+    const date = new Date(today);
     date.setDate(date.getDate() - offset);
     const key = localDateKey(date);
-    const count = active.filter(
+    const completed = active.filter(
       (task) =>
         task.status === "done" && toLocalDateKey(task.completedAt) === key,
     ).length;
@@ -253,8 +210,9 @@ function buildStats(
       (task) => toLocalDateKey(task.createdAt) === key,
     ).length;
     trend.push({
-      label: offset === 0 ? "今天" : weekdays[date.getDay()],
-      count,
+      key,
+      label: offset === 0 ? "今天" : `${date.getMonth() + 1}/${date.getDate()}`,
+      completed,
       created,
     });
   }
@@ -265,19 +223,14 @@ function buildStats(
     count: active.filter((task) => task.priority === priority).length,
   }));
 
-  const listBars = lists.map((list) => ({
-    id: list.id,
-    name: list.name,
-    color: list.color ?? DEFAULT_LIST_COLOR,
-    count: active.filter((task) => task.listId === list.id).length,
-  }));
-  const listRates = lists.map((list) => {
+  const listRows = lists.map((list) => {
     const listTasks = active.filter((task) => task.listId === list.id);
     const listDone = listTasks.filter((task) => task.status === "done").length;
     return {
       id: list.id,
       name: list.name,
       color: list.color ?? DEFAULT_LIST_COLOR,
+      count: listTasks.length,
       rate:
         listTasks.length === 0
           ? 0
@@ -296,8 +249,7 @@ function buildStats(
     recurringRate,
     trend,
     priorityBars,
-    listBars,
-    listRates,
+    listRows,
   };
 }
 
@@ -329,8 +281,4 @@ function completionStreak(tasks: Task[]): number {
     date.setDate(date.getDate() - 1);
   }
   return streak;
-}
-
-function localDateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
 import {
   ArrowLeft,
   Bell,
@@ -55,7 +55,7 @@ const settingsPanels = [
   {
     id: "appearance",
     title: "外观",
-    description: "应用主题与强调色",
+    description: "应用主题、强调色与字体",
     icon: Palette,
     keywords: "主题 深色 浅色 强调色 颜色 便签",
   },
@@ -161,7 +161,7 @@ export function SettingsDialog({
   onActivePanelChange: (panel: SettingsPanel | null) => void;
   onClose: () => void;
   onAutoBackupChange: (enabled: boolean) => void;
-  onSettingsChange: (settings: AppSettings) => void;
+  onSettingsChange: Dispatch<SetStateAction<AppSettings>>;
   onSyncAutoEnabledChange: (enabled: boolean) => void;
   onSyncWifiOnlyChange: (enabled: boolean) => void;
   onSyncStatusChange: (status: SyncStatus) => void;

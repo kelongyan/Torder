@@ -1,5 +1,11 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import {
+  defaultNoteFont,
+  embeddedFontStack,
+  isEmbeddedFont,
+  type EmbeddedFontId,
+} from "../utils/embeddedFonts";
 
 /**
  * 便签外观（个性化）领域：类型、归一化守卫、DOM 应用、启动缓存与跨窗口广播。
@@ -41,32 +47,6 @@ export const noteThemeOptions: ReadonlyArray<{
   { id: "frost", name: "浅色磨砂" },
 ];
 
-export const noteFontIds = ["handwriting", "sans", "system"] as const;
-/** 内置预设字体（固定三项）。 */
-export type NoteFontPresetId = (typeof noteFontIds)[number];
-
-/**
- * 便签字体标识。
- *
- * 从「固定枚举」放宽为「预设 ∪ 任意系统字体家族名」：用户可在下拉里选电脑上
- * 装的任何字体（`list_system_fonts` 枚举出的家族名，如「微软雅黑」）。系统字体
- * 直接作 CSS `font-family` 值使用——浏览器能解析系统字体，**不需要**读字体字节。
- *
- * 历史 `custom`（用户导入字体文件）已于 2026-09-22 移除；旧值在
- * `normalizeAppearance` 里回退到 `handwriting`（见那里的注释）。
- */
-export type NoteFontId = NoteFontPresetId | (string & {});
-
-/** 字体展示名（设置界面的预设分组）。id 须与 fontStackFor 的分支一一对应。 */
-export const noteFontOptions: ReadonlyArray<{
-  id: NoteFontPresetId;
-  name: string;
-}> = [
-  { id: "handwriting", name: "手写体" },
-  { id: "sans", name: "无衬线" },
-  { id: "system", name: "系统字体" },
-];
-
 /** 磨砂透明度区间（UI 用百分数 15–100 展示）。
  *  2026-11-02 从 30% 下调到 15%：30–100 在双层面板叠加后观感差异被压缩（issue #13）。
  *  下限仍保留非零 alpha；如 Release 透明像素白合成复现，回退到 0.2。 */
@@ -87,7 +67,7 @@ export interface WidgetAppearance {
    *  驱动 Rust set_widget_glass 的 Acrylic tint alpha 与 CSS --note-glass-alpha
    *  （纸面渐变 alpha 化）。 */
   noteGlassOpacity: number;
-  noteFont: NoteFontId;
+  noteFont: EmbeddedFontId;
   noteFontSize: number;
   /** 纸面白点纹理 */
   noteTexture: boolean;
@@ -111,27 +91,6 @@ export function isNoteThemeId(value: unknown): value is NoteThemeId {
   return (
     typeof value === "string" &&
     (noteThemeIds as readonly string[]).includes(value)
-  );
-}
-
-/** 是否为内置预设字体 id（非预设值一律按「系统字体家族名」处理）。 */
-export function isNoteFontPresetId(value: unknown): value is NoteFontPresetId {
-  return (
-    typeof value === "string" &&
-    (noteFontIds as readonly string[]).includes(value)
-  );
-}
-
-/**
- * 字体字段守卫。
- *
- * 从「白名单枚举」放宽为「非空字符串即合法」：字体名来自系统枚举，无法预先穷举。
- * 保留约束两点——必须是字符串、必须非空（空串会让 `font-family: ""` 整条 CSS
- * 失效，比回退默认更糟）。长度上限防脏数据把 CSS 变量撑爆。
- */
-export function isNoteFontId(value: unknown): value is NoteFontId {
-  return (
-    typeof value === "string" && value.trim().length > 0 && value.length <= 256
   );
 }
 
@@ -183,47 +142,10 @@ export function normalizeAppearance(parsed: unknown): WidgetAppearance {
   };
 }
 
-/**
- * 外观字段 → CSS font-family 栈。默认值须与 widget.css 的 `--font-note` 一致。
- *
- * 预设走固定分支；其余值（系统字体家族名）按字面家族名使用并追加 UI 字体兜底——
- * 用户可能选了某个装在不同机器上不一定存在的字体，兜底保证不会掉到浏览器默认
- * serif（那会让便签排版崩掉）。
- */
-export function fontStackFor(font: NoteFontId): string {
-  switch (font) {
-    case "handwriting":
-      return `"Torder Note", var(--font-ui)`;
-    case "sans":
-      return `var(--font-ui)`;
-    case "system":
-      return `"Source Han Sans SC", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif`;
-    default:
-      // 系统字体家族名：必须引号包裹（家族名常含空格/中文，裸写会被当作
-      // 多个标识符），内部引号与反斜杠按 CSS 字符串规则转义。
-      return `"${escapeCssFontFamily(font)}", var(--font-ui)`;
-  }
-}
-
-/**
- * 解析持久化的 `noteFont` 值。
- *
- * `custom`（用户导入字体）已于 2026-09-22 移除，但老用户的设置里可能还留着它：
- * 直接透传会让便签落到 `"custom"` 这个不存在的家族名上（视觉上退回 var(--font-ui)，
- * 设置面板还会显示一个点不到的选项）。这里显式回退到 `handwriting`——
- * 那是该功能引入前的默认值，也是移除后最接近的语义。
- */
-function parseNoteFont(value: unknown): NoteFontId {
-  if (value === "custom") return "handwriting";
-  return isNoteFontId(value) ? value : "handwriting";
-}
-
-/** CSS 字符串内的转义：反斜杠与引号需转义，换行类字符直接剔除。 */
-function escapeCssFontFamily(name: string): string {
-  return name
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/[\r\n]/g, "");
+function parseNoteFont(value: unknown): EmbeddedFontId {
+  if (isEmbeddedFont(value)) return value;
+  if (value === "sans" || value === "system") return "gen-shin-gothic";
+  return defaultNoteFont;
 }
 
 /**
@@ -259,7 +181,10 @@ export function applyWidgetAppearance(appearance: WidgetAppearance): void {
     String(appearance.noteGlassOpacity),
   );
   root.style.setProperty("--note-fs", `${appearance.noteFontSize}px`);
-  root.style.setProperty("--font-note", fontStackFor(appearance.noteFont));
+  root.style.setProperty(
+    "--font-note",
+    embeddedFontStack(parseNoteFont(appearance.noteFont)),
+  );
   root.classList.toggle("note-no-texture", !appearance.noteTexture);
   root.classList.toggle("note-no-rules", !appearance.noteRules);
   root.classList.toggle("note-no-pin", !appearance.notePin);
@@ -270,24 +195,6 @@ export function applyWidgetAppearance(appearance: WidgetAppearance): void {
       alpha: appearance.noteGlassOpacity,
       light: appearance.noteTheme === "frost",
     }).catch(() => undefined);
-  }
-}
-
-/**
- * 枚举系统已安装字体家族名，供便签字体下拉选择。
- *
- * 家族名直接作为 CSS `font-family` 值使用，**不需要**读字体字节
- * （浏览器自己解析系统字体）。
- *
- * 浏览器 mock 没有系统字体枚举能力，返回空表让 UI 退化为「只有预设」，
- * 与 mock 环境其它能力缺失时的处理一致。
- */
-export async function listSystemFonts(): Promise<string[]> {
-  if (!isTauri()) return [];
-  try {
-    return await invoke<string[]>("list_system_fonts");
-  } catch {
-    return [];
   }
 }
 

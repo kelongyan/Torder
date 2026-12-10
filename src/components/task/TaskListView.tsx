@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Trash2 } from "lucide-react";
 import type { Task, TaskList, TaskScope } from "../../types/database";
 import {
   useAnimatedTasks,
@@ -29,6 +29,7 @@ export function TaskListView({
   trashFiltered,
   attachmentCounts = {},
   moveCompletedImmediately = true,
+  treeLines = false,
   onOpenCreateDialog,
   onOpen,
   onToggle,
@@ -36,11 +37,8 @@ export function TaskListView({
   onRestore,
   onPermanentDelete,
   onToggleBatchSelected,
-  onBatchComplete,
-  onBatchDelete,
   onBatchRestore,
   onBatchPermanentDelete,
-  onBatchEdit,
   onExitBatch,
   onEmptyTrash,
   onExitTrash,
@@ -62,6 +60,8 @@ export function TaskListView({
   attachmentCounts?: Record<string, number>;
   /** T-10 甲组：关闭时刚打勾的事项暂留原位，不立刻跳到「已完成」段。 */
   moveCompletedImmediately?: boolean;
+  /** 时间轴树线与流光动画（设置键 `taskTreeLines`，默认关闭）。 */
+  treeLines?: boolean;
   /** T-12：空工作区引导的主动作（打开新建事项弹窗）。 */
   onOpenCreateDialog?: () => void;
   onOpen: (task: Task) => void;
@@ -70,16 +70,14 @@ export function TaskListView({
   onRestore: (task: Task) => void;
   onPermanentDelete: (task: Task) => void;
   onToggleBatchSelected: (id: string) => void;
-  onBatchComplete: () => void;
-  onBatchDelete: () => void;
   onBatchRestore: () => void;
   onBatchPermanentDelete: () => void;
-  onBatchEdit: () => void;
   onExitBatch: () => void;
   onEmptyTrash: () => void;
   onExitTrash: () => void;
 }) {
   const deletedView = scope.kind === "view" && scope.view === "deleted";
+  const selectingTrash = deletedView && batchMode;
   const todayView = scope.kind === "view" && scope.view === "today";
   const sharedHover = todayView && !isMobile();
   const [completionFeedback, setCompletionFeedback] = useState(
@@ -232,8 +230,7 @@ export function TaskListView({
         task={task}
         lists={lists}
         selected={task.id === selectedTaskId}
-        batchMode={batchMode}
-        batchSelected={batchSelectedIds.includes(task.id)}
+        batchSelected={selectingTrash && batchSelectedIds.includes(task.id)}
         leaving={leaving}
         motionIndex={index}
         searchQuery={searchQuery}
@@ -250,7 +247,7 @@ export function TaskListView({
         onDelete={onDelete}
         onRestore={onRestore}
         onPermanentDelete={onPermanentDelete}
-        onToggleBatchSelected={onToggleBatchSelected}
+        onToggleBatchSelected={selectingTrash ? onToggleBatchSelected : undefined}
       />
     );
   }
@@ -303,13 +300,13 @@ export function TaskListView({
 
   return (
     <div
-      className={`list-container${deletedView ? " trash-list" : ""}${batchMode ? " batching" : ""}${sharedHover ? " hover-frame-host" : ""}`}
+      className={`list-container${deletedView ? " trash-list" : ""}${selectingTrash ? " batching" : ""}${sharedHover ? " hover-frame-host" : ""}`}
     >
-      {batchMode && (
-        <div className="batch-bar">
-          <span>已选 {batchSelectedIds.length} 项</span>
-          {deletedView ? (
-            <>
+      {deletedView ? (
+        <>
+          {selectingTrash && (
+            <div className="batch-bar">
+              <span>已选 {batchSelectedIds.length} 项</span>
               <button
                 type="button"
                 onClick={onBatchRestore}
@@ -326,42 +323,11 @@ export function TaskListView({
                 <Trash2 aria-hidden="true" className="icon-sm" />
                 永久删除
               </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={onBatchComplete}
-                disabled={batchSelectedIds.length === 0}
-              >
-                <Check aria-hidden="true" className="icon-sm" />
-                完成
+              <button type="button" onClick={onExitBatch}>
+                退出
               </button>
-              <button
-                type="button"
-                onClick={onBatchEdit}
-                disabled={batchSelectedIds.length === 0}
-              >
-                <Pencil aria-hidden="true" className="icon-sm" />
-                编辑
-              </button>
-              <button
-                type="button"
-                onClick={onBatchDelete}
-                disabled={batchSelectedIds.length === 0}
-              >
-                <Trash2 aria-hidden="true" className="icon-sm" />
-                删除
-              </button>
-            </>
+            </div>
           )}
-          <button type="button" onClick={onExitBatch}>
-            退出
-          </button>
-        </div>
-      )}
-      {deletedView ? (
-        <>
           <div className="trash-toolbar">
             <div className="trash-summary">
               <strong>
@@ -394,18 +360,16 @@ export function TaskListView({
           completedItems={completedToday}
           lists={lists}
           selectedTaskId={selectedTaskId}
-          batchMode={batchMode}
-          batchSelectedIds={batchSelectedIds}
           searchQuery={searchQuery}
           onOpen={onOpen}
           onToggle={onToggle}
           onDelete={onDelete}
-          onToggleBatchSelected={onToggleBatchSelected}
         />
       ) : (
         <TaskDateTimeline
           items={activeTasks}
           completedItems={completedTasks}
+          treeLines={treeLines}
           renderRow={renderRow}
         />
       )}

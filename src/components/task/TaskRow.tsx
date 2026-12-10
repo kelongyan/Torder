@@ -26,14 +26,14 @@ export function TaskRow({
   task,
   lists,
   selected,
-  batchMode,
-  batchSelected,
+  batchSelected = false,
   leaving = false,
   motionIndex = 0,
   searchQuery,
   deleted = false,
   timeGutter,
   timelineDate,
+  calendarDate,
   onCompletionFeedbackEnd,
   attachmentCount = 0,
   onOpen,
@@ -46,8 +46,7 @@ export function TaskRow({
   task: Task;
   lists: TaskList[];
   selected: boolean;
-  batchMode: boolean;
-  batchSelected: boolean;
+  batchSelected?: boolean;
   leaving?: boolean;
   motionIndex?: number;
   searchQuery: string;
@@ -57,6 +56,8 @@ export function TaskRow({
   timeGutter?: string;
   /** 桌面日期时间线。null 为无日期，保留一列宽度。 */
   timelineDate?: TaskTimelineDate | null;
+  /** 日历列表的分组日期已在组标题显示。 */
+  calendarDate?: string;
   onCompletionFeedbackEnd?: () => void;
   /** T-15：附件数（0 不显示），App 层从 store.attachmentCounts 查表。 */
   attachmentCount?: number;
@@ -65,7 +66,8 @@ export function TaskRow({
   onDelete: (task: Task) => void;
   onRestore?: (task: Task) => void;
   onPermanentDelete?: (task: Task) => void;
-  onToggleBatchSelected: (id: string) => void;
+  /** 仅在回收站的批量选择模式传入。 */
+  onToggleBatchSelected?: (id: string) => void;
 }) {
   const completed = task.status === "done";
   const list = lists.find((item) => item.id === task.listId) ?? null;
@@ -89,7 +91,7 @@ export function TaskRow({
     swipeClass: "is-swiping",
     threshold: 88,
     onAction: (direction) => {
-      if (deleted || batchMode) return;
+      if (deleted) return;
       if (direction === "left") {
         navigator.vibrate?.(12);
         onToggle(task);
@@ -100,10 +102,6 @@ export function TaskRow({
     },
   });
 
-  function handleRowClick() {
-    if (batchMode) onToggleBatchSelected(task.id);
-  }
-
   return (
     <article
       ref={swipeRef}
@@ -113,7 +111,9 @@ export function TaskRow({
         onCompletionFeedbackEnd ? "is-completing" : ""
       }`}
       style={{ "--item-index": motionIndex } as CSSProperties}
-      onClick={handleRowClick}
+      onClick={
+        onToggleBatchSelected ? () => onToggleBatchSelected(task.id) : undefined
+      }
       onAnimationEnd={
         onCompletionFeedbackEnd &&
         ((event) => {
@@ -128,7 +128,7 @@ export function TaskRow({
     >
       {timeGutter && <span className="task-time">{timeGutter}</span>}
 
-      {batchMode ? (
+      {onToggleBatchSelected ? (
         <button
           type="button"
           className={`batch-check ${batchSelected ? "checked" : ""}`}
@@ -199,6 +199,7 @@ export function TaskRow({
           hideList={timeline}
           hideDue={Boolean(timeGutter) || timelineDate?.kind === "due"}
           hideSchedule={timelineDate?.kind === "plan"}
+          calendarDate={calendarDate}
           attachmentCount={attachmentCount}
         />
       </div>
@@ -212,7 +213,7 @@ export function TaskRow({
         </>
       )}
 
-      {!batchMode && (
+      {!onToggleBatchSelected && (
         <div className="task-actions">
           {!deleted && (
             <button

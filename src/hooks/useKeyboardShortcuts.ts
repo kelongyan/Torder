@@ -6,7 +6,7 @@ import { toggleSidebarCollapsed } from "./useSidebarCollapsed";
 interface KeyboardShortcutsHandlers {
   onOpenCreateDialog: () => void;
   onOpenShortcuts: () => void;
-  onToggleBatchMode: () => void;
+  onToggleBatchMode?: () => void;
   onOpenSearch: () => void;
   onEscape: () => void;
 }
@@ -60,8 +60,14 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      // 无修饰的 B 才是批量模式（Ctrl B 已被侧栏折叠占用）
-      if (key === "b" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (
+        onToggleBatchMode &&
+        key === "b" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
         event.preventDefault();
         onToggleBatchMode();
         return;

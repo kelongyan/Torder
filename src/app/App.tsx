@@ -4,6 +4,7 @@ import { AlertCircle, Plus, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { applyAccentPreference, applyThemePreference } from "../utils/theme";
+import { applyUiFont, cacheUiFont, readCachedUiFont } from "../utils/embeddedFonts";
 import { saveAppSetting } from "../services/settingsService";
 import {
   checkForUpdate,
@@ -72,7 +73,6 @@ import { notifyFocusFinished } from "../services/focusService";
 import { sendNotice } from "../services/noticeService";
 import { localDateKey } from "../services/taskQuery";
 import { overdueShiftPatches } from "../utils/taskStats";
-import { BatchEditDialog } from "../components/dialog/BatchEditDialog";
 import { ShortcutsDialog } from "../components/dialog/ShortcutsDialog";
 import { ToastHost } from "../components/common/ToastHost";
 import { WindowTitleBar } from "../components/layout/WindowTitleBar";
@@ -113,7 +113,10 @@ type ViewTransitionDocument = Document & {
 
 function App() {
   const [lists, setLists] = useState<TaskList[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(defaultAppSettings);
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    ...defaultAppSettings,
+    uiFont: readCachedUiFont(),
+  }));
   const [appError, setAppError] = useState<string | null>(null);
   const [autoBackup, setAutoBackup] = useState(false);
   const [syncAutoEnabled, setSyncAutoEnabled] = useState(true);
@@ -159,7 +162,6 @@ function App() {
     shortcutsPresence,
     settingsPresence,
     statsPresence,
-    batchEditPresence,
     confirmPresence,
     recurringDialogPresence,
     calendarEventDialogPresence,
@@ -170,7 +172,6 @@ function App() {
     setShortcutsOpen,
     setSettingsOpen,
     setStatsOpen,
-    setBatchEditOpen,
     setConfirmState,
     setRecurringDialogOpen,
     setEditingRecurringRule,
@@ -452,6 +453,8 @@ function App() {
   }, [lists, scope, settings.defaultListId]);
   const deletedViewActive =
     !recurringViewActive && scope.kind === "view" && scope.view === "deleted";
+  const toggleTrashBatchMode =
+    deletedViewActive && !searchViewActive ? toggleBatchMode : undefined;
   const effectiveLayout = deletedViewActive ? "list" : layout;
   // 清单页头（ProjectHeader）在 list scope 下渲染标题/统计/进度条，主头部标题隐藏，
   // 避免同屏出现两个清单名。渲染条件必须与下方 ProjectHeader 的 JSX 判断保持一致。
@@ -638,10 +641,6 @@ function App() {
       setStatsOpen(false);
       return true;
     }
-    if (dialog.batchEditOpen) {
-      setBatchEditOpen(false);
-      return true;
-    }
     if (dialog.shortcutsOpen) {
       setShortcutsOpen(false);
       return true;
@@ -712,7 +711,6 @@ function App() {
     tagManagerOpen,
     selectedTask,
     selectTask,
-    setBatchEditOpen,
     setCalendarEventDialogOpen,
     setConfirmState,
     setCreateOpen,
@@ -736,7 +734,6 @@ function App() {
     // 移动端设置二级面板算独立一层，系统返回才会先退回分类列表
     (mobile && dialog.settingsOpen && dialog.settingsPanel ? 1 : 0) +
     (dialog.statsOpen ? 1 : 0) +
-    (dialog.batchEditOpen ? 1 : 0) +
     (dialog.shortcutsOpen ? 1 : 0) +
     (dialog.createOpen ? 1 : 0) +
     (dialog.listDialogOpen || dialog.editingList ? 1 : 0) +
@@ -951,7 +948,7 @@ function App() {
   useKeyboardShortcuts({
     onOpenCreateDialog: openTaskCreateDialog,
     onOpenShortcuts: handleOpenShortcuts,
-    onToggleBatchMode: toggleBatchMode,
+    onToggleBatchMode: toggleTrashBatchMode,
     onOpenSearch: openTaskSearch,
     onEscape: closeEverything,
   });
@@ -959,6 +956,11 @@ function App() {
   useEffect(() => applyThemePreference(settings.theme), [settings.theme]);
   // T-09：强调色与主题同一帧应用，保证切换时无中间态
   useEffect(() => applyAccentPreference(settings.accent), [settings.accent]);
+  useEffect(() => {
+    if (!document.documentElement.hasAttribute("data-desktop-main")) return;
+    applyUiFont(settings.uiFont);
+    cacheUiFont(settings.uiFont);
+  }, [settings.uiFont]);
   // 专注免打扰开关注入 focusStore：状态切换由 store 写 focusDndUntil KV，
   // Rust notifier 轮询读取抑制；专注运行中切换开关立即生效/解除。
   useEffect(
@@ -1133,7 +1135,7 @@ function App() {
 
   async function handleThemeToggle() {
     const nextTheme: ThemePreference =
-      settings.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     await saveAppSetting("theme", nextTheme);
     const applyNextTheme = () => {
       const dark = nextTheme === "dark";
@@ -1235,20 +1237,16 @@ function App() {
       pushToast,
     });
 
-  // P1-05：任务/批量动作已提取到 useTaskActions。
+  // P1-05：删除和回收站动作已提取到 useTaskActions。
   const {
     requestDeleteTask,
     handleRestoreTask,
     requestPermanentDeleteTask,
     requestEmptyTrash,
-    requestBatchDelete,
-    handleBatchComplete,
     handleBatchRestore,
     requestBatchPermanentDelete,
-    handleBatchUpdate,
   } = useTaskActions({
     tasks,
-    allTasks,
     batchSelectedIds,
     setConfirmState,
     pushToast,
@@ -1360,7 +1358,6 @@ function App() {
                   searchViewActive ? searchMatchingTasks.length : tasks.length
                 }
                 layout={effectiveLayout}
-                theme={settings.theme}
                 showCompleted={showCompleted}
                 batchMode={batchMode}
                 onOpenSidebar={openMobileSidebar}
@@ -1376,7 +1373,7 @@ function App() {
                 onOpenStats={openStatsDialog}
                 onOpenFocus={() => setFocusOpen(true)}
                 onOpenReview={() => setReviewOpen(true)}
-                onToggleBatchMode={toggleBatchMode}
+                onToggleBatchMode={toggleTrashBatchMode}
                 syncStatus={syncStatus}
                 showLayoutControls={
                   !searchViewActive &&
@@ -1420,8 +1417,6 @@ function App() {
                       lists={lists}
                       loading={loading}
                       selectedTaskId={selectedTaskId}
-                      batchMode={batchMode}
-                      batchSelectedIds={batchSelectedIds}
                       attachmentCounts={attachmentCounts}
                       onOpenTask={(task) => selectTask(task.id)}
                       onToggleTask={(task) => void handleToggleTask(task)}
@@ -1430,7 +1425,6 @@ function App() {
                       onPermanentDeleteTask={(task) =>
                         void requestPermanentDeleteTask(task)
                       }
-                      onToggleBatchSelected={toggleBatchSelected}
                       onExitSearch={exitSearchResults}
                       onOpenCreateDialog={(initialTitle) =>
                         openTaskCreateDialog("", initialTitle)
@@ -1470,6 +1464,7 @@ function App() {
                       moveCompletedImmediately={
                         settings.moveCompletedImmediately
                       }
+                      treeLines={settings.taskTreeLines}
                       onOpenCreateDialog={() => openTaskCreateDialog()}
                       onOpen={(task) => selectTask(task.id)}
                       onToggle={(task) => void handleToggleTask(task)}
@@ -1477,11 +1472,8 @@ function App() {
                       onRestore={(task) => void handleRestoreTask(task)}
                       onPermanentDelete={requestPermanentDeleteTask}
                       onToggleBatchSelected={toggleBatchSelected}
-                      onBatchComplete={() => void handleBatchComplete()}
-                      onBatchDelete={requestBatchDelete}
                       onBatchRestore={() => void handleBatchRestore()}
                       onBatchPermanentDelete={requestBatchPermanentDelete}
-                      onBatchEdit={() => setBatchEditOpen(true)}
                       onExitBatch={clearBatchSelection}
                       onEmptyTrash={requestEmptyTrash}
                       onExitTrash={() =>
@@ -1540,7 +1532,6 @@ function App() {
               </section>
               {!createPresence.rendered &&
                 !selectedTask &&
-                !batchMode &&
                 !recurringViewActive &&
                 !deletedViewActive &&
                 !mobile && (
@@ -1734,16 +1725,6 @@ function App() {
           presence={savedViewPresence.phase}
           onClose={() => setSavedViewDialogOpen(false)}
           onSubmit={handleSaveSavedView}
-        />
-      )}
-
-      {batchEditPresence.rendered && (
-        <BatchEditDialog
-          lists={lists}
-          count={batchSelectedIds.length}
-          presence={batchEditPresence.phase}
-          onClose={() => setBatchEditOpen(false)}
-          onSubmit={(patch) => void handleBatchUpdate(patch)}
         />
       )}
 

@@ -59,8 +59,8 @@ export function ProjectHeader({
           <span className="project-progress-value">{percent}%</span>
           <span className="project-progress-track">
             <span
-              className="project-progress-fill"
-              style={{ width: `${ratio * 100}%`, backgroundColor: accentColor }}
+              className="project-progress-fill list-color-mark"
+              style={{ width: `${ratio * 100}%`, color: accentColor }}
             />
           </span>
         </div>

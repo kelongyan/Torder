@@ -20,29 +20,23 @@ export function TaskTodayAgenda({
   completedItems = [],
   lists,
   selectedTaskId,
-  batchMode,
-  batchSelectedIds,
   searchQuery,
   attachmentCounts = {},
   onOpen,
   onToggle,
   onDelete,
-  onToggleBatchSelected,
 }: {
   items: AnimatedTask[];
   /** D4 今日已完成段：App 层从 allTasks 筛「completedAt 在今天」的任务传入。 */
   completedItems?: Task[];
   lists: TaskList[];
   selectedTaskId: string | null;
-  batchMode: boolean;
-  batchSelectedIds: string[];
   searchQuery: string;
   /** T-15：`task_id -> 附件数` 映射（App 层透传）。 */
   attachmentCounts?: Record<string, number>;
   onOpen: (task: Task) => void;
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
-  onToggleBatchSelected: (id: string) => void;
 }) {
   const now = useNowMinute();
   const todayKey = toLocalDateKey(now.toISOString());
@@ -85,8 +79,6 @@ export function TaskTodayAgenda({
         task={task}
         lists={lists}
         selected={task.id === selectedTaskId}
-        batchMode={batchMode}
-        batchSelected={batchSelectedIds.includes(task.id)}
         leaving={leaving}
         motionIndex={motionIndex}
         searchQuery={searchQuery}
@@ -95,7 +87,6 @@ export function TaskTodayAgenda({
         onOpen={onOpen}
         onToggle={onToggle}
         onDelete={onDelete}
-        onToggleBatchSelected={onToggleBatchSelected}
       />
     );
   }
@@ -163,15 +154,12 @@ export function TaskTodayAgenda({
               task={task}
               lists={lists}
               selected={task.id === selectedTaskId}
-              batchMode={batchMode}
-              batchSelected={batchSelectedIds.includes(task.id)}
               motionIndex={index}
               searchQuery={searchQuery}
               attachmentCount={attachmentCounts[task.id] ?? 0}
               onOpen={onOpen}
               onToggle={onToggle}
               onDelete={onDelete}
-              onToggleBatchSelected={onToggleBatchSelected}
             />
           ))}
         </Fragment>

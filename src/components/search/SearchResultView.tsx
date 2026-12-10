@@ -27,15 +27,12 @@ export function SearchResultView({
   lists,
   loading,
   selectedTaskId,
-  batchMode,
-  batchSelectedIds,
   attachmentCounts = {},
   onOpenTask,
   onToggleTask,
   onDeleteTask,
   onRestoreTask,
   onPermanentDeleteTask,
-  onToggleBatchSelected,
   onExitSearch,
   onOpenCreateDialog,
   onSaveAsView,
@@ -45,15 +42,12 @@ export function SearchResultView({
   lists: TaskList[];
   loading: boolean;
   selectedTaskId: string | null;
-  batchMode: boolean;
-  batchSelectedIds: string[];
   attachmentCounts?: Record<string, number>;
   onOpenTask: (task: Task) => void;
   onToggleTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
   onRestoreTask?: (task: Task) => void;
   onPermanentDeleteTask?: (task: Task) => void;
-  onToggleBatchSelected?: (id: string) => void;
   onExitSearch: () => void;
   onOpenCreateDialog?: (initialTitle?: string) => void;
   onSaveAsView?: () => void;
@@ -94,9 +88,7 @@ export function SearchResultView({
   }
 
   return (
-    <div
-      className={`list-container search-view-container ${batchMode ? "batching" : ""}`}
-    >
+    <div className="list-container search-view-container">
       {/* 搜索结果页头条 */}
       <header className="search-result-header">
         <div className="search-header-meta">
@@ -205,8 +197,8 @@ export function SearchResultView({
                       )}
                     </span>
                     <span
-                      className="search-group-dot"
-                      style={{ backgroundColor: group.color }}
+                      className="search-group-dot list-color-mark"
+                      style={{ color: group.color }}
                       aria-hidden="true"
                     />
                     <span className="search-group-title">{group.listName}</span>
@@ -230,8 +222,6 @@ export function SearchResultView({
                             task={task}
                             lists={lists}
                             selected={task.id === selectedTaskId}
-                            batchMode={batchMode}
-                            batchSelected={batchSelectedIds.includes(task.id)}
                             motionIndex={index}
                             searchQuery={query}
                             attachmentCount={attachmentCounts[task.id] ?? 0}
@@ -240,9 +230,6 @@ export function SearchResultView({
                             onDelete={onDeleteTask}
                             onRestore={onRestoreTask}
                             onPermanentDelete={onPermanentDeleteTask}
-                            onToggleBatchSelected={
-                              onToggleBatchSelected ?? (() => undefined)
-                            }
                           />
                           {/* 如果 note 命中了关键词，额外渲染描述摘要预览 */}
                           {noteSnippet && (
