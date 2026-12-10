@@ -170,6 +170,7 @@ pub fn run() {
             runtime::scheduler::start(app.handle().clone(), database.clone());
             app.manage(database);
             app.manage(sync::SyncRuntime::default());
+            app.manage(commands::app::UpdateDownloadRuntime::default());
             runtime::notifier::start_notifier(app.handle().clone(), database_path);
             #[cfg(desktop)]
             reconcile_launch_at_startup(app.handle());
@@ -213,6 +214,7 @@ pub fn run() {
             commands::app::fetch_update_manifest,
             commands::app::fetch_text,
             commands::app::download_update_file,
+            commands::app::cancel_update_download,
             commands::app::launch_installer_and_exit,
             commands::database::get_database_status,
             commands::focus::notify_focus_finished,

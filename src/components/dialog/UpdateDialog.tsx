@@ -1,310 +1,404 @@
-import { useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRight,
-  ArrowUpCircle,
-  CheckCircle2,
+  Check,
+  ChevronDown,
   Download,
   ExternalLink,
-  RefreshCw,
-  Sparkles,
   X,
 } from "lucide-react";
-import type { PresencePhase } from "../../hooks/usePresence";
+import { usePresence, type PresencePhase } from "../../hooks/usePresence";
 import { ReleaseNotes } from "../common/ReleaseNotes";
 import {
   downloadUpdate,
   launchInstallerAndExit,
   openDownloadPage,
-  type DownloadProgress,
+  type DownloadEvent,
+  type DownloadResult,
 } from "../../services/appService";
 import type { UpdateInfo } from "../../types/settings";
-import type { ToastKind } from "../../types/ui";
+import { normalizeError } from "../../utils/normalizeError";
 
-type UpdateStep = "ready" | "downloading" | "ready_to_install" | "error";
+type Installer = Extract<DownloadResult, { status: "ready" }>;
+type UpdateState =
+  | DownloadEvent
+  | { phase: "available" | "cancelling" | "cancelled" }
+  | { phase: "ready" | "launching"; installer: Installer }
+  | { phase: "downloadFailed"; message: string }
+  | { phase: "installFailed"; message: string; installer: Installer };
+
+const phaseLabels = {
+  available: "发现新版本",
+  connecting: "正在连接更新源",
+  downloading: "正在下载更新",
+  verifying: "正在校验安装包",
+  cancelling: "正在取消下载",
+  cancelled: "下载已取消",
+  ready: "安装包已就绪",
+  launching: "正在打开安装程序",
+  downloadFailed: "下载更新失败",
+  installFailed: "打开安装程序失败",
+} satisfies Record<UpdateState["phase"], string>;
 
 function formatBytes(bytes: number): string {
-  if (bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${Math.floor(bytes)} B`;
   const units = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  const val = bytes / Math.pow(1024, i);
-  return `${val.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-function formatSpeed(bps: number): string {
-  if (bps <= 0) return "0 B/s";
-  return `${formatBytes(bps)}/s`;
+  const i = Math.min(
+    units.length - 1,
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+  );
+  return `${(bytes / 1024 ** i).toFixed(1)} ${units[i]}`;
 }
 
 export function UpdateDialog({
+  open,
   updateInfo,
   currentVersion,
-  presence,
   onClose,
-  onToast,
 }: {
-  updateInfo: UpdateInfo | null;
+  open: boolean;
+  updateInfo: UpdateInfo;
   currentVersion: string;
-  presence: PresencePhase;
   onClose: () => void;
-  onToast?: (message: string, kind: ToastKind) => void;
 }) {
-  const [step, setStep] = useState<UpdateStep>("ready");
-  const [progress, setProgress] = useState<DownloadProgress>({
-    downloadedBytes: 0,
-    totalBytes: 0,
-    percentage: 0,
-    speedBps: 0,
-  });
-  const [installerPath, setInstallerPath] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const cancelRef = useRef(false);
+  const presence = usePresence(open, 160);
+  const [state, setState] = useState<UpdateState>({ phase: "available" });
+  const operation = useRef<AbortController | "install" | null>(null);
 
-  // 当外部换了更新信息，重置内部状态
-  const [prevVersion, setPrevVersion] = useState(updateInfo?.latestVersion);
-  if (updateInfo?.latestVersion !== prevVersion) {
-    setPrevVersion(updateInfo?.latestVersion);
-    setStep("ready");
-    setProgress({
-      downloadedBytes: 0,
-      totalBytes: 0,
-      percentage: 0,
-      speedBps: 0,
-    });
-    setInstallerPath(null);
-    setErrorMsg(null);
-  }
+  useEffect(
+    () => () => {
+      if (operation.current instanceof AbortController)
+        operation.current.abort();
+    },
+    [],
+  );
 
-  if (!updateInfo) return null;
-
-  async function handleStartDownload() {
-    if (!updateInfo) return;
-    cancelRef.current = false;
-    setStep("downloading");
-    setErrorMsg(null);
-
+  async function startDownload() {
+    if (operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setState({ phase: "connecting" });
     try {
-      const path = await downloadUpdate(
+      const result = await downloadUpdate(
         updateInfo.downloadUrl,
         updateInfo.sha256,
-        (p) => {
-          if (!cancelRef.current) {
-            setProgress(p);
-          }
-        },
+        controller.signal,
+        setState,
       );
-
-      if (cancelRef.current) return;
-      setInstallerPath(path);
-      setStep("ready_to_install");
-      onToast?.("更新包已就绪，可立即安装并重启", "success");
-    } catch (err) {
-      if (cancelRef.current) return;
-      setStep("error");
-      setErrorMsg(String(err));
-      onToast?.(`下载更新失败: ${String(err)}`, "error");
+      setState(
+        result.status === "ready"
+          ? { phase: "ready", installer: result }
+          : { phase: "cancelled" },
+      );
+    } catch (error) {
+      setState({ phase: "downloadFailed", message: normalizeError(error) });
+    } finally {
+      operation.current = null;
     }
   }
 
-  function handleCancelDownload() {
-    cancelRef.current = true;
-    setStep("ready");
-    onToast?.("已取消下载更新", "info");
+  function cancelDownload() {
+    const controller = operation.current;
+    if (!(controller instanceof AbortController) || controller.signal.aborted)
+      return;
+    setState({ phase: "cancelling" });
+    controller.abort();
   }
 
-  async function handleInstallAndRestart() {
-    if (!installerPath) return;
+  async function installUpdate() {
+    if (
+      operation.current ||
+      (state.phase !== "ready" && state.phase !== "installFailed")
+    )
+      return;
+    const { installer } = state;
+    operation.current = "install";
+    setState({ phase: "launching", installer });
     try {
-      await launchInstallerAndExit(installerPath);
-    } catch (err) {
-      onToast?.(`启动安装程序失败: ${String(err)}`, "error");
+      await launchInstallerAndExit(installer.installerPath);
+      setState({ phase: "ready", installer });
+      onClose();
+    } catch (error) {
+      setState({
+        phase: "installFailed",
+        installer,
+        message: normalizeError(error),
+      });
+    } finally {
+      operation.current = null;
     }
   }
 
   return (
-    <div
-      className={`dialog-overlay ${presence === "exit" ? "is-exiting" : "is-entering"}`}
-      role="presentation"
+    presence.rendered && (
+      <UpdateWindow
+        updateInfo={updateInfo}
+        currentVersion={currentVersion}
+        state={state}
+        presence={presence.phase}
+        onClose={onClose}
+        onDownload={() => void startDownload()}
+        onCancelDownload={cancelDownload}
+        onInstall={() => void installUpdate()}
+      />
+    )
+  );
+}
+
+function UpdateWindow({
+  updateInfo,
+  currentVersion,
+  state,
+  presence,
+  onClose,
+  onDownload,
+  onCancelDownload,
+  onInstall,
+}: {
+  updateInfo: UpdateInfo;
+  currentVersion: string;
+  state: UpdateState;
+  presence: PresencePhase;
+  onClose: () => void;
+  onDownload: () => void;
+  onCancelDownload: () => void;
+  onInstall: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  const [browserError, setBrowserError] = useState<string | null>(null);
+  const [readyOnOpen] = useState(() => state.phase === "ready");
+  const phase = state.phase;
+  const transferring =
+    phase === "connecting" || phase === "downloading" || phase === "verifying";
+  const downloading = transferring || phase === "cancelling";
+  const installing = phase === "launching";
+  const inert = presence === "exit";
+  const canClose = !downloading && !installing && !inert;
+  const canInstall = phase === "ready" || phase === "installFailed";
+  const failed =
+    state.phase === "downloadFailed" || state.phase === "installFailed";
+  const verified = state.phase === "ready" && state.installer.verified;
+  const total = state.phase === "downloading" ? state.totalBytes : 0;
+  const percentage =
+    state.phase === "downloading" && total > 0
+      ? Math.min(100, (state.downloadedBytes / total) * 100)
+      : undefined;
+  const errorMessage = failed ? state.message : browserError;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    titleRef.current?.focus({ preventScroll: true });
+    return () => dialog.close();
+  }, []);
+
+  async function openInBrowser() {
+    setBrowserError(null);
+    try {
+      await openDownloadPage(updateInfo.downloadUrl);
+    } catch (error) {
+      setBrowserError(normalizeError(error));
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className={`dialog-card update-dialog-card ${inert ? "is-exiting" : "is-entering"}`}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (canClose) onClose();
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
     >
-      <section
-        className="dialog-card update-dialog-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="软件更新"
-      >
-        <header className="dialog-header">
-          <span className="dialog-icon update-dialog-icon">
-            <Sparkles aria-hidden="true" />
-          </span>
-          <div>
-            <h2>发现新版本</h2>
-            <div className="update-version-hero">
-              <span className="update-version-chip is-current">
-                v{currentVersion}
-              </span>
-              <ArrowRight size={12} aria-hidden="true" className="update-version-arrow" />
-              <span className="update-version-chip is-latest">
-                v{updateInfo.latestVersion}
-              </span>
-              <span className="update-version-badge">最新版</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            disabled={step === "downloading"}
-            onClick={onClose}
-            aria-label="关闭"
+      <header className="dialog-header update-dialog-header">
+        <div>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1}>
+            软件更新
+          </h2>
+          <div
+            className="update-version-line"
+            aria-label={`从 v${currentVersion} 更新至 v${updateInfo.latestVersion}`}
           >
-            <X aria-hidden="true" />
-          </button>
-        </header>
+            <span>v{currentVersion}</span>
+            <ArrowRight aria-hidden="true" className="icon-xs" />
+            <strong>v{updateInfo.latestVersion}</strong>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="icon-button"
+          disabled={!canClose}
+          aria-label="关闭"
+          onClick={onClose}
+        >
+          <X aria-hidden="true" />
+        </button>
+      </header>
 
-        <div className="dialog-body update-dialog-body">
-          {step === "ready" && updateInfo.notes && (
-            <div className="update-notes-section">
-              <span className="update-section-label">更新内容</span>
-              <ReleaseNotes markdown={updateInfo.notes} />
+      <div className="update-dialog-body">
+        <div className="update-state" data-phase={phase}>
+          <div className="update-state-heading">
+            <div role="status" className="update-state-label">
+              {verified && (
+                <Check
+                  className={`update-verified-icon${readyOnOpen ? "" : " is-confirming"}`}
+                  aria-hidden="true"
+                />
+              )}
+              {phaseLabels[phase]}
             </div>
-          )}
-
-          {step === "downloading" && (
-            <div className="update-progress-card">
-              <div className="update-progress-head">
-                <span className="update-progress-title">
-                  正在下载更新安装包…
-                </span>
-                <span className="update-progress-percent">
-                  {progress.percentage.toFixed(0)}%
-                </span>
-              </div>
-              <div className="update-progress-bar-wrap">
+            {percentage !== undefined && (
+              <span className="update-progress-number" aria-hidden="true">
+                {Math.floor(percentage)}%
+              </span>
+            )}
+          </div>
+          <div className="update-track-slot">
+            {transferring && (
+              <div
+                className="update-progress-track"
+                role="progressbar"
+                aria-label="下载进度"
+                aria-valuenow={
+                  phase === "verifying"
+                    ? 100
+                    : percentage === undefined
+                      ? undefined
+                      : Math.floor(percentage)
+                }
+              >
                 <div
-                  className="update-progress-bar-fill"
+                  className="update-progress-fill"
+                  data-indeterminate={
+                    phase !== "verifying" && percentage === undefined
+                  }
                   style={{
-                    width: `${Math.min(100, Math.max(0, progress.percentage))}%`,
+                    transform:
+                      phase === "verifying"
+                        ? "scaleX(1)"
+                        : percentage === undefined
+                          ? undefined
+                          : `scaleX(${percentage / 100})`,
                   }}
                 />
               </div>
-              <div className="update-progress-foot">
+            )}
+          </div>
+          <div className="update-state-detail">
+            {state.phase === "downloading" && (
+              <>
                 <span>
-                  {formatBytes(progress.downloadedBytes)}
-                  {progress.totalBytes > 0 &&
-                    ` / ${formatBytes(progress.totalBytes)}`}
+                  {total > 0
+                    ? `${formatBytes(state.downloadedBytes)} / ${formatBytes(total)}`
+                    : `已下载 ${formatBytes(state.downloadedBytes)}`}
                 </span>
-                <span>{formatSpeed(progress.speedBps)}</span>
-              </div>
-            </div>
-          )}
-
-          {step === "ready_to_install" && (
-            <div className="update-status-banner success">
-              <CheckCircle2 size={16} />
+                {state.speedBps > 0 && (
+                  <span>{formatBytes(state.speedBps)}/s</span>
+                )}
+              </>
+            )}
+            {phase === "available" && <span>下载完成后可选择安装时间</span>}
+            {phase === "cancelled" && <span>可以重新下载安装包</span>}
+            {phase === "ready" && (
               <span>
-                安装包下载完毕并通过完整性校验，点击下方按钮立即安装并重启。
+                {verified ? "校验通过" : "安装包未校验"} · 安装时会关闭今序
               </span>
-            </div>
-          )}
-
-          {step === "error" && (
-            <div className="update-status-banner danger">
+            )}
+            {phase === "launching" && (
+              <span>接下来由 Windows 安装程序继续</span>
+            )}
+            {phase === "downloadFailed" && (
               <span>
-                {errorMsg || "下载过程中遇到网络问题，请重试或通过浏览器下载。"}
+                {state.message.includes("校验失败")
+                  ? "安装包校验失败，请重新下载"
+                  : "可重试下载，或通过浏览器下载"}
               </span>
-            </div>
-          )}
+            )}
+            {phase === "installFailed" && (
+              <span>可以使用已下载的安装包重试</span>
+            )}
+            {errorMessage && (
+              <details className="update-details update-error-details">
+                <summary>
+                  {failed ? "查看原因" : "未能打开浏览器"}
+                  <ChevronDown aria-hidden="true" className="icon-xs" />
+                </summary>
+                <p>{errorMessage}</p>
+              </details>
+            )}
+          </div>
         </div>
 
-        <footer className="dialog-footer update-dialog-footer">
-          <div className="update-footer-left">
+        {updateInfo.notes && (
+          <details className="update-details" open>
+            <summary>
+              更新说明
+              <ChevronDown aria-hidden="true" className="icon-xs" />
+            </summary>
+            <ReleaseNotes
+              markdown={updateInfo.notes}
+              className="update-release-notes"
+            />
+          </details>
+        )}
+      </div>
+
+      <footer className="update-dialog-footer">
+        <button
+          type="button"
+          className="update-link-btn"
+          disabled={downloading || installing || inert}
+          onClick={() => void openInBrowser()}
+        >
+          <ExternalLink size={12} aria-hidden="true" />
+          浏览器下载
+        </button>
+        <div className="update-footer-actions">
+          {downloading ? (
             <button
               type="button"
-              className="update-link-btn"
-              onClick={() => void openDownloadPage(updateInfo.downloadUrl)}
+              className="btn-secondary"
+              aria-disabled={phase === "cancelling"}
+              onClick={onCancelDownload}
             >
-              <ExternalLink size={12} />
-              <span>浏览器下载</span>
+              取消下载
             </button>
-          </div>
-
-          <div className="update-footer-actions">
-            {step === "ready" && (
-              <>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={onClose}
-                >
-                  稍后提醒
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => void handleStartDownload()}
-                >
-                  <Download size={14} />
-                  <span>立即更新</span>
-                </button>
-              </>
-            )}
-
-            {step === "downloading" && (
-              <>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={handleCancelDownload}
-                >
-                  取消
-                </button>
-                <button type="button" className="btn-primary" disabled>
-                  <RefreshCw size={14} className="is-spinning" />
-                  <span>下载中…</span>
-                </button>
-              </>
-            )}
-
-            {step === "ready_to_install" && (
-              <>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={onClose}
-                >
-                  稍后安装
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => void handleInstallAndRestart()}
-                >
-                  <ArrowUpCircle size={14} />
-                  <span>立即安装并重启</span>
-                </button>
-              </>
-            )}
-
-            {step === "error" && (
-              <>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={onClose}
-                >
-                  关闭
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => void handleStartDownload()}
-                >
-                  <RefreshCw size={14} />
-                  <span>重试下载</span>
-                </button>
-              </>
-            )}
-          </div>
-        </footer>
-      </section>
-    </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={!canClose}
+                onClick={onClose}
+              >
+                {canInstall || installing ? "稍后安装" : "稍后"}
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={installing || inert}
+                onClick={canInstall ? onInstall : onDownload}
+              >
+                {!canInstall && !installing && (
+                  <Download aria-hidden="true" className="icon-xs" />
+                )}
+                {phase === "installFailed"
+                  ? "重试安装"
+                  : canInstall || installing
+                    ? "安装更新"
+                    : phase === "downloadFailed"
+                      ? "重试下载"
+                      : "下载更新"}
+              </button>
+            </>
+          )}
+        </div>
+      </footer>
+    </dialog>
   );
 }

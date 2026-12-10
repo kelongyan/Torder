@@ -1,4 +1,12 @@
 use serde::Serialize;
+use std::{
+    future::{poll_fn, Future},
+    path::{Path, PathBuf},
+    pin::{pin, Pin},
+    sync::Mutex,
+    task::Poll,
+};
+use tokio::sync::oneshot;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -221,33 +229,165 @@ pub async fn fetch_text(url: String) -> Result<String, String> {
     Ok(text)
 }
 
+#[derive(Default)]
+pub struct UpdateDownloadRuntime {
+    active: Mutex<Option<ActiveDownload>>,
+}
+
+struct ActiveDownload {
+    id: u32,
+    cancel: Option<oneshot::Sender<()>>,
+}
+
+struct DownloadLease<'a>(&'a UpdateDownloadRuntime);
+
+impl Drop for DownloadLease<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.0.active.lock() {
+            *active = None;
+        }
+    }
+}
+
+impl UpdateDownloadRuntime {
+    fn begin(&self, id: u32) -> Result<(DownloadLease<'_>, oneshot::Receiver<()>), String> {
+        let mut active = self.active.lock().map_err(|e| e.to_string())?;
+        if active.is_some() {
+            return Err("已有更新下载正在进行".to_string());
+        }
+        let (cancel, receiver) = oneshot::channel();
+        *active = Some(ActiveDownload {
+            id,
+            cancel: Some(cancel),
+        });
+        Ok((DownloadLease(self), receiver))
+    }
+
+    fn cancel(&self, id: u32) -> Result<(), String> {
+        let mut active = self.active.lock().map_err(|e| e.to_string())?;
+        if let Some(download) = active.as_mut().filter(|download| download.id == id) {
+            if let Some(cancel) = download.cancel.take() {
+                let _ = cancel.send(());
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DownloadProgress {
-    pub downloaded_bytes: u64,
-    pub total_bytes: u64,
-    pub percentage: f64,
-    pub speed_bps: u64,
+#[serde(
+    tag = "phase",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum DownloadEvent {
+    Connecting,
+    Downloading {
+        downloaded_bytes: u64,
+        total_bytes: u64,
+        speed_bps: u64,
+    },
+    Verifying,
+}
+
+#[derive(Serialize)]
+#[serde(
+    tag = "status",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum DownloadResult {
+    Ready {
+        installer_path: String,
+        verified: bool,
+    },
+    Cancelled,
+}
+
+struct PartialInstaller(PathBuf);
+
+impl Drop for PartialInstaller {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[tauri::command]
+pub fn cancel_update_download(
+    request_id: u32,
+    runtime: tauri::State<'_, UpdateDownloadRuntime>,
+) -> Result<(), String> {
+    runtime.cancel(request_id)
 }
 
 #[tauri::command]
 pub async fn download_update_file(
+    request_id: u32,
     url: String,
     expected_sha256: Option<String>,
-    on_progress: tauri::ipc::Channel<DownloadProgress>,
-) -> Result<String, String> {
-    use std::io::Write;
-    use sha2::{Digest, Sha256};
-
+    on_progress: tauri::ipc::Channel<DownloadEvent>,
+    runtime: tauri::State<'_, UpdateDownloadRuntime>,
+) -> Result<DownloadResult, String> {
     if !url.starts_with("https://") {
         return Err("下载地址不合法（仅支持 HTTPS）".to_string());
     }
 
-    let clients = update_clients("Torder-App-Updater", None, &url)?;
+    let (_lease, cancel) = runtime.begin(request_id)?;
+    let report = |event| {
+        let _ = on_progress.send(event);
+    };
+    report(DownloadEvent::Connecting);
+    let temp_dir = std::env::temp_dir().join("torder-updates");
+    interrupt_download(cancel, async {
+        let client_url = url.clone();
+        let clients = tauri::async_runtime::spawn_blocking(move || {
+            update_clients("Torder-App-Updater", None, &client_url)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+        download_installer(
+            &clients,
+            &url,
+            expected_sha256.as_deref(),
+            &temp_dir,
+            report,
+        )
+        .await
+    })
+    .await
+}
+
+async fn interrupt_download(
+    mut cancel: oneshot::Receiver<()>,
+    work: impl Future<Output = Result<DownloadResult, String>>,
+) -> Result<DownloadResult, String> {
+    let mut work = pin!(work);
+    poll_fn(|cx| {
+        if Pin::new(&mut cancel).poll(cx).is_ready() {
+            return Poll::Ready(Ok(DownloadResult::Cancelled));
+        }
+        work.as_mut().poll(cx)
+    })
+    .await
+}
+
+async fn download_installer(
+    clients: &[(String, reqwest::Client)],
+    url: &str,
+    expected_sha256: Option<&str>,
+    temp_dir: &Path,
+    report: impl Fn(DownloadEvent),
+) -> Result<DownloadResult, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+
     let mut failures: Vec<String> = Vec::new();
 
-    'attempts: for (label, client) in &clients {
-        let mut response = match client.get(&url).send().await {
+    'attempts: for (index, (label, client)) in clients.iter().enumerate() {
+        if index > 0 {
+            report(DownloadEvent::Connecting);
+        }
+        let mut response = match client.get(url).send().await {
             Ok(response) => response,
             Err(error) => {
                 failures.push(format!("[{}] {}", label, error_chain(&error)));
@@ -262,24 +402,23 @@ pub async fn download_update_file(
 
         let total_bytes = response.content_length().unwrap_or(0);
 
-        let temp_dir = std::env::temp_dir().join("torder-updates");
-        std::fs::create_dir_all(&temp_dir).map_err(|e| format!("创建临时目录失败：{}", e))?;
-
-        let file_name = url
-            .split('/')
-            .last()
-            .and_then(|name| name.split('?').next())
-            .filter(|name| name.ends_with(".exe"))
-            .unwrap_or("Torder_update_setup.exe");
-
-        let target_path = temp_dir.join(file_name);
-        let mut file = std::fs::File::create(&target_path)
+        std::fs::create_dir_all(temp_dir).map_err(|e| format!("创建临时目录失败：{}", e))?;
+        let partial_path = temp_dir.join(format!("Torder-update-{}.part", uuid::Uuid::new_v4()));
+        let file = std::fs::File::create_new(&partial_path)
             .map_err(|e| format!("创建更新文件失败：{}", e))?;
+        let partial = PartialInstaller(partial_path);
+        // 先释放文件句柄，再由 PartialInstaller 清理取消或失败留下的文件。
+        let mut file = file;
 
-        let mut hasher = Sha256::new();
+        let mut hasher = expected_sha256.map(|_| Sha256::new());
         let mut downloaded_bytes: u64 = 0;
         let start_time = std::time::Instant::now();
-        let mut last_emit = std::time::Instant::now();
+        let mut last_emit = start_time;
+        report(DownloadEvent::Downloading {
+            downloaded_bytes,
+            total_bytes,
+            speed_bps: 0,
+        });
 
         loop {
             let chunk = match response.chunk().await {
@@ -291,11 +430,16 @@ pub async fn download_update_file(
                     continue 'attempts;
                 }
             };
-            file.write_all(&chunk).map_err(|e| format!("写入文件失败：{}", e))?;
-            hasher.update(&chunk);
+            file.write_all(&chunk)
+                .map_err(|e| format!("写入文件失败：{}", e))?;
+            if let Some(hasher) = &mut hasher {
+                hasher.update(&chunk);
+            }
             downloaded_bytes += chunk.len() as u64;
 
-            if last_emit.elapsed().as_millis() >= 80 || (total_bytes > 0 && downloaded_bytes >= total_bytes) {
+            if last_emit.elapsed().as_millis() >= 80
+                || (total_bytes > 0 && downloaded_bytes >= total_bytes)
+            {
                 last_emit = std::time::Instant::now();
                 let elapsed_secs = start_time.elapsed().as_secs_f64();
                 let speed_bps = if elapsed_secs > 0.0 {
@@ -303,37 +447,32 @@ pub async fn download_update_file(
                 } else {
                     0
                 };
-                let percentage = if total_bytes > 0 {
-                    ((downloaded_bytes as f64 / total_bytes as f64) * 100.0).min(100.0)
-                } else {
-                    0.0
-                };
-                let _ = on_progress.send(DownloadProgress {
+                report(DownloadEvent::Downloading {
                     downloaded_bytes,
                     total_bytes,
-                    percentage,
                     speed_bps,
                 });
             }
         }
 
         file.flush().map_err(|e| format!("同步文件失败：{}", e))?;
+        drop(file);
 
-        if let Some(expected) = expected_sha256 {
+        if let (Some(expected), Some(hasher)) = (expected_sha256, hasher) {
+            report(DownloadEvent::Verifying);
             let actual_hash = format!("{:x}", hasher.finalize());
             if !actual_hash.eq_ignore_ascii_case(expected.trim()) {
-                let _ = std::fs::remove_file(&target_path);
-                return Err(format!(
-                    "安装包完整性校验失败（SHA256 不匹配）：计算值 {}，预期值 {}",
-                    actual_hash, expected
-                ));
+                return Err("安装包完整性校验失败（SHA-256 不匹配）".to_string());
             }
         }
 
-        return target_path
-            .to_str()
-            .map(|s| s.to_string())
-            .ok_or_else(|| "安装包路径转换失败".to_string());
+        let target_path = partial.0.with_extension("exe");
+        let installer_path = target_path.to_str().ok_or("安装包路径转换失败")?.to_owned();
+        std::fs::rename(&partial.0, &target_path).map_err(|e| format!("保存安装包失败：{}", e))?;
+        return Ok(DownloadResult::Ready {
+            installer_path,
+            verified: expected_sha256.is_some(),
+        });
     }
 
     Err(format!(
@@ -373,15 +512,20 @@ fn spawn_installer_with_retry(path: &std::path::Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn launch_installer_and_exit(app: tauri::AppHandle, installer_path: String) -> Result<(), String> {
-    let path = std::path::Path::new(&installer_path);
+pub async fn launch_installer_and_exit(
+    app: tauri::AppHandle,
+    installer_path: String,
+) -> Result<(), String> {
+    let path = PathBuf::from(installer_path);
     if !path.exists() {
         return Err("安装包文件不存在".to_string());
     }
 
     #[cfg(target_os = "windows")]
     {
-        spawn_installer_with_retry(path)?;
+        tauri::async_runtime::spawn_blocking(move || spawn_installer_with_retry(&path))
+            .await
+            .map_err(|error| error.to_string())??;
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -393,4 +537,136 @@ pub fn launch_installer_and_exit(app: tauri::AppHandle, installer_path: String) 
 
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        sync::mpsc,
+        thread,
+        time::Duration,
+    };
+
+    const SAMPLE: &[u8] = b"Torder installer test bytes";
+
+    fn serve_installer(stall: bool) -> (String, mpsc::Sender<()>, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/update.exe", listener.local_addr().unwrap());
+        let (stop, release) = mpsc::channel();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut request = BufReader::new(&stream);
+            let mut line = String::new();
+            while request.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                line.clear();
+            }
+            let length = if stall {
+                SAMPLE.len() * 2
+            } else {
+                SAMPLE.len()
+            };
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            if stall {
+                thread::sleep(Duration::from_millis(130));
+            }
+            stream.write_all(SAMPLE).unwrap();
+            if stall {
+                let _ = release.recv_timeout(Duration::from_secs(5));
+            }
+        });
+        (url, stop, server)
+    }
+
+    fn test_client() -> Vec<(String, reqwest::Client)> {
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(4))
+            .build()
+            .unwrap();
+        vec![("loopback".into(), client)]
+    }
+
+    #[test]
+    fn cancelling_a_stream_removes_the_partial_file_and_allows_retry() {
+        let (url, stop, server) = serve_installer(true);
+        let directory =
+            std::env::temp_dir().join(format!("torder-cancel-test-{}", uuid::Uuid::new_v4()));
+        let runtime = UpdateDownloadRuntime::default();
+        let (lease, cancel) = runtime.begin(1).unwrap();
+        assert!(runtime.begin(2).is_err());
+        runtime.cancel(2).unwrap();
+
+        let result = tauri::async_runtime::block_on(async {
+            interrupt_download(
+                cancel,
+                download_installer(&test_client(), &url, None, &directory, |event| {
+                    if let DownloadEvent::Downloading {
+                        downloaded_bytes, ..
+                    } = event
+                    {
+                        if downloaded_bytes > 0 {
+                            assert!(std::fs::read_dir(&directory).unwrap().next().is_some());
+                            runtime.cancel(1).unwrap();
+                        }
+                    }
+                }),
+            )
+            .await
+        });
+        let _ = stop.send(());
+        server.join().unwrap();
+        assert!(matches!(result.unwrap(), DownloadResult::Cancelled));
+        std::fs::remove_dir(directory).unwrap();
+        drop(lease);
+        assert!(runtime.begin(2).is_ok());
+    }
+
+    #[test]
+    fn only_a_matching_hash_marks_an_installer_verified() {
+        let expected = format!("{:x}", Sha256::digest(SAMPLE));
+        for hash in [None, Some(expected.as_str()), Some("wrong hash")] {
+            let (url, _, server) = serve_installer(false);
+            let directory =
+                std::env::temp_dir().join(format!("torder-verify-test-{}", uuid::Uuid::new_v4()));
+            let verifying = std::cell::Cell::new(false);
+            let result = tauri::async_runtime::block_on(async {
+                download_installer(&test_client(), &url, hash, &directory, |event| {
+                    if matches!(event, DownloadEvent::Verifying) {
+                        verifying.set(true);
+                    }
+                })
+                .await
+            });
+            server.join().unwrap();
+            assert_eq!(verifying.get(), hash.is_some());
+            match result {
+                Ok(DownloadResult::Ready {
+                    installer_path,
+                    verified,
+                }) => {
+                    assert_ne!(hash, Some("wrong hash"));
+                    assert_eq!(verified, hash.is_some());
+                    assert_eq!(std::fs::read(&installer_path).unwrap(), SAMPLE);
+                    std::fs::remove_file(installer_path).unwrap();
+                }
+                Err(error) => {
+                    assert_eq!(hash, Some("wrong hash"));
+                    assert!(error.contains("校验失败"));
+                }
+                Ok(DownloadResult::Cancelled) => panic!("unexpected cancellation"),
+            }
+            std::fs::remove_dir(directory).unwrap();
+        }
+    }
 }

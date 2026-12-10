@@ -34,7 +34,7 @@ export function isTrayIntent(value: unknown): value is TrayIntent {
  * `applyTrayIntent` 需要的外部能力（hook 负责注入真实实现，测试注入替身）。
  *
  * `TUpdate` 让调用方保留自己的完整 `UpdateInfo` 类型（含 notes/downloadUrl 等）：
- * 这里只用到 `hasUpdate` / `latestVersion`，不该把上层类型削窄成结构子集——
+ * 这里只用到 `hasUpdate`，不该把上层类型削窄成结构子集——
  * 那会逼调用方做无意义的类型转换。
  */
 export interface TrayIntentDeps<TUpdate extends TrayUpdate = TrayUpdate> {
@@ -51,7 +51,6 @@ export interface TrayIntentDeps<TUpdate extends TrayUpdate = TrayUpdate> {
 /** 更新检查结果中本模块实际用到的字段。 */
 export interface TrayUpdate {
   hasUpdate: boolean;
-  latestVersion: string;
 }
 
 /**
@@ -74,7 +73,6 @@ export function applyTrayIntent<TUpdate extends TrayUpdate>(
       .then((info) => {
         if (info.hasUpdate) {
           deps.onFoundUpdate(info);
-          deps.onToast(`发现新版本 v${info.latestVersion}`, "info");
         } else {
           deps.onToast("当前已是最新版本", "success");
         }

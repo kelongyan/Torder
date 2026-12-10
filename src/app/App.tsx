@@ -143,10 +143,10 @@ function App() {
   const [taskSearchOpen, setTaskSearchOpen] = useState(false);
   const taskSearchPresence = usePresence(taskSearchOpen, 280);
   const [createTaskInitialTitle, setCreateTaskInitialTitle] = useState("");
-  // 阶段 E：原生现代更新弹窗
-  const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const updatePresence = usePresence(updateDialogOpen, 280);
+  const [pendingUpdate, setPendingUpdate] = useState<{
+    info: UpdateInfo;
+    open: boolean;
+  } | null>(null);
 
   const dialog = useDialogManager();
   const {
@@ -878,8 +878,9 @@ function App() {
   // 托盘「检查更新」：显式用户动作，与设置→关于的手动检查同语义——
   // 不走启动静默检查那套「自然日免打扰」（用户主动点了就要看到结果）。
   const handleFoundUpdate = useCallback((info: UpdateInfo) => {
-    setUpdateInfo(info);
-    setUpdateDialogOpen(true);
+    setPendingUpdate((current) =>
+      current?.open ? current : { info, open: true },
+    );
   }, []);
   useTrayQuickAdd(openTaskCreateDialog, setAppError);
   useTrayNavigation({
@@ -978,8 +979,7 @@ function App() {
         .then((info) => {
           if (cancelled || !info.hasUpdate) return;
           if (!shouldShowUpdatePrompt(info.latestVersion)) return;
-          setUpdateInfo(info);
-          setUpdateDialogOpen(true);
+          handleFoundUpdate(info);
         })
         .catch(() => {
           // 启动静默检查失败不打扰用户，可到设置里手动检查。
@@ -989,7 +989,7 @@ function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [handleFoundUpdate]);
 
   async function handleSaveList(data: {
     id?: string;
@@ -1662,10 +1662,8 @@ function App() {
           onSyncWifiOnlyChange={setSyncWifiOnly}
           onSyncStatusChange={setSyncStatus}
           onToast={pushToast}
-          onOpenUpdateDialog={(info) => {
-            setUpdateInfo(info);
-            setUpdateDialogOpen(true);
-          }}
+          updateInfo={pendingUpdate?.info ?? null}
+          onOpenUpdateDialog={handleFoundUpdate}
           onImportComplete={async () => {
             setLists(await listLists());
             await Promise.all([
@@ -1728,18 +1726,16 @@ function App() {
         />
       )}
 
-      {updatePresence.rendered && (
+      {pendingUpdate && (
         <UpdateDialog
-          updateInfo={updateInfo}
+          key={pendingUpdate.info.latestVersion}
+          open={pendingUpdate.open}
+          updateInfo={pendingUpdate.info}
           currentVersion={packageJson.version}
-          presence={updatePresence.phase}
           onClose={() => {
-            if (updateInfo?.latestVersion) {
-              dismissUpdatePrompt(updateInfo.latestVersion);
-            }
-            setUpdateDialogOpen(false);
+            dismissUpdatePrompt(pendingUpdate.info.latestVersion);
+            setPendingUpdate({ ...pendingUpdate, open: false });
           }}
-          onToast={pushToast}
         />
       )}
 

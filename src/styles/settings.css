@@ -386,7 +386,8 @@
   padding-block: 6px;
 }
 
-.settings-dialog-desktop .settings-row-desc {
+.settings-dialog-desktop .settings-row-desc:not(.settings-version-status),
+.settings-version-status:empty {
   display: none;
 }
 
@@ -1417,23 +1418,6 @@
   animation: settings-spin 1s linear infinite;
 }
 
-.settings-update-card {
-  display: grid;
-  gap: 8px;
-  margin: 4px 12px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  padding: 12px;
-}
-
-.settings-update-card .settings-list-label {
-  color: var(--accent-hover);
-}
-
-.settings-dialog-desktop .settings-update-card > .btn-primary {
-  justify-self: end;
-}
-
 @keyframes settings-spin {
   from {
     transform: rotate(0deg);
@@ -1650,7 +1634,7 @@
     color var(--motion-fast) var(--ease-standard);
 }
 
-.settings-ghost-button:hover:not(:disabled) {
+.settings-ghost-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--hover);
   color: var(--text-1);
 }
@@ -1660,7 +1644,7 @@
   outline-offset: -2px;
 }
 
-.settings-ghost-button:disabled {
+.settings-ghost-button:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
   opacity: 0.6;
 }

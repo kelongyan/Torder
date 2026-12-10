@@ -144,6 +144,7 @@ export function SettingsDialog({
   onSyncStatusChange,
   onToast,
   onImportComplete,
+  updateInfo,
   onOpenUpdateDialog,
 }: {
   autoBackup: boolean;
@@ -167,7 +168,8 @@ export function SettingsDialog({
   onSyncStatusChange: (status: SyncStatus) => void;
   onToast: (message: string, type: ToastKind) => void;
   onImportComplete: () => Promise<void>;
-  onOpenUpdateDialog?: (info: UpdateInfo) => void;
+  updateInfo: UpdateInfo | null;
+  onOpenUpdateDialog: (info: UpdateInfo) => void;
 }) {
   const mobile = isMobile();
   const visiblePanels = settingsPanels.filter(
@@ -273,7 +275,7 @@ export function SettingsDialog({
         {meta.id === "about" && (
           <>
             <SettingsAboutSection
-              onToast={onToast}
+              updateInfo={updateInfo}
               onOpenUpdateDialog={onOpenUpdateDialog}
             />
             {/* F2 · T-11：更新日志 / 开源许可转正 */}

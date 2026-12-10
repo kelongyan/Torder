@@ -2288,88 +2288,97 @@
 
 /* ===== 软件更新对话框（UpdateDialog） ===== */
 
-.update-dialog-card {
-  max-width: 460px;
-  width: 100%;
+.dialog-card.update-dialog-card {
+  position: fixed;
+  inset: 0;
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border-color: transparent;
+  will-change: auto;
 }
 
-.update-dialog-icon {
-  background: var(--accent-soft);
-  color: var(--accent);
+.update-dialog-card[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.update-dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px 20px;
+.update-dialog-card::backdrop {
+  background: var(--overlay-bg);
+  backdrop-filter: var(--scrim-blur);
+  animation: update-fade-in 190ms var(--ease-out) both;
 }
 
-/* 版本升级 hero：当前版本 → 目标版本，视觉重心落在「升到哪一版」 */
-.update-version-hero {
+:root[data-desktop-main]:has(.update-dialog-card[open])
+  .settings-dialog-desktop {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.update-dialog-card.is-entering {
+  animation: update-fade-in 190ms var(--ease-out) both;
+}
+
+.update-dialog-card.is-exiting,
+.update-dialog-card.is-exiting::backdrop {
+  animation: update-fade-out 140ms var(--ease-standard) both;
+  pointer-events: none;
+}
+
+.update-dialog-header {
+  align-items: center;
+  border-bottom: 0;
+  padding: 16px 18px 12px 20px;
+  background: var(--pop);
+}
+
+.update-dialog-header h2 {
+  font-size: 17px;
+}
+
+.update-dialog-header h2:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .update-dialog-header {
+    background: linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--p-blue) 8%, var(--pop)),
+      var(--pop) 84%
+    );
+  }
+}
+
+.update-version-line {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.update-version-chip {
-  border-radius: var(--radius-sm);
-  padding: 2px 7px;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--text-muted);
   font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  /* 版本号是数字串，等宽避免不同版本间宽度跳动 */
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.update-version-chip.is-current {
-  border: 1px solid var(--border);
-  background: var(--bg-tertiary);
-  color: var(--text-muted);
-  /* 旧版本划掉：一眼看出是「将离开」的版本 */
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-}
-
-.update-version-chip.is-latest {
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
+.update-version-line strong {
   color: var(--accent);
-}
-
-.update-version-arrow {
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.update-version-badge {
-  border-radius: 999px;
-  background: var(--accent);
-  padding: 1px 7px;
-  color: var(--on-accent);
-  font-size: 11px;
   font-weight: 600;
-  line-height: 17px;
 }
 
-.update-notes-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.update-dialog-body {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  overflow: auto;
+  padding: 8px 20px 12px;
+  scrollbar-gutter: stable both-edges;
 }
 
-.update-section-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-/* ===== Release notes 渲染（更新弹窗 / 设置→关于 共用） =====
-    Release body 是原始 Markdown，经 utils/releaseNotes.ts 解析为
-    React 元素后由这里定样式。两处消费方共用同一套 class，避免此前
-    .update-notes-box 与 .settings-update-notes 的样式分裂。 */
+/* Release body 经 utils/releaseNotes.ts 解析后安全渲染为 React 元素。 */
 
 .release-notes {
   display: flex;
@@ -2470,108 +2479,141 @@
   color: var(--accent-hover);
 }
 
-/* 下载进度卡片 */
-.update-progress-card {
-  display: flex;
-  flex-direction: column;
+.update-state {
+  display: grid;
+  grid-template-rows: 22px 6px minmax(18px, auto);
+  align-content: center;
   gap: 8px;
+  min-height: 88px;
+  border-radius: var(--radius-lg);
   padding: 12px 14px;
-  border: 1px solid var(--accent-line);
-  border-radius: 10px;
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--desktop-workspace) 82%, var(--pop));
 }
 
-.update-progress-head {
+.update-state-heading,
+.update-state-label,
+.update-state-detail {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.update-state-heading,
+.update-state-detail {
   justify-content: space-between;
 }
 
-.update-progress-title {
-  font-size: 13px;
-  font-weight: 500;
+.update-state-label {
   color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.update-progress-percent {
+.update-progress-number {
+  color: var(--accent);
   font-size: 14px;
   font-weight: 700;
-  color: var(--accent);
-}
-
-.update-progress-bar-wrap {
-  position: relative;
-  width: 100%;
-  height: 8px;
-  border-radius: 999px;
-  /* 原为 rgba(255,255,255,.12)——浅色主题下白轨白底不可见 */
-  background: var(--border-light);
-  overflow: hidden;
-}
-
-.update-progress-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-hi));
-  transition: width var(--motion-fast) var(--ease-out);
-  position: relative;
-}
-
-.update-progress-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-secondary);
-  /* 字节数/速度持续变化，等宽数字避免抖动 */
   font-variant-numeric: tabular-nums;
 }
 
-/* 状态横幅 */
-.update-status-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid transparent;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+.update-progress-track {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border-light);
+}
+
+.update-progress-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 120ms var(--ease-out);
+}
+
+.update-progress-fill[data-indeterminate="true"] {
+  width: 28%;
+  animation: update-indeterminate 1.2s var(--ease-standard) infinite;
+  transition: none;
+}
+
+.update-state-detail {
+  flex-wrap: wrap;
+  color: var(--text-secondary);
   font-size: 12px;
   line-height: 18px;
+  font-variant-numeric: tabular-nums;
 }
 
-.update-status-banner > span {
-  min-width: 0;
-  flex: 1;
+.update-state:is([data-phase="downloadFailed"], [data-phase="installFailed"])
+  .update-state-label {
+  color: var(--danger);
 }
 
-.update-status-banner > svg {
+.update-verified-icon {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
   flex-shrink: 0;
-}
-
-.update-status-banner.success {
-  background: var(--success-bg);
-  border-color: var(--success-border);
   color: var(--done);
 }
 
-.update-status-banner.danger {
-  background: var(--danger-bg);
-  border-color: var(--danger-border);
-  color: var(--red);
+.update-verified-icon.is-confirming {
+  animation: update-confirm 180ms var(--ease-out) both;
 }
 
-/* 底部操作区 */
+.update-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: fit-content;
+  border-radius: var(--radius-sm);
+  padding: 4px 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.update-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.update-details[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.update-details p {
+  overflow-wrap: anywhere;
+}
+
+.update-error-details > summary {
+  padding-block: 0;
+  line-height: 18px;
+}
+
+.update-error-details[open] {
+  flex-basis: 100%;
+}
+
+.release-notes.update-release-notes {
+  max-height: 136px;
+  border: 0;
+  background: transparent;
+  padding: 4px 4px 0 2px;
+}
+
 .update-dialog-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   padding: 12px 20px 16px;
-  border-top: 1px solid var(--border);
-}
-
-.update-footer-left {
-  display: flex;
-  align-items: center;
+  white-space: nowrap;
 }
 
 .update-link-btn {
@@ -2582,13 +2624,13 @@
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   border-radius: 4px;
   transition: color var(--motion-fast) var(--ease-standard);
 }
 
-.update-link-btn:hover {
+.update-link-btn:hover:not(:disabled) {
   color: var(--accent);
 }
 
@@ -2596,4 +2638,68 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.update-footer-actions [aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@keyframes update-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes update-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes update-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(360%);
+  }
+}
+
+@keyframes update-confirm {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (forced-colors: active) {
+  .update-progress-track {
+    outline: 1px solid ButtonText;
+  }
+
+  .update-progress-fill {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-progress-fill {
+    transition: none;
+  }
+
+  .update-progress-fill[data-indeterminate="true"] {
+    animation: none;
+  }
 }

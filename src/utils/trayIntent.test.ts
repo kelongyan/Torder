@@ -102,15 +102,13 @@ describe("applyTrayIntent（派发决策）", () => {
     ]);
   });
 
-  it("检查更新发现新版本：弹窗 + 提示", async () => {
+  it("检查更新发现新版本：由弹窗展示结果", async () => {
     const { deps, toasts, found } = createDeps({
       checkUpdate: async () => ({ hasUpdate: true, latestVersion: "9.9.9" }),
     });
     applyTrayIntent({ kind: "checkUpdate" }, deps);
     await vi.waitFor(() => expect(found).toHaveLength(1));
-    expect(toasts).toEqual([
-      { message: "发现新版本 v9.9.9", kind: "info" },
-    ]);
+    expect(toasts).toEqual([]);
   });
 
   it("检查更新无新版本：只提示已是最新", async () => {

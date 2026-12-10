@@ -401,51 +401,110 @@ export function compareSemver(left: string, right: string): number {
   return 0;
 }
 
-export interface DownloadProgress {
+interface DownloadProgress {
+  phase: "downloading";
   downloadedBytes: number;
   totalBytes: number;
-  percentage: number;
   speedBps: number;
+}
+
+export type DownloadEvent =
+  | { phase: "connecting" }
+  | DownloadProgress
+  | { phase: "verifying" };
+
+export type DownloadResult =
+  | { status: "ready"; installerPath: string; verified: boolean }
+  | { status: "cancelled" };
+
+let nextDownloadRequestId = 0;
+
+function waitForMockProgress(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, 150);
+    signal.addEventListener("abort", finish, { once: true });
+  });
 }
 
 /**
  * 原生流式下载安装包并校验：Tauri 走 Rust 原生网络栈，
- * 通过 Channel 实时向前端反馈下载进度；mock 模式模拟进度条。
+ * 浏览器模拟同一套事件和取消语义。
  */
 export async function downloadUpdate(
   url: string,
   expectedSha256: string | null,
-  onProgress: (progress: DownloadProgress) => void,
-): Promise<string> {
+  signal: AbortSignal,
+  onProgress: (event: DownloadEvent) => void,
+): Promise<DownloadResult> {
   if (!HTTPS_URL_PATTERN.test(url)) {
     throw new Error("下载地址必须为 https:// 链接");
   }
+  if (signal.aborted) return { status: "cancelled" };
 
   if (!isTauri()) {
-    const total = 17.5 * 1024 * 1024;
+    const totalBytes = 17.5 * 1024 * 1024;
+    onProgress({ phase: "connecting" });
+    await waitForMockProgress(signal);
+    if (signal.aborted) return { status: "cancelled" };
     for (let step = 1; step <= 20; step += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      const downloaded = (total * step) / 20;
+      await waitForMockProgress(signal);
+      if (signal.aborted) return { status: "cancelled" };
       onProgress({
-        downloadedBytes: downloaded,
-        totalBytes: total,
-        percentage: step * 5,
+        phase: "downloading",
+        downloadedBytes: (totalBytes * step) / 20,
+        totalBytes,
         speedBps: 2.8 * 1024 * 1024,
       });
     }
-    return "C:\\MockPath\\Torder_update_setup.exe";
+    if (expectedSha256) {
+      onProgress({ phase: "verifying" });
+      await waitForMockProgress(signal);
+    }
+    return signal.aborted
+      ? { status: "cancelled" }
+      : {
+          status: "ready",
+          installerPath: "C:\\MockPath\\Torder_update_setup.exe",
+          verified: Boolean(expectedSha256),
+        };
   }
 
-  const channel = new Channel<DownloadProgress>();
-  channel.onmessage = (progress) => {
-    onProgress(progress);
+  const requestId = ++nextDownloadRequestId;
+  const channel = new Channel<DownloadEvent>();
+  let registered = false;
+  let cancelSent = false;
+  let finished = false;
+  const cancel = () => {
+    // 第一条连接事件表示 Rust 已登记此请求。更早的取消会在此时补发。
+    if (!registered || cancelSent) return;
+    cancelSent = true;
+    void invoke("cancel_update_download", { requestId }).catch(() => {
+      // 当前请求仍由 download_update_file 的结果收口。
+    });
   };
-
-  return invoke<string>("download_update_file", {
-    url,
-    expectedSha256: expectedSha256 ?? null,
-    onProgress: channel,
-  });
+  channel.onmessage = (event) => {
+    if (finished) return;
+    registered = true;
+    if (signal.aborted) cancel();
+    else onProgress(event);
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    return await invoke<DownloadResult>("download_update_file", {
+      requestId,
+      url,
+      expectedSha256,
+      onProgress: channel,
+    });
+  } finally {
+    finished = true;
+    signal.removeEventListener("abort", cancel);
+  }
 }
 
 /**
@@ -455,6 +514,7 @@ export async function launchInstallerAndExit(
   installerPath: string,
 ): Promise<void> {
   if (!isTauri()) {
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
     return;
   }
   return invoke("launch_installer_and_exit", { installerPath });
