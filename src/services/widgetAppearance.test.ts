@@ -5,6 +5,7 @@ import {
   embeddedFontStack,
 } from "../utils/embeddedFonts";
 import {
+  glassRequestKey,
   isGlassNoteTheme,
   MIN_NOTE_GLASS_OPACITY,
   normalizeAppearance,
@@ -75,5 +76,14 @@ describe("noteTheme：glass / frost", () => {
     expect(
       normalizeAppearance({ noteGlassOpacity: 1.5 }).noteGlassOpacity,
     ).toBe(1);
+  });
+
+  it("原生玻璃请求只在开关/浓度/明暗真实变化时重发", () => {
+    expect(glassRequestKey(false, 0.5, false)).toBe("off");
+    expect(glassRequestKey(false, 1, true)).toBe("off");
+    expect(glassRequestKey(true, 0.5, false)).toBe("on:0.5:false");
+    expect(glassRequestKey(true, 0.5, true)).not.toBe(
+      glassRequestKey(true, 0.5, false),
+    );
   });
 });

@@ -5,8 +5,10 @@
 //! 路线，完全忽略传入的 tint color——透明度旋钮失效，且系统背板对无边框
 //! 透明窗大概率不渲染。SWCA 的 `ACCENT_ENABLE_ACRYLICBLURBEHIND`
 //! （Win10 1809+，覆盖全部 Win11）真正尊重 GradientColor 的 alpha 通道，
-//! 旋钮全程可调。已知代价：Win10 v1903+ / Win11 拖动窗口卡顿（未公开 API
-//! 缺陷，window-vibrancy 文档同样注明），便签小窗场景可接受。
+//! 旋钮全程可调。已知代价：Win10 v1903+ / Win11 拖动/改变窗口大小时会逐帧
+//! 重算模糊并掉帧（未公开 API 缺陷，window-vibrancy 文档同样注明）。前端
+//! `setWidgetGlassSuppressed` 在拖动、缩放与高度动画期间暂停 Acrylic，改用
+//! 实色纸面，交互结束后恢复玻璃。
 //!
 //! 实现范式照搬 window-vibrancy 0.6 `windows.rs`：`SetWindowCompositionAttribute`
 //! 是未公开 API（不在公开头文件/导入库中），从 user32.dll 动态解析。

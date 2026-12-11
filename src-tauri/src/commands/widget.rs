@@ -65,8 +65,9 @@ pub fn hide_widget_window(app: AppHandle) -> Result<(), String> {
 /// frost 传 light=true）。
 /// 固定态不需要守卫：2026-09-29 起「固定」只改 owner（不再把窗口挂成
 /// Progman 子窗口），便签始终是顶层窗口，SWCA 照常可用。
-/// 已知退化：Win10 v1903+/Win11 拖动窗口会卡顿（未公开 API 缺陷），
-/// 见 docx/widget-glass-mode-plan-2026-09-09.md §4。
+/// 已知退化：Win10 v1903+/Win11 拖动或改变窗口大小会卡顿（未公开 API
+/// 缺陷）。前端在拖动/缩放/高度动画期间先暂停 Acrylic，交互结束再恢复，
+/// 避免逐帧重算模糊。
 #[tauri::command]
 pub fn set_widget_glass(
     app: AppHandle,

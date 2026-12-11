@@ -169,7 +169,57 @@ function parseNoteFont(value: unknown): EmbeddedFontId {
  * Acrylic 照常可用——此前那套「挂成 Progman 子窗口」的实现会让玻璃黑死，
  * 现已移除，`locked` 参数随之删除。
  */
+let latestAppearance: WidgetAppearance | null = null;
+let glassSuspended = false;
+let lastGlassRequest: string | null = null;
+
+/** 原生玻璃请求的去重键：关闭态不关心 alpha/light，开启态三者任一变化都要重发。 */
+export function glassRequestKey(
+  enabled: boolean,
+  alpha: number,
+  light: boolean,
+): string {
+  return enabled ? `on:${alpha}:${light}` : "off";
+}
+
+/**
+ * 原生 Acrylic 只在真实变化时调用。
+ *
+ * 便签自己的几何落盘（拖动/缩放后 300ms 防抖）也会广播完整外观；如果每次
+ * 广播都重设 SWCA，窗口在拖动期间会额外反复重建模糊层，和逐帧拖拽叠加后
+ * 就是用户看到的掉帧。这里按 enabled/alpha/light 去重，保证一次稳定外观
+ * 只对应一次原生调用。
+ */
+function applyNativeGlass(appearance: WidgetAppearance): void {
+  if (!isTauri()) return;
+  const enabled = !glassSuspended && isGlassNoteTheme(appearance.noteTheme);
+  const light = appearance.noteTheme === "frost";
+  const alpha = appearance.noteGlassOpacity;
+  const key = glassRequestKey(enabled, alpha, light);
+  if (key === lastGlassRequest) return;
+  lastGlassRequest = key;
+  void invoke("set_widget_glass", { enabled, alpha, light }).catch(() => {
+    // 调用失败（窗口未就绪等）时清掉键，下次外观广播允许重试。
+    if (lastGlassRequest === key) lastGlassRequest = null;
+  });
+}
+
+/**
+ * 交互期暂停原生 Acrylic（拖动、缩放、窗口高度动画）。
+ *
+ * Win10 v1903+/Win11 的 SWCA Acrylic 在窗口移动/改变大小时会逐帧重算
+ * 模糊，这是已知的未公开 API 性能缺陷；此时改用 `note-glass-suspended`
+ * 的实色纸面，交互结束再恢复玻璃。只切换原生层，不动用户的外观设置。
+ */
+export function setWidgetGlassSuppressed(suppressed: boolean): void {
+  if (glassSuspended === suppressed) return;
+  glassSuspended = suppressed;
+  document.documentElement.classList.toggle("note-glass-suspended", suppressed);
+  if (latestAppearance) applyNativeGlass(latestAppearance);
+}
+
 export function applyWidgetAppearance(appearance: WidgetAppearance): void {
+  latestAppearance = appearance;
   const root = document.documentElement;
   const glass = isGlassNoteTheme(appearance.noteTheme);
   root.dataset.noteTheme = appearance.noteTheme;
@@ -189,13 +239,8 @@ export function applyWidgetAppearance(appearance: WidgetAppearance): void {
   root.classList.toggle("note-no-rules", !appearance.noteRules);
   root.classList.toggle("note-no-pin", !appearance.notePin);
   root.classList.toggle("note-no-dots", !appearance.noteDots);
-  if (isTauri()) {
-    void invoke("set_widget_glass", {
-      enabled: glass,
-      alpha: appearance.noteGlassOpacity,
-      light: appearance.noteTheme === "frost",
-    }).catch(() => undefined);
-  }
+  root.classList.toggle("note-glass-suspended", glassSuspended && glass);
+  applyNativeGlass(appearance);
 }
 
 const APPEARANCE_CACHE_KEY = "torder.widget-appearance";
