@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseQuickAddText } from "./taskHelpers";
-import type { TaskList } from "../types/database";
+import { buildCounts, parseQuickAddText } from "./taskHelpers";
+import type { Task, TaskList } from "../types/database";
 
 /**
  * 快速添加解析器纯函数测试。
@@ -31,6 +31,48 @@ function freezeNow() {
 
 beforeEach(freezeNow);
 afterEach(() => vi.useRealTimers());
+
+describe("buildCounts · 标签筛选", () => {
+  const task = (id: string, tags: string[]): Task => ({
+    id,
+    title: id,
+    note: null,
+    status: "todo",
+    priority: 1,
+    listId: "work",
+    scheduledDate: null,
+    dueAt: null,
+    completedAt: null,
+    sortOrder: 0,
+    remindBefore: null,
+    remindAt: null,
+    remindedAt: null,
+    repeatRule: null,
+    subtasks: [],
+    tags,
+    recurringRuleId: null,
+    occurrenceAt: null,
+    createdAt: "2026-09-01T00:00:00Z",
+    updatedAt: "2026-09-01T00:00:00Z",
+    deletedAt: null,
+  });
+
+  it("角标与当前标签筛选的可见结果一致", () => {
+    const tasks = [task("a", ["办公事"]), task("b", ["个人"])];
+    const unfiltered = buildCounts(tasks, lists, true);
+    expect(unfiltered.views.all).toBe(2);
+    expect(unfiltered.views["no-date"]).toBe(2);
+
+    const filtered = buildCounts(tasks, lists, true, ["办公事"]);
+    expect(filtered.views.all).toBe(1);
+    expect(filtered.views["no-date"]).toBe(1);
+    expect(filtered.lists.work).toBe(1);
+
+    const noMatch = buildCounts(tasks, lists, true, ["不存在"]);
+    expect(noMatch.views.all).toBe(0);
+    expect(noMatch.views["no-date"]).toBe(0);
+  });
+});
 
 describe("parseQuickAddText · 到X 截止词", () => {
   it("到周五：截止日默认 9:00，吞掉 token 且置截止标记", () => {

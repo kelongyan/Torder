@@ -9,6 +9,8 @@ import {
 import type { RecurrenceFrequency, TaskList } from "../../types/database";
 import { isMobile } from "../../utils/platform";
 import type { TaskDraft } from "../../utils/taskHelpers";
+import { toDateTimeLocal } from "../../utils/taskDates";
+import { isWorkdayWeekdays } from "../../utils/recurringHelpers";
 import { SegmentedControl } from "../common/SegmentedControl";
 import { Select } from "../common/Select";
 import { TaskDateField } from "./TaskDateField";
@@ -18,6 +20,7 @@ import { TaskTagField } from "./TaskTagField";
 const repeatOptions = [
   { value: "none", label: "不重复" },
   { value: "daily", label: "每天" },
+  { value: "workdays", label: "每个工作日" },
   { value: "weekly", label: "每周" },
   { value: "monthly", label: "每月" },
   { value: "quarterly", label: "每季度" },
@@ -66,6 +69,12 @@ export function TaskFormFields({
   const titleId = useId();
   const [optionsOpen, setOptionsOpen] = useState(true);
   const frequency = draft.recurrenceFrequency;
+  const repeatValue =
+    frequency === "weekly" &&
+    draft.recurrenceInterval === 1 &&
+    isWorkdayWeekdays(draft.recurrenceWeekdays)
+      ? "workdays"
+      : (frequency ?? "none");
   const createLayout = layout === "create";
   const tagsVisible = showTags && !(createLayout && frequency);
 
@@ -227,10 +236,31 @@ export function TaskFormFields({
     <div className="form-field">
       <span>重复</span>
       <Select<string>
-        value={frequency ?? "none"}
+        value={repeatValue}
         options={recurrenceRequired ? repeatOptions.slice(1) : repeatOptions}
         onChange={(value) => {
           const due = new Date(draft.dueAt || Date.now());
+          if (value === "workdays") {
+            let dueAt = draft.dueAt;
+            if (draft.dueAt && (due.getDay() === 0 || due.getDay() === 6)) {
+              const nextWorkday = new Date(due);
+              do {
+                nextWorkday.setDate(nextWorkday.getDate() + 1);
+              } while (
+                nextWorkday.getDay() === 0 || nextWorkday.getDay() === 6
+              );
+              dueAt = toDateTimeLocal(nextWorkday.toISOString());
+            }
+            onChange({
+              ...draft,
+              dueAt,
+              recurrenceFrequency: "weekly",
+              recurrenceInterval: 1,
+              recurrenceWeekdays: [1, 2, 3, 4, 5],
+              recurrenceMonthDay: due.getDate(),
+            });
+            return;
+          }
           onChange({
             ...draft,
             recurrenceFrequency:
@@ -269,7 +299,7 @@ export function TaskFormFields({
   }
 
   const repeatLabel = repeatOptions.find(
-    (option) => option.value === frequency,
+    (option) => option.value === repeatValue,
   )?.label;
   const optionsSummary = [
     "描述",
@@ -413,6 +443,14 @@ function RecurrenceFields({
             </div>
           </div>
         )}
+
+        {frequency === "weekly" &&
+          draft.recurrenceInterval === 1 &&
+          isWorkdayWeekdays(draft.recurrenceWeekdays) && (
+            <p className="recurrence-workday-note form-grid-full">
+              只在周一至周五生成，周末不会出现在小窗。
+            </p>
+          )}
 
         {(frequency === "monthly" || frequency === "quarterly") && (
           <label className="form-field compact-number-field">

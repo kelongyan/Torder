@@ -58,27 +58,42 @@ export function buildCounts(
   tasks: Task[],
   lists: TaskList[],
   showCompleted: boolean,
+  filterTags: readonly string[] = [],
 ) {
   // 「全部任务」和清单角标必须和后端同名视图的过滤口径一致：始终排除归档，
   // 已完成只在用户打开「显示已完成」时计入。否则角标会比列表里的条数虚高。
+  const activeTags = filterTags.map((tag) =>
+    tag.toLocaleLowerCase("zh-CN"),
+  );
+  const tagScoped =
+    activeTags.length === 0
+      ? tasks
+      : tasks.filter((task) =>
+          task.tags.some((tag) =>
+            activeTags.includes(tag.toLocaleLowerCase("zh-CN")),
+          ),
+        );
   const inScope = (task: Task) =>
     task.status !== "archived" && (showCompleted || task.status !== "done");
 
   const views: Record<SystemView, number> = {
-    all: tasks.filter(inScope).length,
-    today: tasks.filter((task) => matchesViewCount(task, "today")).length,
-    planned: tasks.filter((task) => matchesViewCount(task, "planned")).length,
-    overdue: tasks.filter((task) => matchesViewCount(task, "overdue")).length,
-    "no-date": tasks.filter((task) => matchesViewCount(task, "no-date")).length,
-    important: tasks.filter((task) => matchesViewCount(task, "important"))
+    all: tagScoped.filter(inScope).length,
+    today: tagScoped.filter((task) => matchesViewCount(task, "today")).length,
+    planned: tagScoped.filter((task) => matchesViewCount(task, "planned"))
       .length,
-    completed: tasks.filter((task) => task.status === "done").length,
+    overdue: tagScoped.filter((task) => matchesViewCount(task, "overdue"))
+      .length,
+    "no-date": tagScoped.filter((task) => matchesViewCount(task, "no-date"))
+      .length,
+    important: tagScoped.filter((task) => matchesViewCount(task, "important"))
+      .length,
+    completed: tagScoped.filter((task) => task.status === "done").length,
     // allTasks 不含已软删除的任务，回收站角标恒为 0（侧栏对其隐藏角标）。
     deleted: 0,
   };
   const listCounts: Record<string, number> = {};
   for (const list of lists) {
-    listCounts[list.id] = tasks.filter(
+    listCounts[list.id] = tagScoped.filter(
       (task) => task.listId === list.id && inScope(task),
     ).length;
   }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AlertCircle, Plus, X } from "lucide-react";
+import { AlertCircle, Plus, Tag, X } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "@tauri-apps/api/core";
 import { applyAccentPreference, applyThemePreference } from "../utils/theme";
@@ -402,8 +402,8 @@ function App() {
     [lists, recurringViewActive, scope, searchViewActive],
   );
   const counts = useMemo(
-    () => buildCounts(allTasks, lists, showCompleted),
-    [allTasks, lists, showCompleted],
+    () => buildCounts(allTasks, lists, showCompleted, filter.tags),
+    [allTasks, filter.tags, lists, showCompleted],
   );
   /** R04 筛选面板的标签组：取自全部任务，去重后按字典序稳定排列。 */
   const availableTags = useMemo(() => {
@@ -1398,6 +1398,21 @@ function App() {
                   </button>
                 </div>
               )}
+
+              {filter.tags.length > 0 &&
+                !searchViewActive &&
+                !recurringViewActive && (
+                  <div className="filter-banner" role="status">
+                    <Tag aria-hidden="true" className="icon-sm" />
+                    <span>标签筛选：{filter.tags.join("、")}</span>
+                    <button
+                      type="button"
+                      onClick={() => void clearFilterTags()}
+                    >
+                      清除筛选
+                    </button>
+                  </div>
+                )}
 
               {projectHeaderActive && currentList && (
                 <ProjectHeader list={currentList} tasks={currentListTasks} />

@@ -29,6 +29,52 @@
   color: inherit;
 }
 
+/* 标签筛选状态条：让侧栏计数与当前视图的差异有明确解释入口。 */
+.filter-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 22px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 18px;
+  animation: subtle-rise var(--motion-soft) var(--ease-out) both;
+}
+
+.filter-banner svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.filter-banner span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-banner button {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 4px 6px;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filter-banner button:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
 .empty-state {
   display: grid;
   min-height: 240px;
