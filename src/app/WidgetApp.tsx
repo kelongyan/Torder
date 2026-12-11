@@ -193,38 +193,6 @@ export function WidgetApp() {
     timer: ReturnType<typeof setTimeout> | null;
   }>({ lastAt: 0, count: 0, timer: null });
 
-  /** 原生玻璃交互降级：多个来源（拖动/缩放/高度动画）可同时成立。 */
-  const glassSuspendReasons = useRef(new Set<string>());
-  const glassHoldTimers = useRef(new Map<string, number>());
-
-  const setGlassSuspendReason = useCallback(
-    (reason: string, active: boolean) => {
-      const reasons = glassSuspendReasons.current;
-      if (active) reasons.add(reason);
-      else reasons.delete(reason);
-      setWidgetGlassSuppressed(reasons.size > 0);
-    },
-    [],
-  );
-
-  /** 拖动/缩放没有可靠的结束事件，用「最后一次事件后静默一段时间」收口。 */
-  const holdGlassSuspend = useCallback(
-    (reason: string, ms: number) => {
-      setGlassSuspendReason(reason, true);
-      const timers = glassHoldTimers.current;
-      const existing = timers.get(reason);
-      if (existing !== undefined) window.clearTimeout(existing);
-      timers.set(
-        reason,
-        window.setTimeout(() => {
-          timers.delete(reason);
-          setGlassSuspendReason(reason, false);
-        }, ms),
-      );
-    },
-    [setGlassSuspendReason],
-  );
-
   const displayedDateKey = anchorDate ?? todayKey;
   // 事件回调里要拿最新值；闭包旧值会让"按日重拉"打错目标
   // 通过 effect 同步（render 期间改 ref 会被 React 19 lint 拦下）
@@ -578,7 +546,6 @@ export function WidgetApp() {
     let unlistenResize: (() => void) | null = null;
     // ref 对象本身稳定，cleanup 读取同一对象的 timer 字段（exhaustive-deps 友好）
     const dragTrace = dragTraceRef.current;
-    const glassTimers = glassHoldTimers.current;
     const currentWindow = getCurrentWindow();
     void (async () => {
       const nextUnlisteners = await Promise.all([
@@ -586,7 +553,6 @@ export function WidgetApp() {
           // 仅用户操作期间（按下 + 3s 续命窗口）的移动才写回存档：开机 DPI/
           // 显示器就绪引发的系统移动、高度动画与锁定挂载的 setPosition 不污染 x/y。
           if (!userActiveRef.current) return;
-          holdGlassSuspend("move", 260);
           activeRenewRef.current?.();
           pendingGeometry.current.position = {
             x: event.payload.x,
@@ -622,7 +588,6 @@ export function WidgetApp() {
         }),
         currentWindow.onResized((event) => {
           if (sizeModeRef.current !== "manual") return;
-          holdGlassSuspend("resize", 220);
           pendingGeometry.current.size = {
             width: event.payload.width,
             height: event.payload.height,
@@ -644,11 +609,9 @@ export function WidgetApp() {
       unlistenResize?.();
       if (moveTimer.current) clearTimeout(moveTimer.current);
       if (dragTrace.timer) clearTimeout(dragTrace.timer);
-      glassTimers.forEach((timer) => window.clearTimeout(timer));
-      glassTimers.clear();
       window.removeEventListener("beforeunload", flushOnUnload);
     };
-  }, [flushGeometry, scheduleGeometryFlush, holdGlassSuspend]);
+  }, [flushGeometry, scheduleGeometryFlush]);
 
   // 实测内容自然高度：不手抄子区域像素常量，CSS 怎么改都不会和窗口尺寸错位。
   // list.offsetTop 已含 shell padding-top + 抬头 + QuickAdd（含其 margin）；
@@ -733,7 +696,7 @@ export function WidgetApp() {
       running.raf = null;
     }
     if (closing || naturalHeight === 0 || sizeMode !== "auto" || locked) {
-      setGlassSuspendReason("height", false);
+      setWidgetGlassSuppressed(false);
       return;
     }
     const targetHeight = clampWidgetHeight(naturalHeight);
@@ -757,7 +720,7 @@ export function WidgetApp() {
         const startHeight = size.height / scale;
         if (Math.abs(startHeight - targetHeight) < 1) {
           if (heightAnimRef.current?.raf == null) {
-            setGlassSuspendReason("height", false);
+            setWidgetGlassSuppressed(false);
           }
           return;
         }
@@ -777,7 +740,7 @@ export function WidgetApp() {
         heightAnimRef.current = nextState;
         // 高度动画每帧 setSize + setPosition；Acrylic 在此期间会逐帧重算模糊。
         // 先降级为实色纸面，动画结束后再恢复玻璃。
-        setGlassSuspendReason("height", true);
+        setWidgetGlassSuppressed(true);
         const step = () => {
           const a = heightAnimRef.current;
           // 世代校验：被更新的 effect 覆盖后旧循环自动退出
@@ -803,18 +766,18 @@ export function WidgetApp() {
             a.raf = requestAnimationFrame(step);
           } else {
             a.raf = null;
-            setGlassSuspendReason("height", false);
+            setWidgetGlassSuppressed(false);
           }
         };
         nextState.raf = requestAnimationFrame(step);
       } catch {
         if (heightAnimRef.current?.raf == null) {
-          setGlassSuspendReason("height", false);
+          setWidgetGlassSuppressed(false);
         }
         // 窗口尚未就绪 / IPC 失败时静默，下次 naturalHeight 变化重试
       }
     })();
-  }, [naturalHeight, closing, sizeMode, locked, setGlassSuspendReason]);
+  }, [naturalHeight, closing, sizeMode, locked]);
 
   /**
    * 隐藏：播淡出动效（opacity → 0 + 上移 + 缩放 0.95），

@@ -1,3 +1,6 @@
+#[cfg(target_os = "windows")]
+use std::cell::Cell;
+
 use serde::Deserialize;
 use tauri::{
     App, AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
@@ -26,9 +29,8 @@ const WIDGET_MAX_WIDTH: f64 = 480.0;
 const WIDGET_DEFAULT_HEIGHT: f64 = 360.0;
 const WIDGET_MIN_HEIGHT: f64 = 320.0;
 const WIDGET_MAX_HEIGHT: f64 = 560.0;
-/// 便签圆角（逻辑像素）：必须与 `src/styles/widget.css` 的 `--note-radius` 一致。
-/// 原生窗口区域与 CSS 纸面同时裁成这个弧度，否则 SWCA Acrylic 仍会在四角
-/// 露出一块矩形背板。
+// 与 widget.css 的 --note-radius 保持一致（逻辑像素）。
+#[cfg(target_os = "windows")]
 const WIDGET_CORNER_RADIUS: f64 = 20.0;
 const EDGE_MARGIN: f64 = 24.0;
 const TASKBAR_MARGIN: f64 = 64.0;
@@ -180,7 +182,7 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
     // 的黑边——正是用户报告的「两边似乎多出一点区域」。此前它被 SWCA 磨砂背板
     // 盖住看不见，2026-09-29 引入固定功能清掉 acrylic 后显形。
     // `.shadow(false)` 之后客户区铺满整窗；残余的 Win11 1px DWM 描边由下方
-    // strip_native_frame 摘除（注意：不要再用 SetWindowLongPtr+SWP_FRAMECHANGED
+    // apply_widget_region 摘除（注意：不要再用 SetWindowLongPtr+SWP_FRAMECHANGED
     // 去「补」样式——那会把非客户区交回 DefWindowProc，系统会按样式里的
     // WS_CAPTION 重新画出原生标题栏，clock.rs 有完整反面教训）。
     .shadow(false)
@@ -190,12 +192,11 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
     // 权威开关在这里：Tauri 文档指出 WebView2 的 Suggestions 在某些情况下不遵守
     // DOM 上的 autocomplete="off"（前端那行只当字段级提示）。
     .general_autofill_enabled(false)
-    .visible(true)
+    .visible(false)
     .build()?;
 
-    // 建窗即剥掉原生装饰残迹（Win11 1px DWM 边框），与 clock.rs 一致。
     #[cfg(target_os = "windows")]
-    strip_native_frame(&window);
+    install_widget_frame_handler(&window)?;
 
     // 首帧窗口层状态对账：wry 的 webview bounds 定格在**建窗时**的客户区口径。
     // 建窗时 NC 内缩尚未被 NCCALCSIZE 收编，wry 已按「当时的客户区」测算过一遍；
@@ -204,33 +205,62 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "windows")]
     force_webview_bounds_resync(&window);
 
-    // 透明窗的 SWCA Acrylic 是整块矩形背板，CSS border-radius 只能裁 webview
-    // 内容，裁不到它；必须把窗口区域本身也裁圆，四角才不会漏出直角磨砂。
     #[cfg(target_os = "windows")]
-    if let Err(error) = apply_rounded_window_region(&window) {
-        eprintln!("widget rounded region initial apply failed: {error}");
-    }
+    let applied_region = Cell::new(None);
+    #[cfg(target_os = "windows")]
+    apply_widget_region(&window, &applied_region);
 
-    let window_to_hide = window.clone();
-    #[cfg(target_os = "windows")]
-    let window_for_region = window.clone();
-    window.on_window_event(move |event| {
-        match event {
-            WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                let _ = window_to_hide.hide();
-            }
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                // 拉伸、跨 DPI 移动与 1px bounds 自愈都会改窗口区域，重新裁圆。
-                #[cfg(target_os = "windows")]
-                if let Err(error) = apply_rounded_window_region(&window_for_region) {
-                    eprintln!("widget rounded region update failed: {error}");
-                }
-            }
-            _ => {}
+    let widget = window.clone();
+    window.on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = widget.hide();
         }
+        #[cfg(target_os = "windows")]
+        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            apply_widget_region(&widget, &applied_region);
+        }
+        _ => {}
     });
-    Ok(())
+    window.show()
+}
+
+/// Tao 保留 WS_CAPTION 样式位。设置圆角区域后，Windows 仍可能把系统边框画在
+/// WebView 上面。首帧之前拦截便签的非客户区绘制，焦点、拖动和缩放消息照常传递。
+#[cfg(target_os = "windows")]
+fn install_widget_frame_handler(window: &WebviewWindow) -> tauri::Result<()> {
+    let hwnd = window.hwnd()?.0 as isize;
+    window.run_on_main_thread(move || unsafe {
+        if widget_lock_ffi::SetWindowSubclass(hwnd, widget_frame_proc, 0, 0) == 0 {
+            eprintln!("widget: SetWindowSubclass failed");
+        }
+    })
+}
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn widget_frame_proc(
+    hwnd: isize,
+    message: u32,
+    wparam: usize,
+    mut lparam: isize,
+    subclass_id: usize,
+    _: usize,
+) -> isize {
+    use widget_lock_ffi::{DefSubclassProc, RemoveWindowSubclass};
+
+    const WM_NCDESTROY: u32 = 0x0082;
+    const WM_NCPAINT: u32 = 0x0085;
+    const WM_NCACTIVATE: u32 = 0x0086;
+    match message {
+        WM_NCPAINT => return 0,
+        // -1 让 DefWindowProc 处理激活状态时跳过非客户区重绘。
+        WM_NCACTIVATE => lparam = -1,
+        WM_NCDESTROY => {
+            RemoveWindowSubclass(hwnd, widget_frame_proc, subclass_id);
+        }
+        _ => {}
+    }
+    DefSubclassProc(hwnd, message, wparam, lparam)
 }
 
 /// 便签「固定」的窗口层副作用（2026-09-29）。
@@ -288,13 +318,44 @@ pub fn set_widget_locked(app: &AppHandle, locked: bool) -> Result<(), String> {
     }
 }
 
-/// 摘掉 Win11 给带 WS_CAPTION 样式的窗口画的 1px DWM 描边（clock.rs 同款：
-/// 无边框窗口为保住 DWM 动画/贴靠语义在 HWND 上仍保留 WS_CAPTION，
-/// `.shadow(false)` 只能摘掉 WM_NCCALCSIZE 的客户区内缩，管不到这圈描边）。
+/// 便签的 Acrylic 背板独立于 WebView。裁切整扇窗口才能让背板和纸面共用圆角。
 #[cfg(target_os = "windows")]
-fn strip_native_frame(window: &WebviewWindow) {
-    if let Ok(hwnd) = window.hwnd() {
-        crate::clock::remove_dwm_border(hwnd.0 as isize);
+fn apply_widget_region(window: &WebviewWindow, applied: &Cell<Option<(i32, i32, i32)>>) {
+    let (Ok(hwnd), Ok(size), Ok(scale)) =
+        (window.hwnd(), window.outer_size(), window.scale_factor())
+    else {
+        return;
+    };
+    let (width, height) = (size.width as i32, size.height as i32);
+    if width < 2 || height < 2 {
+        return;
+    }
+    let diameter =
+        ((2.0 * WIDGET_CORNER_RADIUS * scale).round() as i32).clamp(1, width.min(height));
+    let geometry = (width, height, diameter);
+    if applied.get() == Some(geometry) {
+        return;
+    }
+
+    use widget_lock_ffi::*;
+    let hwnd = hwnd.0 as isize;
+    unsafe {
+        // GDI 排除右下轮廓，宽高各加一以保留窗口的最后一行和一列像素。
+        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+        if region == 0 {
+            eprintln!("widget: CreateRoundRectRgn failed");
+        } else {
+            // SetWindowRgn 会同步发送窗口消息，先记下尺寸，避免重入时重复裁切。
+            applied.set(Some(geometry));
+            if SetWindowRgn(hwnd, region, 1) == 0 {
+                // 成功时，区域的所有权由 Windows 接管。
+                DeleteObject(region);
+                applied.set(None);
+                eprintln!("widget: SetWindowRgn failed");
+            }
+        }
+        // SetWindowRgn 会重置 DWM 边框颜色，裁切后重新隐藏描边。
+        crate::clock::remove_dwm_border(hwnd);
     }
 }
 
@@ -327,46 +388,12 @@ fn force_webview_bounds_resync(window: &WebviewWindow) {
     }
 }
 
-/// 把窗口区域裁成与 CSS 纸面同半径的圆角矩形。
-///
-/// `SetWindowRgn` 是 Win32 的窗口形状裁切：它同时裁客户区、DWM/Acrylic 背板
-/// 和鼠标命中区。相比只给 WebView 内容加 `border-radius`，这是透明磨砂窗口
-/// 唯一能避免四角露出矩形玻璃的做法。
-#[cfg(target_os = "windows")]
-fn apply_rounded_window_region(window: &WebviewWindow) -> Result<(), String> {
-    use widget_lock_ffi::*;
-
-    let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
-    let size = window.inner_size().map_err(|error| error.to_string())?;
-    if size.width < 2 || size.height < 2 {
-        return Ok(());
-    }
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let radius = (WIDGET_CORNER_RADIUS * scale).round().max(1.0) as i32;
-    let max_radius = (size.width.min(size.height) / 2) as i32;
-    let radius = radius.min(max_radius);
-    let width = size.width as i32;
-    let height = size.height as i32;
-
-    // CreateRoundRectRgn 的右/下边界是开区间，+1 才能覆盖最后一个像素；
-    // 椭圆直径 = 2 * 圆角半径。SetWindowRgn 成功后区域归系统所有，不能 Delete。
-    unsafe {
-        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
-        if region == 0 {
-            return Err("CreateRoundRectRgn failed".to_owned());
-        }
-        if SetWindowRgn(hwnd, region, 1) == 0 {
-            let _ = DeleteObject(region);
-            return Err("SetWindowRgn failed".to_owned());
-        }
-    }
-    Ok(())
-}
-
 #[cfg(target_os = "windows")]
 mod widget_lock_ffi {
     /// EnumWindows 回调签名（`WNDENUMPROC`）：返回 0 停止枚举。
     pub type EnumWindowsProc = unsafe extern "system" fn(isize, isize) -> i32;
+    pub type SubclassProc =
+        unsafe extern "system" fn(isize, u32, usize, isize, usize, usize) -> isize;
 
     #[link(name = "user32")]
     extern "system" {
@@ -383,23 +410,27 @@ mod widget_lock_ffi {
             cy: i32,
             flags: u32,
         ) -> i32;
+        pub fn SetWindowRgn(hwnd: isize, region: isize, redraw: i32) -> i32;
     }
 
     #[link(name = "gdi32")]
     extern "system" {
-        /// 创建圆角矩形区域；返回 HRGN（失败为 0）。
         pub fn CreateRoundRectRgn(
             left: i32,
             top: i32,
             right: i32,
             bottom: i32,
-            width_ellipse: i32,
-            height_ellipse: i32,
+            ellipse_width: i32,
+            ellipse_height: i32,
         ) -> isize;
-        /// 删除 GDI 对象；SetWindowRgn 成功后区域归系统，不能再删。
         pub fn DeleteObject(object: isize) -> i32;
-        /// 设置窗口形状；成功后系统接管区域。
-        pub fn SetWindowRgn(hwnd: isize, region: isize, redraw: i32) -> i32;
+    }
+
+    #[link(name = "comctl32")]
+    extern "system" {
+        pub fn SetWindowSubclass(hwnd: isize, proc: SubclassProc, id: usize, data: usize) -> i32;
+        pub fn RemoveWindowSubclass(hwnd: isize, proc: SubclassProc, id: usize) -> i32;
+        pub fn DefSubclassProc(hwnd: isize, message: u32, wparam: usize, lparam: isize) -> isize;
     }
 }
 

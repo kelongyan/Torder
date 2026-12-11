@@ -205,11 +205,11 @@ function applyNativeGlass(appearance: WidgetAppearance): void {
 }
 
 /**
- * 交互期暂停原生 Acrylic（拖动、缩放、窗口高度动画）。
+ * 自动高度动画期间暂停原生 Acrylic。
  *
  * Win10 v1903+/Win11 的 SWCA Acrylic 在窗口移动/改变大小时会逐帧重算
  * 模糊，这是已知的未公开 API 性能缺陷；此时改用 `note-glass-suspended`
- * 的实色纸面，交互结束再恢复玻璃。只切换原生层，不动用户的外观设置。
+ * 的实色纸面，动画结束再恢复玻璃。
  */
 export function setWidgetGlassSuppressed(suppressed: boolean): void {
   if (glassSuspended === suppressed) return;
