@@ -23,6 +23,7 @@ import {
   type WidgetItemMenuAction,
 } from "../components/widget/WidgetItemMenu";
 import { WidgetTitleBar } from "../components/widget/WidgetTitleBar";
+import { HoverFrame } from "../components/common/HoverFrame";
 import { listLists } from "../services/listService";
 import { loadAppSettings } from "../services/settingsService";
 import {
@@ -133,6 +134,7 @@ export function WidgetApp() {
   const writeChain = useRef<Promise<unknown>>(Promise.resolve());
   const stageRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const listFrameRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const listInnerRef = useRef<HTMLDivElement | null>(null);
   /** 实测的内容自然高度（px）；0 = 尚未测量，此时不动窗口 */
@@ -659,13 +661,15 @@ export function WidgetApp() {
   // is-scrollable 的切换不改变内容盒宽度，也就不会反过来影响内容高度。
   useEffect(() => {
     const shell = shellRef.current;
+    const listFrame = listFrameRef.current;
     const list = listRef.current;
     const inner = listInnerRef.current;
-    if (!shell || !list || !inner) return;
+    if (!shell || !listFrame || !list || !inner) return;
     const measure = () => {
       const shellPaddingBottom =
         Number.parseFloat(window.getComputedStyle(shell).paddingBottom) || 0;
-      const next = list.offsetTop + inner.offsetHeight + shellPaddingBottom;
+      const next =
+        listFrame.offsetTop + inner.offsetHeight + shellPaddingBottom;
       setNaturalHeight((previous) =>
         Math.abs(previous - next) < 1 ? previous : next,
       );
@@ -1109,10 +1113,14 @@ export function WidgetApp() {
           onClose={() => setAdding(false)}
         />
         <div
-          className={`widget-list ${scrollable ? "is-scrollable" : ""}`.trim()}
-          data-tauri-drag-region={scrollable || locked ? "false" : undefined}
-          ref={listRef}
+          className="widget-list-frame hover-frame-host"
+          ref={listFrameRef}
         >
+          <div
+            className={`widget-list ${scrollable ? "is-scrollable" : ""}`.trim()}
+            data-tauri-drag-region={scrollable || locked ? "false" : undefined}
+            ref={listRef}
+          >
           <div
             className={[
               "widget-list-inner",
@@ -1156,6 +1164,8 @@ export function WidgetApp() {
               ))
             )}
           </div>
+        </div>
+        <HoverFrame targetSelector=".widget-item" hideOnScroll />
         </div>
       </div>
       {/* 条目右键菜单：单例挂在 stage 层（position: fixed 与 client 坐标同系）。

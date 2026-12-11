@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Task } from "../../types/database";
 import { widgetSpanBadge } from "../../services/widgetService";
 
@@ -49,22 +49,52 @@ export function WidgetTaskItem({
   const completed = task.status === "done";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [completing, setCompleting] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const completionTimer = useRef<number | null>(null);
   /** Esc 作废标记：卸载前若还有 blur 冒进来，commit 据此让路 */
   const cancelledRef = useRef(false);
   // 编辑态隐藏行尾元信息：输入框需要整行宽度
   const time = editing ? null : formatTime(task.dueAt);
   const spanBadge = editing ? null : widgetSpanBadge(task);
+  const checkedVisual = completed || completing;
 
   const className = [
     "widget-item",
     completed ? "is-done" : "",
+    completing ? "is-completing" : "",
     task.priority === 2 ? "is-high" : "",
     busy ? "is-busy" : "",
     editing ? "is-editing" : "",
   ]
     .filter(Boolean)
     .join(" ");
+
+  useEffect(
+    () => () => {
+      if (completionTimer.current !== null) {
+        window.clearTimeout(completionTimer.current);
+      }
+    },
+    [],
+  );
+
+  function handleToggleClick() {
+    if (completionTimer.current !== null) {
+      window.clearTimeout(completionTimer.current);
+      completionTimer.current = null;
+    }
+    if (!completed) {
+      setCompleting(true);
+      completionTimer.current = window.setTimeout(() => {
+        completionTimer.current = null;
+        setCompleting(false);
+      }, 460);
+    } else {
+      setCompleting(false);
+    }
+    onToggle();
+  }
 
   // 进入编辑：聚焦 + 全选（改名范式：直接键入即覆盖）
   useEffect(() => {
@@ -112,7 +142,13 @@ export function WidgetTaskItem({
     <article
       className={className}
       data-task-id={task.id}
+      data-has-list-color={listColor ? "true" : undefined}
       data-tauri-drag-region="false"
+      style={
+        listColor
+          ? ({ "--widget-item-list-color": listColor } as CSSProperties)
+          : undefined
+      }
       onDoubleClick={(event) => {
         if (!editable || busy) return;
         // 双击选词是浏览器默认行为，编辑态本身就是选词的目的地，拦掉
@@ -130,16 +166,16 @@ export function WidgetTaskItem({
     >
       <button
         type="button"
-        className={`widget-item-checkbox ${completed ? "checked" : ""}`.trim()}
-        aria-label={completed ? "取消完成" : "完成任务"}
+        className={`widget-item-checkbox ${checkedVisual ? "checked" : ""}`.trim()}
+        aria-label={checkedVisual ? "取消完成" : "完成任务"}
         disabled={busy}
         onClick={(event) => {
           event.stopPropagation();
-          onToggle();
+          handleToggleClick();
         }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        {completed && <Check aria-hidden="true" />}
+        {checkedVisual && <Check aria-hidden="true" />}
       </button>
       {editing ? (
         <textarea
@@ -169,12 +205,6 @@ export function WidgetTaskItem({
           <span className="widget-item-title" title={task.title}>
             {task.title}
           </span>
-          {listColor && (
-            <span
-              className="widget-item-dot"
-              style={{ background: listColor }}
-            />
-          )}
           {spanBadge && <span className="widget-item-until">{spanBadge}</span>}
           {time && <span className="widget-item-time">{time}</span>}
         </>

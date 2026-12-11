@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, PenLine, X } from "lucide-react";
 import type { CreateTaskInput, TaskList } from "../../types/database";
 import { parseQuickAddText } from "../../utils/taskHelpers";
 
@@ -86,6 +86,9 @@ export function WidgetQuickAdd({
   return (
     <div className={`widget-quick-add ${open ? "is-open" : ""}`.trim()}>
       <div className="widget-quick-add-inner">
+        <span className="widget-quick-add-mark" aria-hidden="true">
+          <PenLine />
+        </span>
         <input
           ref={inputRef}
           className="widget-quick-add-input"
@@ -96,7 +99,7 @@ export function WidgetQuickAdd({
           // 的 Suggestions 在某些情况下不认这里的 off。
           autoComplete="off"
           value={title}
-          placeholder="按 Enter 添加（支持「到下周一」）"
+          placeholder="添加事项…"
           aria-label="快速添加任务"
           disabled={busy}
           tabIndex={open ? 0 : -1}

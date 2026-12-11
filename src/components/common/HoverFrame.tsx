@@ -1,6 +1,13 @@
 import { useEffect, useRef } from "react";
 
-export function HoverFrame({ targetSelector }: { targetSelector: string }) {
+export function HoverFrame({
+  targetSelector,
+  hideOnScroll = false,
+}: {
+  targetSelector: string;
+  /** 列表自身是滚动容器时，滚动即收起外框，避免它停在旧坐标。 */
+  hideOnScroll?: boolean;
+}) {
   const frameRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -67,14 +74,16 @@ export function HoverFrame({ targetSelector }: { targetSelector: string }) {
     host.addEventListener("pointerover", handlePointerOver);
     host.addEventListener("pointerleave", hideFrame);
     host.addEventListener("dragstart", hideFrame);
+    if (hideOnScroll) host.addEventListener("scroll", hideFrame, true);
 
     return () => {
       observer.disconnect();
       host.removeEventListener("pointerover", handlePointerOver);
       host.removeEventListener("pointerleave", hideFrame);
       host.removeEventListener("dragstart", hideFrame);
+      if (hideOnScroll) host.removeEventListener("scroll", hideFrame, true);
     };
-  }, [targetSelector]);
+  }, [targetSelector, hideOnScroll]);
 
   return <div ref={frameRef} className="hover-frame" aria-hidden="true" />;
 }

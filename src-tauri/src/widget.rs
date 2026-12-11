@@ -26,6 +26,10 @@ const WIDGET_MAX_WIDTH: f64 = 480.0;
 const WIDGET_DEFAULT_HEIGHT: f64 = 360.0;
 const WIDGET_MIN_HEIGHT: f64 = 320.0;
 const WIDGET_MAX_HEIGHT: f64 = 560.0;
+/// 便签圆角（逻辑像素）：必须与 `src/styles/widget.css` 的 `--note-radius` 一致。
+/// 原生窗口区域与 CSS 纸面同时裁成这个弧度，否则 SWCA Acrylic 仍会在四角
+/// 露出一块矩形背板。
+const WIDGET_CORNER_RADIUS: f64 = 20.0;
 const EDGE_MARGIN: f64 = 24.0;
 const TASKBAR_MARGIN: f64 = 64.0;
 
@@ -200,11 +204,30 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "windows")]
     force_webview_bounds_resync(&window);
 
+    // 透明窗的 SWCA Acrylic 是整块矩形背板，CSS border-radius 只能裁 webview
+    // 内容，裁不到它；必须把窗口区域本身也裁圆，四角才不会漏出直角磨砂。
+    #[cfg(target_os = "windows")]
+    if let Err(error) = apply_rounded_window_region(&window) {
+        eprintln!("widget rounded region initial apply failed: {error}");
+    }
+
     let window_to_hide = window.clone();
+    #[cfg(target_os = "windows")]
+    let window_for_region = window.clone();
     window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            let _ = window_to_hide.hide();
+        match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                let _ = window_to_hide.hide();
+            }
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                // 拉伸、跨 DPI 移动与 1px bounds 自愈都会改窗口区域，重新裁圆。
+                #[cfg(target_os = "windows")]
+                if let Err(error) = apply_rounded_window_region(&window_for_region) {
+                    eprintln!("widget rounded region update failed: {error}");
+                }
+            }
+            _ => {}
         }
     });
     Ok(())
@@ -304,6 +327,42 @@ fn force_webview_bounds_resync(window: &WebviewWindow) {
     }
 }
 
+/// 把窗口区域裁成与 CSS 纸面同半径的圆角矩形。
+///
+/// `SetWindowRgn` 是 Win32 的窗口形状裁切：它同时裁客户区、DWM/Acrylic 背板
+/// 和鼠标命中区。相比只给 WebView 内容加 `border-radius`，这是透明磨砂窗口
+/// 唯一能避免四角露出矩形玻璃的做法。
+#[cfg(target_os = "windows")]
+fn apply_rounded_window_region(window: &WebviewWindow) -> Result<(), String> {
+    use widget_lock_ffi::*;
+
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+    let size = window.inner_size().map_err(|error| error.to_string())?;
+    if size.width < 2 || size.height < 2 {
+        return Ok(());
+    }
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let radius = (WIDGET_CORNER_RADIUS * scale).round().max(1.0) as i32;
+    let max_radius = (size.width.min(size.height) / 2) as i32;
+    let radius = radius.min(max_radius);
+    let width = size.width as i32;
+    let height = size.height as i32;
+
+    // CreateRoundRectRgn 的右/下边界是开区间，+1 才能覆盖最后一个像素；
+    // 椭圆直径 = 2 * 圆角半径。SetWindowRgn 成功后区域归系统所有，不能 Delete。
+    unsafe {
+        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+        if region == 0 {
+            return Err("CreateRoundRectRgn failed".to_owned());
+        }
+        if SetWindowRgn(hwnd, region, 1) == 0 {
+            let _ = DeleteObject(region);
+            return Err("SetWindowRgn failed".to_owned());
+        }
+    }
+    Ok(())
+}
+
 #[cfg(target_os = "windows")]
 mod widget_lock_ffi {
     /// EnumWindows 回调签名（`WNDENUMPROC`）：返回 0 停止枚举。
@@ -324,6 +383,23 @@ mod widget_lock_ffi {
             cy: i32,
             flags: u32,
         ) -> i32;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        /// 创建圆角矩形区域；返回 HRGN（失败为 0）。
+        pub fn CreateRoundRectRgn(
+            left: i32,
+            top: i32,
+            right: i32,
+            bottom: i32,
+            width_ellipse: i32,
+            height_ellipse: i32,
+        ) -> isize;
+        /// 删除 GDI 对象；SetWindowRgn 成功后区域归系统，不能再删。
+        pub fn DeleteObject(object: isize) -> i32;
+        /// 设置窗口形状；成功后系统接管区域。
+        pub fn SetWindowRgn(hwnd: isize, region: isize, redraw: i32) -> i32;
     }
 }
 
