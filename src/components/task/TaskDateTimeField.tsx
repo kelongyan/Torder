@@ -31,12 +31,14 @@ export function TaskDateTimeField({
   label = "截止日期时间",
   variant = "default",
   validationMessage,
+  hint,
 }: {
   value: string;
   onChange: (value: string) => void;
   label?: string;
   variant?: "default" | "compact" | "date" | "deadline";
   validationMessage?: string;
+  hint?: string;
 }) {
   const errorId = useId();
   const pickerId = `${errorId}-picker`;
@@ -194,6 +196,7 @@ export function TaskDateTimeField({
           </button>
         )}
       </div>
+      {hint && <span className="form-field-hint">{hint}</span>}
       {validationMessage && (
         <span className="form-field-error" id={errorId} role="alert">
           {validationMessage}

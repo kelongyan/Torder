@@ -274,6 +274,7 @@
 }
 
 :root[data-note-theme="glass"] .widget-date-today-btn {
+  background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.25);
   color: rgba(255, 255, 255, 0.9);
 }
@@ -404,6 +405,7 @@
 }
 
 :root[data-note-theme="frost"] .widget-date-today-btn {
+  background: rgba(31, 41, 55, 0.06);
   border-color: rgba(31, 41, 55, 0.22);
   color: rgba(31, 41, 55, 0.9);
 }
@@ -859,7 +861,7 @@ html.widget-entry body {
   border: 1px solid rgba(var(--note-ink), 0.32);
   border-radius: 999px;
   padding: 0 7px;
-  background: transparent;
+  background: rgba(var(--note-ink), 0.055);
   color: var(--note-title);
   font-size: var(--note-fs-chip);
   line-height: 1.5;

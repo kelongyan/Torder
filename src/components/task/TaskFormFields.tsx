@@ -9,7 +9,7 @@ import {
 import type { RecurrenceFrequency, TaskList } from "../../types/database";
 import { isMobile } from "../../utils/platform";
 import type { TaskDraft } from "../../utils/taskHelpers";
-import { toDateTimeLocal } from "../../utils/taskDates";
+import { toDateTimeLocal, toDateKey } from "../../utils/taskDates";
 import { isWorkdayWeekdays } from "../../utils/recurringHelpers";
 import { SegmentedControl } from "../common/SegmentedControl";
 import { Select } from "../common/Select";
@@ -75,6 +75,13 @@ export function TaskFormFields({
     isWorkdayWeekdays(draft.recurrenceWeekdays)
       ? "workdays"
       : (frequency ?? "none");
+  const recurrenceMode = recurrenceRequired || Boolean(frequency);
+  const parsedDue = draft.dueAt ? new Date(draft.dueAt) : null;
+  const dueIsFuture = Boolean(
+    parsedDue &&
+      !Number.isNaN(parsedDue.getTime()) &&
+      toDateKey(parsedDue) > toDateKey(new Date()),
+  );
   const createLayout = layout === "create";
   const tagsVisible = showTags && !(createLayout && frequency);
 
@@ -180,14 +187,25 @@ export function TaskFormFields({
     ));
   const dueField = (
     <TaskDateTimeField
-      label={createLayout ? "截止时间" : undefined}
+      label={
+        recurrenceMode
+          ? "首次日期时间"
+          : createLayout
+            ? "截止时间"
+            : undefined
+      }
       value={draft.dueAt}
       onChange={(dueAt) => onChange({ ...draft, dueAt })}
       variant={
         createLayout ? "deadline" : compactDateTime ? "compact" : "default"
       }
       validationMessage={
-        dueDateInvalid ? "循环任务需要设置截止时间" : undefined
+        dueDateInvalid ? "循环任务需要设置首次日期时间" : undefined
+      }
+      hint={
+        recurrenceMode && dueIsFuture
+          ? "首次日期是循环开始，不是结束日期；小窗不会提前显示。想今天开始就把日期改成今天。"
+          : undefined
       }
     />
   );

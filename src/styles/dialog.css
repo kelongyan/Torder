@@ -931,6 +931,13 @@
   color: var(--red);
 }
 
+:is(.form-dialog, .task-create-dialog) .form-field > .form-field-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
 .task-create-dialog
   :is(.date-time-trigger, .select-trigger, .segmented-control) {
   min-height: var(--control-lg);
