@@ -1,14 +1,14 @@
 {
-  "version": "2.8.22",
-  "notes": "Windows v2.8.22 优化浅色和深色主题、磨砂顶栏、任务列表与日历，支持界面和桌面便签独立切换字体，并修复 WebDAV 远端目录重置后的同步恢复。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.22/Torder_2.8.22_x64-setup.exe",
-  "sha256": "02f4c3d6846161026cb23330cef0cb978b4bea84b79785458a1b58908ae596b4",
+  "version": "2.8.24",
+  "notes": "Windows v2.8.24 修复桌面便签圆角、系统白边与磨砂拖动变色，新增工作日循环，并优化在线更新、界面字体与任务筛选。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.24/Torder_2.8.24_x64-setup.exe",
+  "sha256": "fadb3f9afee6b4a749bdf80e4f41adf9cf66affeb918060b208e11e8657805f7",
   "platforms": {
     "windows": {
-      "version": "2.8.22",
-      "notes": "Windows v2.8.22 优化浅色和深色主题、磨砂顶栏、任务列表与日历，支持界面和桌面便签独立切换字体，并修复 WebDAV 远端目录重置后的同步恢复。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.22/Torder_2.8.22_x64-setup.exe",
-      "sha256": "02f4c3d6846161026cb23330cef0cb978b4bea84b79785458a1b58908ae596b4"
+      "version": "2.8.24",
+      "notes": "Windows v2.8.24 修复桌面便签圆角、系统白边与磨砂拖动变色，新增工作日循环，并优化在线更新、界面字体与任务筛选。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.24/Torder_2.8.24_x64-setup.exe",
+      "sha256": "fadb3f9afee6b4a749bdf80e4f41adf9cf66affeb918060b208e11e8657805f7"
     },
     "android": {
       "version": "2.8.20",
