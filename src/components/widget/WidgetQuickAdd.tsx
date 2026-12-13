@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, PenLine, X } from "lucide-react";
 import type { CreateTaskInput, TaskList } from "../../types/database";
-import { parseQuickAddText } from "../../utils/taskHelpers";
+import {
+  parseQuickAddText,
+  resolveCreateTaskInput,
+  type CreateTaskDefaults,
+} from "../../utils/taskHelpers";
 
 export function WidgetQuickAdd({
   open,
   lists,
   defaultListId,
   targetDateKey,
+  createDefaults,
   onCreate,
   onClose,
 }: {
@@ -20,6 +25,7 @@ export function WidgetQuickAdd({
   lists: TaskList[];
   defaultListId: string;
   targetDateKey: string;
+  createDefaults: CreateTaskDefaults;
   onCreate: (input: CreateTaskInput) => Promise<void>;
   onClose: () => void;
 }) {
@@ -58,24 +64,28 @@ export function WidgetQuickAdd({
           (lists[0]?.id ?? ""));
     setBusy(true);
     try {
-      await onCreate({
-        title: parsed.title.trim(),
-        priority: parsed.priority ?? 1,
-        listId,
-        tags: parsed.tags,
-        // 显式起点优先；否则无日期词落到小窗当前查看日期，「到周X」截止
-        // 语法从当前查看日期跨到截止日（区间任务，便签逐日可见），普通
-        // 日期词只设截止（原行为）
-        dueAt: parsed.dueAt,
-        scheduledDate:
-          parsed.startDateKey ??
-          (parsed.dueAt
-            ? parsed.dueIsDeadline
-              ? targetDateKey
-              : null
-            : targetDateKey),
-        remindBefore: null,
-      });
+      await onCreate(
+        resolveCreateTaskInput(
+          {
+            title: parsed.title.trim(),
+            priority: parsed.priority,
+            listId,
+            tags: parsed.tags,
+            // 显式起点优先；否则无日期词落到小窗当前查看日期，「到周X」截止
+            // 语法从当前查看日期跨到截止日（区间任务，便签逐日可见），普通
+            // 日期词只设截止（原行为）
+            ...(parsed.dueAt ? { dueAt: parsed.dueAt } : {}),
+            scheduledDate:
+              parsed.startDateKey ??
+              (parsed.dueAt
+                ? parsed.dueIsDeadline
+                  ? targetDateKey
+                  : null
+                : targetDateKey),
+          },
+          createDefaults,
+        ),
+      );
       setTitle("");
       onClose();
     } finally {

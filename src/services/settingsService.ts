@@ -10,8 +10,8 @@ import {
   type AccentPreference,
   type AppSettings,
   type DefaultDueDate,
-  type NotificationSound,
   type SavedTaskView,
+  type TaskDensity,
   type ThemePreference,
 } from "../types/settings";
 import type {
@@ -65,6 +65,7 @@ export async function loadAppSettings(): Promise<AppSettings> {
     theme: parseTheme(settings.get("theme")),
     accent: parseAccent(settings.get("accent")),
     uiFont: normalizeUiFont(parseJson(settings.get("uiFont"))),
+    density: parseTaskDensity(settings.get("density")),
     defaultReminderMinutes: parseNumber(
       settings.get("defaultReminderMinutes"),
       1440,
@@ -93,9 +94,6 @@ export async function loadAppSettings(): Promise<AppSettings> {
     notificationsEnabled: parseBoolean(
       settings.get("notificationsEnabled"),
       defaultAppSettings.notificationsEnabled,
-    ),
-    notificationSound: parseNotificationSound(
-      settings.get("notificationSound"),
     ),
     reviewReminderEnabled: parseBoolean(
       settings.get("reviewReminderEnabled"),
@@ -177,6 +175,13 @@ function parseAccent(value: string | undefined): AccentPreference {
     : defaultAppSettings.accent;
 }
 
+function parseTaskDensity(value: string | undefined): TaskDensity {
+  const parsed = parseJson(value);
+  return parsed === "compact" || parsed === "standard"
+    ? parsed
+    : defaultAppSettings.density;
+}
+
 const DEFAULT_DUE_VALUES: DefaultDueDate[] = [
   "none",
   "today",
@@ -203,13 +208,6 @@ function parseDefaultPriority(
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   const parsed = parseJson(value);
   return typeof parsed === "boolean" ? parsed : fallback;
-}
-
-function parseNotificationSound(value: string | undefined): NotificationSound {
-  const parsed = parseJson(value);
-  return parsed === "silent" || parsed === "system"
-    ? parsed
-    : defaultAppSettings.notificationSound;
 }
 
 function parseNumber(value: string | undefined, fallback: number): number {

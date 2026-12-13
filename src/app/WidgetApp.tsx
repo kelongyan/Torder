@@ -54,6 +54,8 @@ import {
   type WidgetAppearance,
 } from "../services/widgetAppearance";
 import type { CreateTaskInput, Task, TaskList } from "../types/database";
+import { defaultAppSettings } from "../types/settings";
+import type { CreateTaskDefaults } from "../utils/taskHelpers";
 import { applyThemePreference } from "../utils/theme";
 import {
   clampWidgetHeight,
@@ -96,6 +98,11 @@ export function WidgetApp() {
   const [anchorDate, setAnchorDate] = useState<string | null>(null);
   const [todayKey, setTodayKey] = useState(() => localDateKey(new Date()));
   const [defaultListId, setDefaultListId] = useState("work");
+  const [createDefaults, setCreateDefaults] = useState<CreateTaskDefaults>({
+    defaultPriority: defaultAppSettings.defaultPriority,
+    defaultDueDate: defaultAppSettings.defaultDueDate,
+    defaultReminderMinutes: defaultAppSettings.defaultReminderMinutes,
+  });
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -307,6 +314,11 @@ export function WidgetApp() {
       if (cancelled) return;
       disposeTheme = applyThemePreference(settings.theme);
       setDefaultListId(settings.defaultListId);
+      setCreateDefaults({
+        defaultPriority: settings.defaultPriority,
+        defaultDueDate: settings.defaultDueDate,
+        defaultReminderMinutes: settings.defaultReminderMinutes,
+      });
       const widgetSettings = await getWidgetSettings();
       if (cancelled) return;
       if (widgetSettings.x !== null && widgetSettings.y !== null) {
@@ -341,9 +353,19 @@ export function WidgetApp() {
       if (cancelled) return;
       setTasks(taskRows);
       setLists(listRows);
-    })().catch(() => {
-      if (!cancelled) setFailed(true);
-    });
+    })()
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        // 等 React 把恢复后的设置和首批任务提交到 DOM，再让 Rust 显示窗口。
+        requestAnimationFrame(() => {
+          window.setTimeout(() => {
+            void invoke("widget_frontend_ready").catch(() => undefined);
+          }, 0);
+        });
+      });
     return () => {
       cancelled = true;
       disposeTheme?.();
@@ -1072,6 +1094,7 @@ export function WidgetApp() {
           lists={lists}
           defaultListId={defaultListId}
           targetDateKey={displayedDateKey}
+          createDefaults={createDefaults}
           onCreate={handleCreate}
           onClose={() => setAdding(false)}
         />

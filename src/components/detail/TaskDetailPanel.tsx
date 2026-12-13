@@ -173,6 +173,7 @@ function TaskDetailContent({
 
   const list = lists.find((item) => item.id === task.listId) ?? null;
   const listColor = list?.color ?? DEFAULT_LIST_COLOR;
+  const reminderDelivery = reminderDeliveryLabel(task);
   const priorityColor =
     priorityOptions.find((option) => option.value === task.priority)?.color ??
     "var(--blue)";
@@ -515,7 +516,10 @@ function TaskDetailContent({
               <span className="detail-attr-label">提醒</span>
               <span className="detail-attr-value">
                 {task.dueAt ? (
-                  describeReminder(task.remindBefore)
+                  <span className="detail-reminder-copy">
+                    <span>{describeReminder(task.remindBefore)}</span>
+                    {reminderDelivery && <small>{reminderDelivery}</small>}
+                  </span>
                 ) : (
                   <span className="detail-empty">未设置</span>
                 )}
@@ -707,6 +711,19 @@ function TaskDetailContent({
       </footer>
     </section>
   );
+}
+
+function reminderDeliveryLabel(task: Task): string | null {
+  if (!task.dueAt || task.remindBefore === null) return null;
+  if (task.remindedAt) {
+    return `已提醒 · ${formatTaskDateTime(task.remindedAt)}`;
+  }
+  if (!task.remindAt) return "提醒时间待计算";
+  const remindAt = new Date(task.remindAt);
+  if (Number.isNaN(remindAt.getTime())) return "提醒时间无效";
+  return remindAt.getTime() <= Date.now()
+    ? "提醒已到点，等待补发"
+    : `将在 ${formatTaskDateTime(task.remindAt)} 通知`;
 }
 
 function shiftDueAt(dueAt: string | null, days: number): string {

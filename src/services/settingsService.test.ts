@@ -34,16 +34,16 @@ describe("loadAppSettings · 损坏回退", () => {
     rows.push(
       row("theme", '"dark"'),
       row("uiFont", '"smiley-sans"'),
+      row("density", '"compact"'),
       row("notificationsEnabled", "false"),
-      row("notificationSound", '"silent"'),
       row("defaultReminderMinutes", "30"),
       row("defaultPriority", "2"),
     );
     const settings = await loadAppSettings();
     expect(settings.theme).toBe("dark");
     expect(settings.uiFont).toBe("smiley-sans");
+    expect(settings.density).toBe("compact");
     expect(settings.notificationsEnabled).toBe(false);
-    expect(settings.notificationSound).toBe("silent");
     expect(settings.defaultReminderMinutes).toBe(30);
     expect(settings.defaultPriority).toBe(2);
   });
@@ -62,7 +62,7 @@ describe("loadAppSettings · 损坏回退", () => {
       row("theme", '"sepia"'),
       row("accent", '"gold"'),
       row("uiFont", '"Arial"'),
-      row("notificationSound", '"bass"'),
+      row("density", '"tiny"'),
       row("defaultPriority", "9"),
       row("defaultDueDate", '"yesterday"'),
     );
@@ -70,9 +70,7 @@ describe("loadAppSettings · 损坏回退", () => {
     expect(settings.theme).toBe(defaultAppSettings.theme);
     expect(settings.accent).toBe(defaultAppSettings.accent);
     expect(settings.uiFont).toBe(defaultAppSettings.uiFont);
-    expect(settings.notificationSound).toBe(
-      defaultAppSettings.notificationSound,
-    );
+    expect(settings.density).toBe(defaultAppSettings.density);
     expect(settings.defaultPriority).toBe(defaultAppSettings.defaultPriority);
     expect(settings.defaultDueDate).toBe(defaultAppSettings.defaultDueDate);
   });

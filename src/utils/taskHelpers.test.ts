@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildCounts, parseQuickAddText } from "./taskHelpers";
+import {
+  buildCounts,
+  parseQuickAddText,
+  resolveCreateTaskInput,
+} from "./taskHelpers";
 import type { Task, TaskList } from "../types/database";
 
 /**
@@ -139,6 +143,83 @@ describe("parseQuickAddText · 普通日期词回归", () => {
     expect(parsed.dueIsDeadline).toBe(false);
     expect(parsed.dueAt).toBe(new Date(2026, 8, 11, 9, 0).toISOString());
     expect(parsed.startDateKey).toBeNull();
+  });
+});
+
+describe("resolveCreateTaskInput · 新建默认值", () => {
+  const defaults = {
+    defaultPriority: 2 as const,
+    defaultDueDate: "tomorrow" as const,
+    defaultReminderMinutes: 60,
+  };
+
+  it("无显式字段时应用设置的优先级、明天截止和提醒", () => {
+    const input = resolveCreateTaskInput(
+      {
+        title: "默认值",
+        listId: "work",
+        tags: [],
+      },
+      defaults,
+      new Date(2026, 8, 8, 10, 0, 0, 0),
+    );
+
+    expect(input.priority).toBe(2);
+    expect(input.dueAt).toBe(new Date(2026, 8, 9, 11, 0).toISOString());
+    expect(input.remindBefore).toBe(60);
+  });
+
+  it("自然语言显式日期优先于默认截止，但仍继承默认提醒", () => {
+    const explicitDue = new Date(2026, 8, 11, 9, 0).toISOString();
+    const input = resolveCreateTaskInput(
+      {
+        title: "显式日期",
+        listId: "work",
+        dueAt: explicitDue,
+        priority: 0,
+        tags: [],
+      },
+      defaults,
+      new Date(2026, 8, 8, 10, 0, 0, 0),
+    );
+
+    expect(input.priority).toBe(0);
+    expect(input.dueAt).toBe(explicitDue);
+    expect(input.remindBefore).toBe(60);
+  });
+
+  it("显式不提醒不会被设置默认值覆盖", () => {
+    const input = resolveCreateTaskInput(
+      {
+        title: "不提醒",
+        listId: "work",
+        dueAt: new Date(2026, 8, 9, 11, 0).toISOString(),
+        remindBefore: null,
+        tags: [],
+      },
+      defaults,
+      new Date(2026, 8, 8, 10, 0, 0, 0),
+    );
+
+    expect(input.remindBefore).toBeNull();
+  });
+
+  it("默认截止为无时保留无日期任务", () => {
+    const input = resolveCreateTaskInput(
+      {
+        title: "无日期",
+        listId: "work",
+        tags: [],
+      },
+      {
+        ...defaults,
+        defaultDueDate: "none",
+      },
+      new Date(2026, 8, 8, 10, 0, 0, 0),
+    );
+
+    expect(input.dueAt).toBeNull();
+    expect(input.remindBefore).toBeNull();
   });
 });
 

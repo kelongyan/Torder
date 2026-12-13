@@ -7,8 +7,7 @@ export type AccentPreference =
   "blue" | "violet" | "teal" | "green" | "amber" | "rose";
 /** T-10 甲组：新建事项的默认截止。 */
 export type DefaultDueDate = "none" | "today" | "tomorrow" | "next_monday";
-/** T-10 甲组：提示音。system=系统默认音；silent=静音通知。 */
-export type NotificationSound = "system" | "silent";
+export type TaskDensity = "standard" | "compact";
 export type SavedViewIcon = "filter" | "star" | "calendar" | "tag";
 
 /**
@@ -66,6 +65,8 @@ export interface AppSettings {
   /** T-09：强调色预设，持久化为 data-accent 属性。 */
   accent: AccentPreference;
   uiFont: UiFontPreference;
+  /** 桌面任务列表密度。移动端布局不受影响。 */
+  density: TaskDensity;
   defaultReminderMinutes: number;
   defaultListId: string;
   defaultView: SystemView;
@@ -86,8 +87,6 @@ export interface AppSettings {
   moveCompletedImmediately: boolean;
   /** T-10 甲组：系统通知总开关（门控 useTaskReminder）。 */
   notificationsEnabled: boolean;
-  /** T-10 甲组：提示音（system=系统音；silent=静音通知）。 */
-  notificationSound: NotificationSound;
   /** 阶段 D · T-10 乙组：每日回顾提醒（到点发系统通知，未启动不补发）。 */
   reviewReminderEnabled: boolean;
   /** 阶段 D · T-10 乙组：每日回顾提醒时刻，格式 "HH:MM"。 */
@@ -108,6 +107,7 @@ export const defaultAppSettings: AppSettings = {
   theme: "dark",
   accent: "blue",
   uiFont: "default",
+  density: "standard",
   defaultReminderMinutes: 1440,
   defaultListId: "work",
   defaultView: "all",
@@ -124,7 +124,6 @@ export const defaultAppSettings: AppSettings = {
   autoPostponeOverdue: false,
   focusDndEnabled: false,
   taskTreeLines: false,
-  notificationSound: "system",
 };
 
 export interface AppInfo {

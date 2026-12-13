@@ -137,7 +137,14 @@ fn reconcile_launch_at_startup(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // single-instance 必须最先注册：第二次启动应唤起并聚焦现有主窗，
+    // 而不是初始化数据库、托盘和 poller 后再形成第二个常驻进程。
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        tray::show_main_window(app)
+    }));
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init());
@@ -292,6 +299,8 @@ pub fn run() {
             commands::widget::show_main_window,
             #[cfg(desktop)]
             commands::widget::set_widget_enabled,
+            #[cfg(desktop)]
+            commands::widget::widget_frontend_ready,
             #[cfg(desktop)]
             commands::widget::hide_widget_window,
             #[cfg(desktop)]

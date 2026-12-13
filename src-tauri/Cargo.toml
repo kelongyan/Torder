@@ -1,6 +1,6 @@
 [package]
 name = "torder"
-version = "2.8.24"
+version = "2.8.26"
 description = "Torder（今序）本地优先待办桌面应用"
 authors = ["Zhaxideler"]
 license = "MIT"
@@ -46,6 +46,7 @@ tauri-plugin-dialog = "2.4.0"
 keyring = "4.1.6"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 keyring-core = "1"

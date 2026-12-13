@@ -3,9 +3,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { TaskList } from "../types/database";
 import { createTask } from "../services/taskService";
 import { listLists } from "../services/listService";
+import { loadAppSettings } from "../services/settingsService";
 import { localDateKey } from "../services/taskQuery";
 import { notifyTasksChanged } from "../services/widgetService";
-import { parseQuickAddText } from "../utils/taskHelpers";
+import { defaultAppSettings } from "../types/settings";
+import {
+  parseQuickAddText,
+  resolveCreateTaskInput,
+  type CreateTaskDefaults,
+} from "../utils/taskHelpers";
 import "../styles/mini.css";
 
 /**
@@ -32,13 +38,29 @@ function previewDate(dueAt: string | null): string | null {
 export function MiniApp() {
   const [text, setText] = useState("");
   const [lists, setLists] = useState<TaskList[]>([]);
+  const [defaultListId, setDefaultListId] = useState(
+    defaultAppSettings.defaultListId,
+  );
+  const [createDefaults, setCreateDefaults] = useState<CreateTaskDefaults>({
+    defaultPriority: defaultAppSettings.defaultPriority,
+    defaultDueDate: defaultAppSettings.defaultDueDate,
+    defaultReminderMinutes: defaultAppSettings.defaultReminderMinutes,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    void listLists()
-      .then(setLists)
+    void Promise.all([listLists(), loadAppSettings()])
+      .then(([nextLists, settings]) => {
+        setLists(nextLists);
+        setDefaultListId(settings.defaultListId);
+        setCreateDefaults({
+          defaultPriority: settings.defaultPriority,
+          defaultDueDate: settings.defaultDueDate,
+          defaultReminderMinutes: settings.defaultReminderMinutes,
+        });
+      })
       .catch(() => setLists([]));
     inputRef.current?.focus();
   }, []);
@@ -56,23 +78,28 @@ export function MiniApp() {
     setBusy(true);
     setError(null);
     try {
-      await createTask({
-        title: parsed.title.trim(),
-        priority: parsed.priority ?? 1,
-        listId:
-          parsed.listId ??
-          (lists.find((list) => list.id === "work")
-            ? "work"
-            : (lists[0]?.id ?? "work")),
-        tags: parsed.tags,
-        dueAt: parsed.dueAt,
-        // 显式起点优先；否则「到周X」截止语法从今天跨到截止日
-        //（区间任务，便签逐日可见）
-        scheduledDate:
-          parsed.startDateKey ??
-          (parsed.dueIsDeadline ? localDateKey(new Date()) : null),
-        remindBefore: null,
-      });
+      const listId =
+        parsed.listId ??
+        (lists.some((list) => list.id === defaultListId)
+          ? defaultListId
+          : (lists[0]?.id ?? ""));
+      await createTask(
+        resolveCreateTaskInput(
+          {
+            title: parsed.title.trim(),
+            priority: parsed.priority,
+            listId,
+            tags: parsed.tags,
+            ...(parsed.dueAt ? { dueAt: parsed.dueAt } : {}),
+            // 显式起点优先；否则「到周X」截止语法从今天跨到截止日
+            //（区间任务，便签逐日可见）
+            scheduledDate:
+              parsed.startDateKey ??
+              (parsed.dueIsDeadline ? localDateKey(new Date()) : null),
+          },
+          createDefaults,
+        ),
+      );
       notifyTasksChanged("mini");
       hide();
     } catch (cause) {

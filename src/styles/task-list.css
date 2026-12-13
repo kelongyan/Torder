@@ -825,6 +825,11 @@ mark {
   color: var(--text-primary);
 }
 
+.task-actions button.is-confirming {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
 .task-actions button.task-action-edit.is-active,
 .task-item.selected .task-actions button.task-action-edit {
   color: var(--accent);
@@ -2038,4 +2043,56 @@ mark {
   border-radius: 3px;
   background: var(--accent);
   transition: width var(--motion-fast) var(--ease-standard);
+}
+
+@media (width > 720px) {
+  .window-frame.density-compact .list-container {
+    --task-list-max-width: 860px;
+  }
+
+  .window-frame.density-compact .task-item:not(.is-leaving) {
+    min-height: 32px;
+    margin-bottom: 2px;
+    padding-block: 3px;
+  }
+
+  .window-frame.density-compact .task-item--timeline {
+    grid-template-columns:
+      var(--control-sm) 72px minmax(0, 1fr)
+      52px minmax(0, 72px) 15px;
+    column-gap: 6px;
+  }
+
+  .window-frame.density-compact .task-content {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .window-frame.density-compact .task-title-line {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .window-frame.density-compact .task-content h3 {
+    font-size: var(--text-sm);
+    line-height: 18px;
+  }
+
+  .window-frame.density-compact .task-meta {
+    max-width: 55%;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    overflow: hidden;
+  }
+
+  .window-frame.density-compact .task-meta > * {
+    flex: none;
+  }
+
+  .window-frame.density-compact .task-actions {
+    align-items: center;
+  }
 }

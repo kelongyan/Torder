@@ -15,6 +15,7 @@ import { saveAppSetting } from "../../services/settingsService";
 import type {
   AccentPreference,
   AppSettings,
+  TaskDensity,
   ThemePreference,
 } from "../../types/settings";
 import type { ToastKind } from "../../types/ui";
@@ -46,6 +47,11 @@ const THEME_TEXT_OPTIONS = THEME_OPTIONS.map(({ value, label }) => ({
   value,
   label,
 }));
+
+const DENSITY_OPTIONS: SegmentedOption<TaskDensity>[] = [
+  { value: "standard", label: "标准" },
+  { value: "compact", label: "紧凑" },
+];
 
 const ACCENT_SWATCHES: Array<{ value: AccentPreference; color: string }> = [
   { value: "blue", color: "var(--swatch-blue)" },
@@ -175,6 +181,32 @@ export function SettingsAppearanceSection({
             </div>
           </div>
         </div>
+        {desktop && (
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <span className="settings-row-label">列表密度</span>
+              <span className="settings-row-desc">
+                紧凑模式会缩短行高并收窄任务列表
+              </span>
+            </div>
+            <div className="settings-row-control">
+              <SegmentedControl<TaskDensity>
+                value={settings.density}
+                options={DENSITY_OPTIONS}
+                onChange={(density) =>
+                  void savePreference(
+                    "density",
+                    density,
+                    density === "compact"
+                      ? "已切换为紧凑列表"
+                      : "已切换为标准列表",
+                  )
+                }
+                ariaLabel="任务列表密度"
+              />
+            </div>
+          </div>
+        )}
         {desktop && (
           <div className="settings-row">
             <span className="settings-row-label">列表树线与流光</span>

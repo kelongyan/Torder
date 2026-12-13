@@ -1,4 +1,10 @@
-import type { CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from "react";
 import {
   Check,
   Clock3,
@@ -71,6 +77,8 @@ export function TaskRow({
 }) {
   const completed = task.status === "done";
   const list = lists.find((item) => item.id === task.listId) ?? null;
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const deleteTimer = useRef<number | null>(null);
   const timeline = timelineDate !== undefined;
   const overdue = timeline && isOverdue(task.dueAt, task.status);
   const completionAction = completed ? "恢复任务" : "完成任务";
@@ -85,6 +93,45 @@ export function TaskRow({
       <Flag aria-hidden="true" />
     </span>
   );
+
+  useEffect(() => {
+    return () => {
+      if (deleteTimer.current !== null) {
+        window.clearTimeout(deleteTimer.current);
+      }
+    };
+  }, [task.id]);
+
+  function handleDeleteClick() {
+    if (confirmingDelete) {
+      if (deleteTimer.current !== null) {
+        window.clearTimeout(deleteTimer.current);
+        deleteTimer.current = null;
+      }
+      setConfirmingDelete(false);
+      onDelete(task);
+      return;
+    }
+
+    setConfirmingDelete(true);
+    deleteTimer.current = window.setTimeout(() => {
+      deleteTimer.current = null;
+      setConfirmingDelete(false);
+    }, 3000);
+  }
+
+  function handleRowDoubleClick(event: MouseEvent<HTMLElement>) {
+    if (deleted || onToggleBatchSelected) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest("button, input, textarea, select, a")
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onOpen(task);
+  }
 
   // M2.1 移动端滑动手势：左滑完成 / 右滑详情（回收站行与批量模式下行内为复选，不触发）
   const { ref: swipeRef } = useSwipeAction({
@@ -114,6 +161,7 @@ export function TaskRow({
       onClick={
         onToggleBatchSelected ? () => onToggleBatchSelected(task.id) : undefined
       }
+      onDoubleClick={handleRowDoubleClick}
       onAnimationEnd={
         onCompletionFeedbackEnd &&
         ((event) => {
@@ -279,13 +327,28 @@ export function TaskRow({
               </button>
               <button
                 type="button"
+                className={confirmingDelete ? "is-confirming" : undefined}
                 onClick={(event) => {
                   event.stopPropagation();
-                  onDelete(task);
+                  handleDeleteClick();
                 }}
-                aria-label="删除任务"
+                onBlur={() => {
+                  if (deleteTimer.current !== null) {
+                    window.clearTimeout(deleteTimer.current);
+                    deleteTimer.current = null;
+                  }
+                  setConfirmingDelete(false);
+                }}
+                aria-label={
+                  confirmingDelete ? "再次点击确认删除任务" : "删除任务"
+                }
+                title={confirmingDelete ? "再次点击确认删除" : "删除任务"}
               >
-                <Trash2 aria-hidden="true" />
+                {confirmingDelete ? (
+                  <Check aria-hidden="true" />
+                ) : (
+                  <Trash2 aria-hidden="true" />
+                )}
               </button>
             </>
           )}

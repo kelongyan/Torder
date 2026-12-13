@@ -37,7 +37,6 @@ pub const SYNCED_SETTING_KEYS: &[&str] = &[
     "trashRetentionDays",
     "backupRetentionCount",
     "notificationsEnabled",
-    "notificationSound",
     "reviewReminderEnabled",
     "reviewReminderTime",
     "autoPostponeOverdue",

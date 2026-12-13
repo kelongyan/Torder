@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { CalendarEvent, Task } from "../../types/database";
 import { calendarEventTypeCopy } from "../../constants/calendarEventConfig";
@@ -15,6 +15,8 @@ import {
   CalendarTaskDndProvider,
   DraggableCalendarTask,
 } from "./CalendarTaskDnd";
+
+const DAY_PREVIEW_LIMIT = 3;
 
 function startOfWeek(anchor: Date): Date {
   const date = new Date(
@@ -47,7 +49,11 @@ export function WeekCalendar({
   onMoveTaskDate: (taskId: string, date: string) => Promise<void>;
 }) {
   const today = new Date();
+  const todayKey = toDateKey(today);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(today));
+  const [selectedDate, setSelectedDate] = useState(today);
+  const dayHeadingRef = useRef<HTMLHeadingElement>(null);
+  const dayHeadingId = useId();
   const tasksByDate = useMemo(
     () => buildTasksByDate(tasks, showCompleted),
     [showCompleted, tasks],
@@ -67,7 +73,6 @@ export function WeekCalendar({
     });
   }, [weekStart]);
 
-  const todayKey = toDateKey(today);
   const weekTitle = useMemo(() => {
     const start = weekDays[0];
     const end = weekDays[6];
@@ -79,12 +84,21 @@ export function WeekCalendar({
   }, [weekDays]);
 
   const moveWeek = (delta: number) => {
-    setWeekStart((current) => {
-      const next = new Date(current);
-      next.setDate(current.getDate() + delta * 7);
-      return next;
-    });
+    const next = new Date(weekStart);
+    next.setDate(weekStart.getDate() + delta * 7);
+    setWeekStart(next);
+    setSelectedDate(next);
   };
+
+  const selectedKey = toDateKey(selectedDate);
+  const selectedTasks = tasksByDate.get(selectedKey) ?? [];
+  const selectedEvents = eventsByDate.get(selectedKey) ?? [];
+  const selectedCount = selectedTasks.length + selectedEvents.length;
+  const selectedWeekday = WEEKDAY_LABELS[(selectedDate.getDay() + 6) % 7];
+
+  function selectDate(date: Date) {
+    setSelectedDate(date);
+  }
 
   return (
     <CalendarTaskDndProvider onMoveTaskDate={onMoveTaskDate}>
@@ -111,7 +125,10 @@ export function WeekCalendar({
             <button
               type="button"
               className="btn-secondary month-today"
-              onClick={() => setWeekStart(startOfWeek(today))}
+              onClick={() => {
+                setWeekStart(startOfWeek(today));
+                setSelectedDate(today);
+              }}
             >
               今天
             </button>
@@ -153,63 +170,199 @@ export function WeekCalendar({
           ))}
         </div>
 
-        <div className="month-grid week-grid" role="grid">
-          {weekDays.map((date) => {
-            const key = toDateKey(date);
-            const weekdayLabel = WEEKDAY_LABELS[(date.getDay() + 6) % 7];
-            const dayTasks = tasksByDate.get(key) ?? [];
-            const dayEvents = eventsByDate.get(key) ?? [];
-            const isToday = key === todayKey;
-            return (
-              <CalendarDateDropZone
-                key={key}
-                dateKey={key}
-                className={`month-cell week-cell ${isToday ? "is-today" : ""}`}
-                role="gridcell"
-              >
-                <div className="month-cell-top week-cell-top">
-                  <div className="week-cell-date">
-                    <span className="week-cell-date-main">
-                      {date.getMonth() + 1}/{date.getDate()}
-                    </span>
-                    <span className="week-cell-weekday">周{weekdayLabel}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="month-cell-add week-cell-add"
-                    onClick={() => onCreateTask(key)}
-                    aria-label={`${key} 新建任务`}
-                    title="新建任务"
-                  >
-                    <Plus aria-hidden="true" />
-                  </button>
-                </div>
-                <div className="month-cell-body week-cell-body">
-                  {dayEvents.map((event) => (
+        <div className="month-layout week-layout">
+          <div className="month-grid week-grid" role="grid">
+            {weekDays.map((date) => {
+              const key = toDateKey(date);
+              const weekdayLabel = WEEKDAY_LABELS[(date.getDay() + 6) % 7];
+              const dayTasks = tasksByDate.get(key) ?? [];
+              const dayEvents = eventsByDate.get(key) ?? [];
+              const isToday = key === todayKey;
+              const isSelected = key === selectedKey;
+              const eventLimit = dayTasks.length
+                ? DAY_PREVIEW_LIMIT - 1
+                : DAY_PREVIEW_LIMIT;
+              const visibleEvents = dayEvents.slice(0, eventLimit);
+              const visibleTasks = dayTasks.slice(
+                0,
+                DAY_PREVIEW_LIMIT - visibleEvents.length,
+              );
+              const overflowCount =
+                dayEvents.length + dayTasks.length - DAY_PREVIEW_LIMIT;
+              return (
+                <CalendarDateDropZone
+                  key={key}
+                  dateKey={key}
+                  className={`month-cell week-cell ${isToday ? "is-today" : ""} ${isSelected ? "is-sel" : ""}`}
+                  role="gridcell"
+                  onClick={() => selectDate(date)}
+                >
+                  <div className="month-cell-top week-cell-top">
+                    <div className="week-cell-date">
+                      <span className="week-cell-date-main">
+                        {date.getMonth() + 1}/{date.getDate()}
+                      </span>
+                      <span className="week-cell-weekday">周{weekdayLabel}</span>
+                    </div>
                     <button
-                      key={event.id}
                       type="button"
-                      className={`month-event month-event-${event.eventType}`}
-                      onClick={() => onEditEvent(event)}
-                      title={`${calendarEventTypeCopy[event.eventType].label}：${event.title}`}
+                      className="month-cell-add week-cell-add"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onCreateTask(key);
+                      }}
+                      aria-label={`${key} 新建任务`}
+                      title="新建任务"
                     >
-                      {event.title}
+                      <Plus aria-hidden="true" />
                     </button>
-                  ))}
-                  {dayTasks.map((task) => (
-                    <DraggableCalendarTask
-                      key={task.id}
-                      task={task}
-                      onOpen={onOpenTask}
-                    />
-                  ))}
-                  {dayTasks.length === 0 && dayEvents.length === 0 && (
-                    <span className="week-cell-empty" aria-hidden="true" />
-                  )}
-                </div>
-              </CalendarDateDropZone>
-            );
-          })}
+                  </div>
+                  <div className="month-cell-body week-cell-body">
+                    {visibleEvents.map((event) => (
+                      <button
+                        key={event.id}
+                        type="button"
+                        className={`month-event month-event-${event.eventType}`}
+                        onClick={(click) => {
+                          click.stopPropagation();
+                          onEditEvent(event);
+                        }}
+                        title={`${calendarEventTypeCopy[event.eventType].label}：${event.title}`}
+                      >
+                        {event.title}
+                      </button>
+                    ))}
+                    {visibleTasks.map((task) => (
+                      <DraggableCalendarTask
+                        key={task.id}
+                        task={task}
+                        onOpen={onOpenTask}
+                      />
+                    ))}
+                    {overflowCount > 0 && (
+                      <button
+                        type="button"
+                        className="month-cell-more"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          selectDate(date);
+                          requestAnimationFrame(() => {
+                            dayHeadingRef.current?.focus({
+                              preventScroll: true,
+                            });
+                            dayHeadingRef.current?.scrollIntoView({
+                              block: "nearest",
+                            });
+                          });
+                        }}
+                        title={`查看 ${key} 的全部事项`}
+                        aria-label={`${key} 还有 ${overflowCount} 项，查看全部事项`}
+                      >
+                        +{overflowCount} 更多
+                      </button>
+                    )}
+                    {dayTasks.length === 0 && dayEvents.length === 0 && (
+                      <span className="week-cell-empty" aria-hidden="true" />
+                    )}
+                  </div>
+                </CalendarDateDropZone>
+              );
+            })}
+          </div>
+
+          <aside className="month-side" aria-label="当周选中日期事项">
+            <header className="month-side-head" aria-live="polite">
+              <div>
+                <h3
+                  id={dayHeadingId}
+                  ref={dayHeadingRef}
+                  tabIndex={-1}
+                >
+                  <time dateTime={selectedKey}>
+                    {selectedDate.getMonth() + 1}月{selectedDate.getDate()}日
+                  </time>
+                </h3>
+                <span className="month-side-weekday">
+                  周{selectedWeekday}
+                  {selectedKey === todayKey && " · 今天"}
+                </span>
+              </div>
+              <span className="month-side-count">{selectedCount} 项</span>
+            </header>
+            <div className="month-side-list" key={selectedKey}>
+              {selectedCount === 0 && (
+                <p className="month-side-empty">当天暂无事项</p>
+              )}
+              {selectedEvents.length > 0 && (
+                <section className="month-side-group">
+                  <h4>日程事件</h4>
+                  <ul>
+                    {selectedEvents.map((event) => (
+                      <li key={event.id}>
+                        <button
+                          type="button"
+                          className="month-side-item"
+                          onClick={() => onEditEvent(event)}
+                        >
+                          <span className="month-side-title">
+                            {event.title}
+                          </span>
+                          <span className="month-side-meta">
+                            <span
+                              className={`month-side-type month-event-${event.eventType}`}
+                            >
+                              {calendarEventTypeCopy[event.eventType].label}
+                            </span>
+                            <span>
+                              {event.startDate === event.endDate
+                                ? "全天"
+                                : `${event.startDate} 至 ${event.endDate}`}
+                            </span>
+                          </span>
+                          {event.note && (
+                            <span className="month-side-note">
+                              {event.note}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {selectedTasks.length > 0 && (
+                <section className="month-side-group">
+                  <h4>任务</h4>
+                  <ul>
+                    {selectedTasks.map((task) => {
+                      const time = task.dueAt
+                        ? new Date(task.dueAt).toLocaleTimeString("zh-CN", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "全天";
+                      return (
+                        <li key={task.id}>
+                          <button
+                            type="button"
+                            className={`month-side-item ${task.status === "done" ? "is-done" : ""}`}
+                            onClick={() => onOpenTask(task)}
+                          >
+                            <span className="month-side-title">
+                              {task.title}
+                            </span>
+                            <span className="month-side-meta">
+                              <span>{time}</span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+            </div>
+          </aside>
         </div>
 
         <CalendarLegend />

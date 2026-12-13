@@ -1,8 +1,10 @@
 import { reminderOptions } from "../../constants/reminderConfig";
 import { saveAppSetting } from "../../services/settingsService";
-import type { AppSettings, NotificationSound } from "../../types/settings";
+import { sendNoticeStrict } from "../../services/noticeService";
+import type { AppSettings } from "../../types/settings";
 import type { ToastKind } from "../../types/ui";
 import { isMobile } from "../../utils/platform";
+import { BellRing } from "lucide-react";
 import { ToggleSwitch } from "../common/ToggleSwitch";
 import { Select, type SelectOption } from "../common/Select";
 
@@ -11,11 +13,6 @@ import { Select, type SelectOption } from "../common/Select";
  * 「默认提前提醒」自偏好 pane 迁入（方案书 §5.1 定稿）。
  * 「每日回顾提醒」「专注时段免打扰」随乙组（阶段 D）转正。
  */
-const soundOptions: SelectOption<NotificationSound>[] = [
-  { value: "system", label: "跟随系统" },
-  { value: "silent", label: "静音" },
-];
-
 /** 每日回顾提醒时刻：17:00–23:30，每 30 分钟一档。 */
 const reviewTimeOptions: SelectOption<string>[] = Array.from(
   { length: 14 },
@@ -145,20 +142,30 @@ export function SettingsNotificationsSection({
         </div>
       </div>
       <div className="settings-row">
-        <span className="settings-row-label">提示音</span>
+        <div className="settings-row-copy">
+          <span className="settings-row-label">通知声音</span>
+          <span className="settings-row-desc">
+            跟随 Windows 通知设置，应用不再单独模拟静音
+          </span>
+        </div>
         <div className="settings-row-control">
-          <Select<NotificationSound>
-            value={settings.notificationSound}
-            options={soundOptions}
-            onChange={(value) =>
-              void savePreference(
-                "notificationSound",
-                value,
-                value === "silent" ? "通知将静音" : "通知将使用系统提示音",
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              void sendNoticeStrict(
+                "今序测试通知",
+                "如果你看到这条通知，任务提醒通道可用。",
               )
-            }
-            ariaLabel="提示音"
-          />
+                .then(() => onToast("测试通知已发送", "success"))
+                .catch((error) =>
+                  onToast(`测试通知发送失败: ${String(error)}`, "error"),
+                );
+            }}
+          >
+            <BellRing aria-hidden="true" className="icon-sm" />
+            发送测试通知
+          </button>
         </div>
       </div>
       <div className="settings-row">

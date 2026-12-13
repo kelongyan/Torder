@@ -19,6 +19,7 @@ import { Plus } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { CreateTaskInput, Task, TaskList } from "../../types/database";
 import { isMobile } from "../../utils/platform";
+import type { CreateTaskDefaults } from "../../utils/taskHelpers";
 import { TaskCard } from "./TaskCard";
 import { TaskQuickComposer } from "./TaskQuickComposer";
 
@@ -58,6 +59,7 @@ export function TaskBoard({
   searchQuery,
   selectedTaskId,
   defaultListId = "work",
+  createDefaults,
   onQuickCreate,
   parseNaturalLanguage = true,
   onOpen,
@@ -70,6 +72,7 @@ export function TaskBoard({
   selectedTaskId: string | null;
   /** T-13 内联新建落位用。 */
   defaultListId?: string;
+  createDefaults: CreateTaskDefaults;
   /** 不传则不渲染列头新建入口。 */
   onQuickCreate?: (input: CreateTaskInput) => Promise<void>;
   /** T-10 甲组：识别自然语言速记开关。 */
@@ -170,6 +173,7 @@ export function TaskBoard({
             searchQuery={searchQuery}
             selectedTaskId={selectedTaskId}
             defaultListId={defaultListId}
+            createDefaults={createDefaults}
             dragEnabled={dragEnabled}
             movingTaskId={movingTaskId}
             composerColumn={composerColumn}
@@ -213,6 +217,7 @@ function BoardColumn({
   searchQuery,
   selectedTaskId,
   defaultListId,
+  createDefaults,
   dragEnabled,
   movingTaskId,
   composerColumn,
@@ -231,6 +236,7 @@ function BoardColumn({
   searchQuery: string;
   selectedTaskId: string | null;
   defaultListId: string;
+  createDefaults: CreateTaskDefaults;
   dragEnabled: boolean;
   movingTaskId: string | null;
   composerColumn: string | null;
@@ -290,6 +296,7 @@ function BoardColumn({
             inputPlaceholder="事项标题，Enter 创建"
             defaultOpen
             parseNaturalLanguage={parseNaturalLanguage}
+            createDefaults={createDefaults}
             // 列语义与 handleBoardMove 保持一致：doing 列＝高优先级
             overrides={id === "doing" ? { priority: 2 } : undefined}
             onCreate={async (input) => {

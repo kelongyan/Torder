@@ -36,6 +36,24 @@ export function useTaskActions({
     (state) => state.batchPermanentDelete,
   );
 
+  const deleteTaskNow = useCallback(
+    async (task: Task) => {
+      try {
+        await removeTask(task.id);
+        pushToast("任务已移入回收站", "info", {
+          label: "撤销",
+          onClick: async () => {
+            await restoreTask(task.id);
+            pushToast("已撤销删除", "success");
+          },
+        });
+      } catch (error) {
+        pushToast(`删除失败: ${String(error)}`, "error");
+      }
+    },
+    [pushToast, removeTask, restoreTask],
+  );
+
   const requestDeleteTask = useCallback(
     (task: Task) => {
       setConfirmState({
@@ -44,19 +62,12 @@ export function useTaskActions({
         confirmText: "删除",
         danger: true,
         onConfirm: async () => {
-          await removeTask(task.id);
+          await deleteTaskNow(task);
           setConfirmState(null);
-          pushToast("任务已移入回收站", "info", {
-            label: "撤销",
-            onClick: async () => {
-              await restoreTask(task.id);
-              pushToast("已撤销删除", "success");
-            },
-          });
         },
       });
     },
-    [pushToast, removeTask, restoreTask, setConfirmState],
+    [deleteTaskNow, setConfirmState],
   );
 
   const handleRestoreTask = useCallback(
@@ -136,6 +147,7 @@ export function useTaskActions({
   }, [batchPermanentDelete, batchSelectedIds, pushToast, setConfirmState]);
 
   return {
+    deleteTaskNow,
     requestDeleteTask,
     handleRestoreTask,
     requestPermanentDeleteTask,

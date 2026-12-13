@@ -1239,6 +1239,7 @@ function App() {
 
   // P1-05：删除和回收站动作已提取到 useTaskActions。
   const {
+    deleteTaskNow,
     requestDeleteTask,
     handleRestoreTask,
     requestPermanentDeleteTask,
@@ -1294,6 +1295,7 @@ function App() {
       className={[
         "window-frame",
         mobile ? "mobile" : "",
+        `density-${settings.density}`,
         mobileSidebarOpen ? "sidebar-open" : "",
       ]
         .filter(Boolean)
@@ -1435,7 +1437,7 @@ function App() {
                       attachmentCounts={attachmentCounts}
                       onOpenTask={(task) => selectTask(task.id)}
                       onToggleTask={(task) => void handleToggleTask(task)}
-                      onDeleteTask={(task) => void requestDeleteTask(task)}
+                      onDeleteTask={(task) => void deleteTaskNow(task)}
                       onRestoreTask={(task) => void handleRestoreTask(task)}
                       onPermanentDeleteTask={(task) =>
                         void requestPermanentDeleteTask(task)
@@ -1483,7 +1485,7 @@ function App() {
                       onOpenCreateDialog={() => openTaskCreateDialog()}
                       onOpen={(task) => selectTask(task.id)}
                       onToggle={(task) => void handleToggleTask(task)}
-                      onDelete={requestDeleteTask}
+                      onDelete={(task) => void deleteTaskNow(task)}
                       onRestore={(task) => void handleRestoreTask(task)}
                       onPermanentDelete={requestPermanentDeleteTask}
                       onToggleBatchSelected={toggleBatchSelected}
@@ -1502,6 +1504,7 @@ function App() {
                       searchQuery={searchQuery}
                       selectedTaskId={selectedTaskId}
                       defaultListId={defaultListId}
+                      createDefaults={settings}
                       onQuickCreate={handleQuickCreate}
                       onOpen={(task) => selectTask(task.id)}
                       onToggle={(task) => void handleToggleTask(task)}
@@ -1540,7 +1543,7 @@ function App() {
                       selectedTaskId={selectedTaskId}
                       onOpen={(task) => selectTask(task.id)}
                       onToggle={(task) => void handleToggleTask(task)}
-                      onDelete={requestDeleteTask}
+                      onDelete={(task) => void deleteTaskNow(task)}
                     />
                   )}
                 </div>

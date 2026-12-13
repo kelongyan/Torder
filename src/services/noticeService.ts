@@ -13,3 +13,14 @@ export async function sendNotice(title: string, body: string): Promise<void> {
     // 通知不可用静默：不影响业务动作本身。
   }
 }
+
+/** 设置页诊断入口：保留 Rust 错误，让用户能看见通知发送失败原因。 */
+export async function sendNoticeStrict(
+  title: string,
+  body: string,
+): Promise<void> {
+  if (!isTauri()) {
+    throw new Error("浏览器预览模式不发送系统通知");
+  }
+  await invoke("send_notice", { title, body });
+}

@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import type { CreateTaskInput, TaskList } from "../../types/database";
 import { localDateKey } from "../../services/taskQuery";
-import { parseQuickAddText } from "../../utils/taskHelpers";
+import {
+  parseQuickAddText,
+  resolveCreateTaskInput,
+  type CreateTaskDefaults,
+} from "../../utils/taskHelpers";
 
 /**
  * 看板列内快速新建。
@@ -19,6 +23,7 @@ export function TaskQuickComposer({
   defaultOpen = false,
   /** T-10 甲组：设置里的「识别自然语言速记」开关，关闭则整句作标题。 */
   parseNaturalLanguage = true,
+  createDefaults,
   overrides,
   onCreate,
 }: {
@@ -32,6 +37,7 @@ export function TaskQuickComposer({
   defaultOpen?: boolean;
   /** T-10 甲组：识别自然语言速记开关（默认开启）。 */
   parseNaturalLanguage?: boolean;
+  createDefaults: CreateTaskDefaults;
   onCreate: (input: CreateTaskInput) => Promise<void>;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -82,16 +88,20 @@ export function TaskQuickComposer({
 
     setBusy(true);
     try {
-      await onCreate({
-        title,
-        priority: parsed.priority ?? 1,
-        listId,
-        tags: parsed.tags,
-        dueAt: parsed.dueAt,
-        remindBefore: null,
-        ...overrides,
-        ...(scheduledDate !== undefined ? { scheduledDate } : {}),
-      });
+      await onCreate(
+        resolveCreateTaskInput(
+          {
+            title,
+            priority: parsed.priority,
+            listId,
+            tags: parsed.tags,
+            ...(parsed.dueAt ? { dueAt: parsed.dueAt } : {}),
+            ...overrides,
+            ...(scheduledDate !== undefined ? { scheduledDate } : {}),
+          },
+          createDefaults,
+        ),
+      );
       setText("");
       if (!keepOpen) setOpen(false);
     } finally {

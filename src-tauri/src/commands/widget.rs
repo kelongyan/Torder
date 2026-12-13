@@ -35,13 +35,20 @@ pub fn show_main_window(app: AppHandle) {
 /// 设置面板开关用：显示/隐藏小窗。`enabled` 设置键由前端经 `patch_widget_settings` 写入。
 /// 隐藏走淡出流程（W2-2），与托盘开关行为一致。
 #[tauri::command]
-pub fn set_widget_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+pub async fn set_widget_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
     if enabled {
         widget::create_widget_window(&app).map_err(|error| error.to_string())?;
     } else {
         widget::request_widget_hide(&app);
     }
     Ok(())
+}
+
+/// 便签前端完成首批设置与任务加载后调用。新建窗口在此之前保持隐藏，
+/// 避免用户先看到一张尚未绑定交互数据的“死窗口”。
+#[tauri::command]
+pub fn widget_frontend_ready(app: AppHandle) -> Result<(), String> {
+    widget::show_widget_if_enabled(&app).map_err(|error| error.to_string())
 }
 
 /// 便签淡出动效播完后的落点：真正隐藏窗口（window 仍存活，下次 show 复用）。

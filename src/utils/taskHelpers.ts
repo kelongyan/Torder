@@ -6,6 +6,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  fromDateTimeLocal,
   getDefaultDueAtLocal,
   toDateKey,
   toDateTimeLocal,
@@ -16,6 +17,7 @@ import { taskViewCopy } from "../constants/taskViews";
 import { defaultTaskScope } from "../stores/taskStore";
 import type { AppSettings, DefaultDueDate } from "../types/settings";
 import type {
+  CreateTaskInput,
   RecurrenceFrequency,
   RecurringRule,
   SystemView,
@@ -40,6 +42,71 @@ export interface TaskDraft {
   generateAheadUnit: "hours" | "days";
   recurrenceEndAt: string;
   tagsInput: string;
+}
+
+export type CreateTaskDefaults = Pick<
+  AppSettings,
+  "defaultPriority" | "defaultDueDate" | "defaultReminderMinutes"
+>;
+
+/**
+ * 新建任务的唯一默认值解析点。显式输入优先，其次是调用方已经确定的上下文，
+ * 最后才使用设置中的默认值。快捷输入、便签和迷你速记都必须经过这里，
+ * 避免不同入口各写一套默认值。
+ */
+export function resolveCreateTaskInput(
+  input: CreateTaskInput,
+  defaults: CreateTaskDefaults,
+  now = new Date(),
+): CreateTaskInput {
+  const priority =
+    input.priority ??
+    (defaults.defaultPriority === 0 ||
+    defaults.defaultPriority === 1 ||
+    defaults.defaultPriority === 2
+      ? defaults.defaultPriority
+      : 1);
+  const dueAt =
+    input.dueAt !== undefined
+      ? input.dueAt
+      : fromDateTimeLocal(
+          resolveDefaultDueAtLocal(defaults.defaultDueDate, now),
+        );
+  const remindBefore =
+    input.remindBefore !== undefined
+      ? input.remindBefore
+      : dueAt && defaults.defaultReminderMinutes >= 0
+        ? defaults.defaultReminderMinutes
+        : null;
+
+  return {
+    ...input,
+    priority,
+    listId: input.listId ?? "",
+    scheduledDate: input.scheduledDate ?? null,
+    dueAt,
+    remindBefore,
+    tags: input.tags ?? [],
+  };
+}
+
+/**
+ * 默认截止的本地 datetime-local 值。目标日期沿用「当前 + 1 小时」的钟点，
+ * 与新建弹窗原有行为一致。
+ */
+export function resolveDefaultDueAtLocal(
+  defaultDueDate: DefaultDueDate,
+  now = new Date(),
+): string {
+  if (defaultDueDate === "none") return "";
+  const fallback = getDefaultDueAtLocal(now);
+  const time = fallback.split("T")[1] ?? "09:00";
+  const due = new Date(now);
+  if (defaultDueDate === "tomorrow") due.setDate(due.getDate() + 1);
+  if (defaultDueDate === "next_monday") {
+    due.setDate(due.getDate() + ((8 - due.getDay()) % 7 || 7));
+  }
+  return `${toDateKey(due)}T${time}`;
 }
 
 export function getScopeTitle(scope: TaskScope, lists: TaskList[]): string {
@@ -152,18 +219,9 @@ export function emptyDraft(
     presetPriority === 0 || presetPriority === 1 || presetPriority === 2
       ? presetPriority
       : 1;
-  const fallbackDue = useScheduledOnly ? "" : getDefaultDueAtLocal();
-  // 默认截止：none → 不预填；today/tomorrow/next_monday → 目标日沿用「现在+1小时」的钟点
-  let dueAt = fallbackDue;
-  if (!useScheduledOnly && defaults?.dueDate && defaults.dueDate !== "none") {
-    const time = fallbackDue.split("T")[1] ?? "09:00";
-    const due = new Date();
-    if (defaults.dueDate === "tomorrow") due.setDate(due.getDate() + 1);
-    if (defaults.dueDate === "next_monday") {
-      due.setDate(due.getDate() + ((8 - due.getDay()) % 7 || 7));
-    }
-    dueAt = `${toLocalDateKey(due.toISOString()) ?? toDateKey(due)}T${time}`;
-  }
+  const dueAt = useScheduledOnly
+    ? ""
+    : resolveDefaultDueAtLocal(defaults?.dueDate ?? "none");
   return {
     title: defaults?.title ?? "",
     note: "",

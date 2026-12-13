@@ -163,6 +163,7 @@
 .week-view {
   height: auto;
   min-height: 100%;
+  container-type: inline-size;
 }
 
 .week-view .month-grid {
@@ -183,6 +184,11 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.03),
     0 1px 0 rgba(0, 0, 0, 0.04);
+}
+
+.week-cell.is-sel {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .week-cell::before {
@@ -421,13 +427,21 @@
 }
 
 .week-view .month-task-title {
+  min-width: 0;
+  overflow: hidden;
   line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .week-cell-body {
   gap: 4px;
-  overflow-y: visible;
+  overflow: hidden;
   padding: 10px 10px 12px;
+}
+
+.week-layout .month-side {
+  max-height: clamp(228px, 42vh, 420px);
 }
 
 .week-cell-body .month-event,

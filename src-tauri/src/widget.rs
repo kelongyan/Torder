@@ -222,7 +222,22 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
         }
         _ => {}
     });
-    window.show()
+    Ok(())
+}
+
+/// 首次建窗时由前端在初始化完成后调用。仍检查 enabled，防止用户在前端
+/// 加载期间已经关闭便签；这里不抢焦点，避免启动恢复便签时打断主窗操作。
+pub fn show_widget_if_enabled(app: &AppHandle) -> tauri::Result<()> {
+    if !read_widget_settings(app).enabled {
+        return Ok(());
+    }
+    let Some(window) = app.get_webview_window(WIDGET_LABEL) else {
+        return Ok(());
+    };
+    normalize_existing_widget_size(&window)?;
+    window.show()?;
+    let _ = app.emit_to(WIDGET_LABEL, "widget-shown", ());
+    Ok(())
 }
 
 /// Tao 保留 WS_CAPTION 样式位。设置圆角区域后，Windows 仍可能把系统边框画在
@@ -611,8 +626,13 @@ pub fn toggle_widget_window(app: &AppHandle) -> tauri::Result<bool> {
         }
         return Ok(!visible);
     }
-    create_widget_window(app)?;
     persist_widget_enabled(app, true);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = create_widget_window(&app) {
+            eprintln!("widget window creation failed: {error}");
+        }
+    });
     Ok(true)
 }
 
