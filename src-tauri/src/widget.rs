@@ -502,17 +502,11 @@ unsafe fn apply_widget_locked(hwnd: isize, locked: bool) -> Result<(), String> {
     // 之前把它整片清掉再补 WS_POPUP 的写法会把非客户区交回 DefWindowProc，
     // 系统按残留样式重画边框（clock.rs 的反面教训，勿重蹈）。
     const MINIMIZE_MASK: isize = WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-    // 原始 tao 形态：清样式前先记下「带这三个位」的形态，解锁时按位恢复。
-    const TAO_BASE: isize = WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
-
-    // ---- 样式：固定 → 清可最小化位；解锁 → 恢复 ----
     let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-    let next_style = if locked {
-        style & !MINIMIZE_MASK
-    } else {
-        // 只补回可最小化位，其余样式位（CAPTION/SIZEBOX/CLIPSIBLINGS…）保持原样
-        style | (TAO_BASE & !style)
-    };
+    let mut next_style = style & !MINIMIZE_MASK;
+    if !locked {
+        next_style |= WS_SYSMENU | WS_MINIMIZEBOX;
+    }
     if next_style != style {
         SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
         SetWindowPos(

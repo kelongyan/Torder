@@ -4,7 +4,6 @@
 
 :root[data-theme][data-desktop-main] {
   --chrome-surface: var(--mica-side);
-  --titlebar-surface: var(--desktop-workspace);
   --popup-surface: var(--pop);
   --popup-blur: none;
   --scrim-blur: none;
@@ -20,8 +19,7 @@
   }
 
   & .window-titlebar {
-    border-bottom-color: transparent;
-    background: var(--titlebar-surface);
+    background-color: var(--desktop-workspace);
   }
 
   @media (width > 720px) and (forced-colors: none) {
@@ -185,41 +183,58 @@
     }
   }
 
-  @supports (backdrop-filter: blur(1px)) {
-    @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    @supports (backdrop-filter: blur(1px)) {
       --popup-surface: color-mix(in srgb, var(--pop) 96%, transparent);
       --popup-blur: blur(16px);
       --scrim-blur: blur(2px);
+    }
+
+    & .window-titlebar {
+      --titlebar-frost: color-mix(
+        in srgb,
+        var(--desktop-task-surface) 76%,
+        var(--desktop-workspace)
+      );
+      position: relative;
+      isolation: isolate;
+      background-image:
+        radial-gradient(
+          ellipse 78% 175% at 20% -56%,
+          color-mix(in srgb, var(--p-blue) 25%, transparent),
+          transparent 84%
+        ),
+        linear-gradient(180deg, var(--titlebar-frost), var(--desktop-workspace));
+    }
+
+    & .window-titlebar::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      background-image: url("../assets/titlebar-grain.png");
+      mask-image: linear-gradient(#000 38%, transparent 94%);
+      opacity: 0.038;
+      pointer-events: none;
+      content: "";
+    }
+
+    /* Mica 透过顶栏上沿和侧栏，顶栏下沿收回到工作区底色。 */
+    &[data-native-mica] {
+      --chrome-surface: color-mix(in srgb, var(--mica-side) 94%, transparent);
 
       & .window-titlebar {
-        background:
-          radial-gradient(
-            ellipse 74% 100% at 14% 0%,
-            color-mix(in srgb, var(--accent) 13%, transparent),
-            transparent 88%
-          ),
-          linear-gradient(
-            180deg,
-            color-mix(in srgb, var(--desktop-task-surface) 76%, transparent),
-            var(--titlebar-surface)
-          );
-        backdrop-filter: blur(16px);
-      }
-
-      /* Mica 随壁纸和窗口激活状态变化。只让它透过标题栏和导航，正文用实底。 */
-      &[data-native-mica] {
-        --chrome-surface: color-mix(in srgb, var(--mica-side) 94%, transparent);
-        --titlebar-surface: color-mix(
+        --titlebar-frost: color-mix(
           in srgb,
-          var(--desktop-workspace) 97%,
+          var(--desktop-task-surface) 76%,
           transparent
         );
+        background-color: transparent;
       }
+    }
 
-      &[data-native-mica],
-      &[data-native-mica] body {
-        background: transparent;
-      }
+    &[data-native-mica],
+    &[data-native-mica] body {
+      background: transparent;
     }
   }
 }

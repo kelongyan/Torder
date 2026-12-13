@@ -41,6 +41,9 @@ pub fn get_app_info() -> AppInfo {
 pub fn set_window_material_theme(window: tauri::WebviewWindow, dark: bool) -> Result<bool, String> {
     #[cfg(target_os = "windows")]
     {
+        if window.label() != "main" {
+            return Ok(false);
+        }
         window_vibrancy::apply_mica(&window, Some(dark)).map_err(|error| error.to_string())?;
         Ok(true)
     }
