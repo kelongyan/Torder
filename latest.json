@@ -1,14 +1,14 @@
 {
-  "version": "2.8.26",
-  "notes": "Windows v2.8.26 合并 2.8.25 稳定性修复与新版交互优化，修复便签首次开启和重复启动，新增原位删除确认、双击编辑、列表密度与周视图折叠。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.26/Torder_2.8.26_x64-setup.exe",
-  "sha256": "0fb588ce7894f45d2d0d0ca394605bf82afc83d998ac4bcf155ec66d16ed3694",
+  "version": "2.8.27",
+  "notes": "Windows v2.8.27 修复磨砂便签拖动不跟手、位置偏移，以及点击便签后标题栏白线和重复窗口按钮问题；同步优化桌面标题栏与 Mica 材质。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.27/Torder_2.8.27_x64-setup.exe",
+  "sha256": "d83d1fc45925092937179044a3cec99b4ae3f1bbfa7c63391df85d8058d96f0c",
   "platforms": {
     "windows": {
-      "version": "2.8.26",
-      "notes": "Windows v2.8.26 合并 2.8.25 稳定性修复与新版交互优化，修复便签首次开启和重复启动，新增原位删除确认、双击编辑、列表密度与周视图折叠。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.26/Torder_2.8.26_x64-setup.exe",
-      "sha256": "0fb588ce7894f45d2d0d0ca394605bf82afc83d998ac4bcf155ec66d16ed3694"
+      "version": "2.8.27",
+      "notes": "Windows v2.8.27 修复磨砂便签拖动不跟手、位置偏移，以及点击便签后标题栏白线和重复窗口按钮问题；同步优化桌面标题栏与 Mica 材质。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.27/Torder_2.8.27_x64-setup.exe",
+      "sha256": "d83d1fc45925092937179044a3cec99b4ae3f1bbfa7c63391df85d8058d96f0c"
     },
     "android": {
       "version": "2.8.20",
