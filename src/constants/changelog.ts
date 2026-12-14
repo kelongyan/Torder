@@ -12,6 +12,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.8.27",
+    date: "2026-12-14",
+    items: [
+      "修复磨砂便签快速拖动不跟手、松手位置偏移",
+      "修复点击便签后出现标题栏白线、重复窗口按钮和内容遮挡",
+      "拖动期间切换轻量实时模糊，松手后恢复原有磨砂效果",
+      "优化主窗口标题栏、窗口按钮与 Mica 材质",
+    ],
+  },
+  {
     version: "2.8.26",
     date: "2026-12-13",
     items: [
