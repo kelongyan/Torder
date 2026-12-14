@@ -268,15 +268,13 @@ unsafe extern "system" fn widget_frame_proc(
     hwnd: isize,
     message: u32,
     wparam: usize,
-    mut lparam: isize,
+    lparam: isize,
     subclass_id: usize,
     _: usize,
 ) -> isize {
     use widget_lock_ffi::*;
 
     const WM_NCDESTROY: u32 = 0x0082;
-    const WM_NCPAINT: u32 = 0x0085;
-    const WM_NCACTIVATE: u32 = 0x0086;
     const WM_STYLECHANGING: u32 = 0x007C;
     const WM_PARENTNOTIFY: u32 = 0x0210;
     const WM_LBUTTONDOWN: u16 = 0x0201;
@@ -305,6 +303,9 @@ unsafe extern "system" fn widget_frame_proc(
             });
             DRAG_ANCHOR.set(anchor);
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            // DefSubclassProc 同步跑完系统移动循环。鼠标抖动、Esc 取消或未收到
+            // WM_EXITSIZEMOVE 时也必须退出轻量材质，避免透明窗停在黑色 BlurBehind。
+            crate::acrylic::set_moving(hwnd, false);
             DRAG_ANCHOR.set(None);
             return result;
         }
@@ -331,9 +332,6 @@ unsafe extern "system" fn widget_frame_proc(
             DRAG_ANCHOR.set(None);
             crate::acrylic::set_moving(hwnd, false);
         }
-        WM_NCPAINT => return 0,
-        // -1 让 DefWindowProc 处理激活状态时跳过非客户区重绘。
-        WM_NCACTIVATE => lparam = -1,
         WM_NCDESTROY => {
             PRESS.set(None);
             DRAG_ANCHOR.set(None);
