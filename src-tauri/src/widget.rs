@@ -182,9 +182,7 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
     // 的黑边——正是用户报告的「两边似乎多出一点区域」。此前它被 SWCA 磨砂背板
     // 盖住看不见，2026-09-29 引入固定功能清掉 acrylic 后显形。
     // `.shadow(false)` 之后客户区铺满整窗；残余的 Win11 1px DWM 描边由下方
-    // apply_widget_region 摘除（注意：不要再用 SetWindowLongPtr+SWP_FRAMECHANGED
-    // 去「补」样式——那会把非客户区交回 DefWindowProc，系统会按样式里的
-    // WS_CAPTION 重新画出原生标题栏，clock.rs 有完整反面教训）。
+    // apply_widget_region 摘除。系统标题栏由 install_widget_frame_handler 单独处理。
     .shadow(false)
     .transparent(true)
     .skip_taskbar(true)
@@ -240,14 +238,27 @@ pub fn show_widget_if_enabled(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Tao 保留 WS_CAPTION 样式位。设置圆角区域后，Windows 仍可能把系统边框画在
-/// WebView 上面。首帧之前拦截便签的非客户区绘制，焦点、拖动和缩放消息照常传递。
+#[cfg(target_os = "windows")]
+thread_local! {
+    // WebView 子窗口按下 → Tauri 确认可拖动 → Windows 移动循环。只在便签的 UI 线程使用。
+    static PRESS: Cell<Option<(i32, i32, std::time::Instant)>> = const { Cell::new(None) };
+    static DRAG_ANCHOR: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+}
+
+/// Tao 的无装饰顶层窗仍带 WS_CAPTION。点击拖动区时系统能绕过 WM_NCPAINT，
+/// 直接在磨砂背板上画标题栏按钮。只移除标题栏，保留 WS_THICKFRAME 供缩放使用。
 #[cfg(target_os = "windows")]
 fn install_widget_frame_handler(window: &WebviewWindow) -> tauri::Result<()> {
     let hwnd = window.hwnd()?.0 as isize;
     window.run_on_main_thread(move || unsafe {
-        if widget_lock_ffi::SetWindowSubclass(hwnd, widget_frame_proc, 0, 0) == 0 {
+        use widget_lock_ffi::*;
+        if SetWindowSubclass(hwnd, widget_frame_proc, 0, 0) == 0 {
             eprintln!("widget: SetWindowSubclass failed");
+        }
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if style & WS_CAPTION as isize != 0 {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, style & !(WS_CAPTION as isize));
+            refresh_frame(hwnd);
         }
     })
 }
@@ -261,16 +272,72 @@ unsafe extern "system" fn widget_frame_proc(
     subclass_id: usize,
     _: usize,
 ) -> isize {
-    use widget_lock_ffi::{DefSubclassProc, RemoveWindowSubclass};
+    use widget_lock_ffi::*;
 
     const WM_NCDESTROY: u32 = 0x0082;
     const WM_NCPAINT: u32 = 0x0085;
     const WM_NCACTIVATE: u32 = 0x0086;
+    const WM_STYLECHANGING: u32 = 0x007C;
+    const WM_PARENTNOTIFY: u32 = 0x0210;
+    const WM_LBUTTONDOWN: u16 = 0x0201;
+    const WM_NCLBUTTONDOWN: u32 = 0x00A1;
+    const HTCAPTION: usize = 2;
+    const WM_MOVING: u32 = 0x0216;
+    const WM_EXITSIZEMOVE: u32 = 0x0232;
+    const WM_DPICHANGED: u32 = 0x02E0;
     match message {
+        // Tao 在显示/隐藏等操作中会重新生成整套样式。直接修改待应用的 STYLESTRUCT，
+        // 避免在样式消息里再次调用 SetWindowLongPtrW 引起重入。
+        WM_STYLECHANGING if wparam as i32 == GWL_STYLE && lparam != 0 => {
+            let styles = &mut *(lparam as *mut StyleStruct);
+            styles.new_style &= !WS_CAPTION;
+        }
+        WM_PARENTNOTIFY if wparam as u16 == WM_LBUTTONDOWN => {
+            // 此时坐标仍是按下点。等 WebView 发来 start_dragging 再读光标会丢失起步位移。
+            let x = lparam as i16 as i32;
+            let y = (lparam >> 16) as i16 as i32;
+            PRESS.set(Some((x, y, std::time::Instant::now())));
+        }
+        WM_NCLBUTTONDOWN if wparam == HTCAPTION => {
+            // 交互控件也会触发 PARENTNOTIFY，只有 Tauri 认定的拖动才消费最近一次按下。
+            let anchor = PRESS.take().and_then(|(x, y, time)| {
+                (time.elapsed() < std::time::Duration::from_secs(1)).then_some((x, y))
+            });
+            DRAG_ANCHOR.set(anchor);
+            let result = DefSubclassProc(hwnd, message, wparam, lparam);
+            DRAG_ANCHOR.set(None);
+            return result;
+        }
+        WM_MOVING => {
+            crate::acrylic::set_moving(hwnd, true);
+            if let Some((x, y)) = DRAG_ANCHOR.get() {
+                let mut cursor = Point::default();
+                if lparam != 0 && GetCursorPos(&mut cursor) != 0 {
+                    // WM_MOVING 提供可写的屏幕物理像素矩形，便签客户区铺满整窗。
+                    let rect = &mut *(lparam as *mut Rect);
+                    let dx = cursor.x - x - rect.left;
+                    let dy = cursor.y - y - rect.top;
+                    rect.left += dx;
+                    rect.right += dx;
+                    rect.top += dy;
+                    rect.bottom += dy;
+                    return 1;
+                }
+            }
+        }
+        // 跨 DPI 时由系统接管新尺寸和抓取位置，旧物理像素偏移已失效。
+        WM_DPICHANGED => DRAG_ANCHOR.set(None),
+        WM_EXITSIZEMOVE => {
+            DRAG_ANCHOR.set(None);
+            crate::acrylic::set_moving(hwnd, false);
+        }
         WM_NCPAINT => return 0,
         // -1 让 DefWindowProc 处理激活状态时跳过非客户区重绘。
         WM_NCACTIVATE => lparam = -1,
         WM_NCDESTROY => {
+            PRESS.set(None);
+            DRAG_ANCHOR.set(None);
+            crate::acrylic::reset();
             RemoveWindowSubclass(hwnd, widget_frame_proc, subclass_id);
         }
         _ => {}
@@ -405,6 +472,40 @@ fn force_webview_bounds_resync(window: &WebviewWindow) {
 
 #[cfg(target_os = "windows")]
 mod widget_lock_ffi {
+    pub const GWL_STYLE: i32 = -16;
+    pub const WS_CAPTION: u32 = 0x00C0_0000;
+
+    #[repr(C)]
+    pub struct StyleStruct {
+        pub old_style: u32,
+        pub new_style: u32,
+    }
+
+    pub unsafe fn refresh_frame(hwnd: isize) {
+        const SWP_NOSIZE: u32 = 0x0001;
+        const SWP_NOMOVE: u32 = 0x0002;
+        const SWP_NOZORDER: u32 = 0x0004;
+        const SWP_NOACTIVATE: u32 = 0x0010;
+        const SWP_FRAMECHANGED: u32 = 0x0020;
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+        SetWindowPos(hwnd, 0, 0, 0, 0, 0, flags);
+    }
+
+    #[derive(Default)]
+    #[repr(C)]
+    pub struct Point {
+        pub x: i32,
+        pub y: i32,
+    }
+
+    #[repr(C)]
+    pub struct Rect {
+        pub left: i32,
+        pub top: i32,
+        pub right: i32,
+        pub bottom: i32,
+    }
+
     /// EnumWindows 回调签名（`WNDENUMPROC`）：返回 0 停止枚举。
     pub type EnumWindowsProc = unsafe extern "system" fn(isize, isize) -> i32;
     pub type SubclassProc =
@@ -412,6 +513,7 @@ mod widget_lock_ffi {
 
     #[link(name = "user32")]
     extern "system" {
+        pub fn GetCursorPos(point: *mut Point) -> i32;
         pub fn GetWindowLongPtrW(hwnd: isize, index: i32) -> isize;
         pub fn SetWindowLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
         pub fn EnumWindows(callback: EnumWindowsProc, param: isize) -> i32;
@@ -485,22 +587,12 @@ fn find_progman() -> isize {
 unsafe fn apply_widget_locked(hwnd: isize, locked: bool) -> Result<(), String> {
     use widget_lock_ffi::*;
 
-    const GWL_STYLE: i32 = -16;
     const GWLP_HWNDPARENT: i32 = -8;
     const WS_MAXIMIZEBOX: isize = 0x0001_0000;
     const WS_MINIMIZEBOX: isize = 0x0002_0000;
     const WS_SYSMENU: isize = 0x0008_0000;
-    const SWP_NOSIZE: u32 = 0x0001;
-    const SWP_NOMOVE: u32 = 0x0002;
-    const SWP_NOZORDER: u32 = 0x0004;
-    const SWP_NOACTIVATE: u32 = 0x0010;
-    const SWP_FRAMECHANGED: u32 = 0x0020;
 
-    // 只清「可最小化」相关的三个样式位：ToggleDesktop 的最小化集合按
-    // 「带系统菜单」筛选。CAPTION / SIZEBOX 必须保留——tao 的 WM_NCCALCSIZE
-    // 处理（无边框窗口靠它把客户区铺满 + 保 DWM 贴靠语义）依赖样式位不被动过；
-    // 之前把它整片清掉再补 WS_POPUP 的写法会把非客户区交回 DefWindowProc，
-    // 系统按残留样式重画边框（clock.rs 的反面教训，勿重蹈）。
+    // ToggleDesktop 按系统菜单筛选。锁定只调整这三位，保留窗口的缩放样式。
     const MINIMIZE_MASK: isize = WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
     let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     let mut next_style = style & !MINIMIZE_MASK;
@@ -509,15 +601,7 @@ unsafe fn apply_widget_locked(hwnd: isize, locked: bool) -> Result<(), String> {
     }
     if next_style != style {
         SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
-        SetWindowPos(
-            hwnd,
-            0,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        );
+        refresh_frame(hwnd);
     }
 
     // ---- owner：固定 → Progman（免 sweep 动画）；解锁 → 清 owner ----
