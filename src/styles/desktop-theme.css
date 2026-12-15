@@ -140,16 +140,11 @@
     border-color: color-mix(in srgb, var(--border) 55%, transparent);
   }
 
-  & :is(.view-menu, .select-panel, .detail-more-menu, .toast) {
+  & :is(.view-menu, .select-panel, .detail-more-menu) {
     border-color: var(--pop-line);
     background: var(--popup-surface);
     backdrop-filter: var(--popup-blur);
     box-shadow: var(--shadow-pop), var(--inset-hi);
-  }
-
-  & .toast-action:hover {
-    background: var(--accent);
-    color: var(--on-accent);
   }
 
   & .task-create-dialog .dialog-card {

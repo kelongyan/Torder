@@ -10,7 +10,9 @@ export interface ToastMessage {
   type: ToastKind;
   message: string;
   actions: ToastAction[];
+  durationMs: number;
   leaving?: boolean;
+  paused?: boolean;
   pulseKey?: number;
 }
 

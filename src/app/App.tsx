@@ -205,7 +205,8 @@ function App() {
     loadRecurringRules,
   } = useAppDataLoaders(handleDataLoadError);
 
-  const { toasts, pushToast, dismissToast } = useToast();
+  const { toasts, pushToast, dismissToast, pauseToast, resumeToast } =
+    useToast();
   // 阶段 D · T-10 乙组：每日回顾提醒（到点发系统通知 + 本地 toast；
   // 未启动不补发——应用运行中每 30s 检查一次整分匹配，localStorage 节流当日一次）。
   useEffect(() => {
@@ -1763,7 +1764,15 @@ function App() {
         onClose={() => setConfirmState(null)}
       />
 
-      <ToastHost toasts={toasts} onDismiss={dismissToast} />
+      <ToastHost
+        toasts={toasts}
+        onDismiss={dismissToast}
+        onPause={pauseToast}
+        onResume={resumeToast}
+        onActionError={(error) =>
+          pushToast(`操作失败：${normalizeError(error)}`, "error")
+        }
+      />
     </div>
   );
 }
