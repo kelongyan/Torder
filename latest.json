@@ -1,14 +1,14 @@
 {
-  "version": "2.8.27",
-  "notes": "Windows v2.8.27 修复磨砂便签拖动不跟手、位置偏移，以及点击便签后标题栏白线和重复窗口按钮问题；同步优化桌面标题栏与 Mica 材质。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.27/Torder_2.8.27_x64-setup.exe",
-  "sha256": "d83d1fc45925092937179044a3cec99b4ae3f1bbfa7c63391df85d8058d96f0c",
+  "version": "2.8.28",
+  "notes": "Windows v2.8.28 修复便签点击后透明窗口变黑与磨砂材质异常，修复 GitHub 仓库和问题反馈链接无法打开，并解决重复消息提示不会自动消失的问题，优化提示条样式与交互。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.28/Torder_2.8.28_x64-setup.exe",
+  "sha256": "afee597bf7a64f561073ff0b6164d8a647ea16ee07ee203b1c16e37ee46d5bb8",
   "platforms": {
     "windows": {
-      "version": "2.8.27",
-      "notes": "Windows v2.8.27 修复磨砂便签拖动不跟手、位置偏移，以及点击便签后标题栏白线和重复窗口按钮问题；同步优化桌面标题栏与 Mica 材质。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.27/Torder_2.8.27_x64-setup.exe",
-      "sha256": "d83d1fc45925092937179044a3cec99b4ae3f1bbfa7c63391df85d8058d96f0c"
+      "version": "2.8.28",
+      "notes": "Windows v2.8.28 修复便签点击后透明窗口变黑与磨砂材质异常，修复 GitHub 仓库和问题反馈链接无法打开，并解决重复消息提示不会自动消失的问题，优化提示条样式与交互。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.28/Torder_2.8.28_x64-setup.exe",
+      "sha256": "afee597bf7a64f561073ff0b6164d8a647ea16ee07ee203b1c16e37ee46d5bb8"
     },
     "android": {
       "version": "2.8.20",
