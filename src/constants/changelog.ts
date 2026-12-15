@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.8.28",
+    date: "2026-12-15",
+    items: [
+      "修复点击便签后透明窗口变黑的问题",
+      "恢复便签点击、激活和拖动结束后的磨砂材质",
+      "保留拖动跟手优化并继续隐藏系统标题栏",
+      "修复 GitHub 仓库与问题反馈链接无法打开的问题",
+      "修复重复消息提示不会自动消失的问题，并优化提示条样式与交互",
+    ],
+  },
+  {
     version: "2.8.27",
     date: "2026-12-14",
     items: [
