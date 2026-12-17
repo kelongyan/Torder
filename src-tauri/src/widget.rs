@@ -268,13 +268,17 @@ unsafe extern "system" fn widget_frame_proc(
     hwnd: isize,
     message: u32,
     wparam: usize,
-    lparam: isize,
+    mut lparam: isize,
     subclass_id: usize,
     _: usize,
 ) -> isize {
     use widget_lock_ffi::*;
 
     const WM_NCDESTROY: u32 = 0x0082;
+    const WM_NCPAINT: u32 = 0x0085;
+    const WM_NCACTIVATE: u32 = 0x0086;
+    const WM_NCUAHDRAWCAPTION: u32 = 0x00AE;
+    const WM_NCUAHDRAWFRAME: u32 = 0x00AF;
     const WM_STYLECHANGING: u32 = 0x007C;
     const WM_PARENTNOTIFY: u32 = 0x0210;
     const WM_LBUTTONDOWN: u16 = 0x0201;
@@ -304,7 +308,7 @@ unsafe extern "system" fn widget_frame_proc(
             DRAG_ANCHOR.set(anchor);
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
             // DefSubclassProc 同步跑完系统移动循环。鼠标抖动、Esc 取消或未收到
-            // WM_EXITSIZEMOVE 时也必须退出轻量材质，避免透明窗停在黑色 BlurBehind。
+            // WM_EXITSIZEMOVE 时也必须退出轻量材质，避免透明窗停在拖动用的透明渐变。
             crate::acrylic::set_moving(hwnd, false);
             DRAG_ANCHOR.set(None);
             return result;
@@ -332,6 +336,11 @@ unsafe extern "system" fn widget_frame_proc(
             DRAG_ANCHOR.set(None);
             crate::acrylic::set_moving(hwnd, false);
         }
+        // 透明纸面会让 DWM/DefWindowProc 绘制的原生非客户区透出来。即便已摘除
+        // WS_CAPTION，系统仍可能沿用建窗时的标题栏缓存；这里显式拦截非客户区
+        // 绘制，同时保留 WM_NCACTIVATE 的激活语义（-1 只跳过非客户区重绘）。
+        WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => return 0,
+        WM_NCACTIVATE => lparam = -1,
         WM_NCDESTROY => {
             PRESS.set(None);
             DRAG_ANCHOR.set(None);

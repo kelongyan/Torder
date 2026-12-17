@@ -6,8 +6,8 @@
 //! 透明窗大概率不渲染。SWCA 的 `ACCENT_ENABLE_ACRYLICBLURBEHIND`
 //! （Win10 1809+，覆盖全部 Win11）真正尊重 GradientColor 的 alpha 通道，
 //! 旋钮全程可调。已知代价：Win10 v1903+ / Win11 拖动/改变窗口大小时会逐帧
-//! 重算模糊并掉帧。手动移动时暂用带同色遮罩的 BlurBehind，退出系统移动循环后
-//! 恢复 Acrylic。自动高度动画由前端 `setWidgetGlassSuppressed` 管理。
+//! 重算模糊并掉帧。手动移动时暂用同色透明渐变，退出系统移动循环后恢复 Acrylic。
+//! 自动高度动画由前端 `setWidgetGlassSuppressed` 管理。
 //!
 //! 实现范式照搬 window-vibrancy 0.6 `windows.rs`：`SetWindowCompositionAttribute`
 //! 是未公开 API（不在公开头文件/导入库中），从 user32.dll 动态解析。
@@ -20,8 +20,8 @@ const WCA_ACCENT_POLICY: u32 = 0x13;
 
 /// AccentState：关闭窗口合成特效，恢复默认。
 const ACCENT_DISABLED: u32 = 0;
-const ACCENT_ENABLE_BLURBEHIND: u32 = 3;
-const ACCENT_USE_GRADIENT_COLOR: u32 = 2;
+/// AccentState：透明渐变（保留 GradientColor 的 tint，但不逐帧重算 Acrylic 模糊）。
+const ACCENT_ENABLE_TRANSPARENTGRADIENT: u32 = 2;
 /// AccentState：Acrylic 模糊 + tint 打底。
 const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
 /// 让 Acrylic 背板沿 SetWindowRgn 设置的窗口区域裁切。
@@ -74,24 +74,26 @@ pub fn apply_acrylic(hwnd: isize, tint: (u8, u8, u8, u8)) -> Result<(), String> 
 }
 
 fn apply_glass(hwnd: isize, gradient_color: u32, moving: bool) -> Result<(), String> {
-    let (accent_state, flags) = if moving {
-        (ACCENT_ENABLE_BLURBEHIND, ACCENT_USE_GRADIENT_COLOR)
+    set_accent(hwnd, accent_policy(gradient_color, moving))
+}
+
+fn accent_policy(gradient_color: u32, moving: bool) -> AccentPolicy {
+    let accent_state = if moving {
+        ACCENT_ENABLE_TRANSPARENTGRADIENT
     } else {
-        (ACCENT_ENABLE_ACRYLICBLURBEHIND, 0)
+        ACCENT_ENABLE_ACRYLICBLURBEHIND
     };
-    set_accent(
-        hwnd,
-        AccentPolicy {
-            accent_state,
-            accent_flags: ACCENT_CLIP_TO_WINDOW_REGION | flags,
-            gradient_color,
-            animation_id: 0,
-        },
-    )
+    AccentPolicy {
+        accent_state,
+        accent_flags: ACCENT_CLIP_TO_WINDOW_REGION,
+        gradient_color,
+        animation_id: 0,
+    }
 }
 
 pub fn set_moving(hwnd: isize, moving: bool) {
-    // WM_MOVING 每帧触发，仅在首帧和退出时切换。退出时以最新主题和透明度为准。
+    // WM_MOVING 每帧触发，仅在首帧和退出时切换；两种状态共用同一 tint，
+    // 避免之前 BLURBEHIND + flag 2 把浅色/深色纸面压成灰色或黑色。
     if MOVING.replace(moving) == moving {
         return;
     }
@@ -147,5 +149,22 @@ fn set_accent(hwnd: isize, policy: AccentPolicy) -> Result<(), String> {
             return Err("SetWindowCompositionAttribute call failed".to_string());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_uses_same_tint_without_blurbehind_flag() {
+        let tint = 0x55FC_F8F4;
+        let still = accent_policy(tint, false);
+        let moving = accent_policy(tint, true);
+
+        assert_eq!(still.accent_state, ACCENT_ENABLE_ACRYLICBLURBEHIND);
+        assert_eq!(moving.accent_state, ACCENT_ENABLE_TRANSPARENTGRADIENT);
+        assert_eq!(moving.accent_flags, ACCENT_CLIP_TO_WINDOW_REGION);
+        assert_eq!(moving.gradient_color, tint);
     }
 }
