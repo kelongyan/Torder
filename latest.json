@@ -1,14 +1,14 @@
 {
-  "version": "2.8.28",
-  "notes": "Windows v2.8.28 修复便签点击后透明窗口变黑与磨砂材质异常，修复 GitHub 仓库和问题反馈链接无法打开，并解决重复消息提示不会自动消失的问题，优化提示条样式与交互。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.28/Torder_2.8.28_x64-setup.exe",
-  "sha256": "afee597bf7a64f561073ff0b6164d8a647ea16ee07ee203b1c16e37ee46d5bb8",
+  "version": "2.8.29",
+  "notes": "Windows v2.8.29 修复深色与浅色磨砂便签透出系统标题栏、白边和重复窗口按钮的问题，修复拖动时颜色变灰或变黑并在松手后恢复原有磨砂效果，保持标题区点击、拖动、缩放与锁定状态正常。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.29/Torder_2.8.29_x64-setup.exe",
+  "sha256": "ee6f2808bd46b4ae049834c017c7b950a12157383c6e4d822de94b366312eee6",
   "platforms": {
     "windows": {
-      "version": "2.8.28",
-      "notes": "Windows v2.8.28 修复便签点击后透明窗口变黑与磨砂材质异常，修复 GitHub 仓库和问题反馈链接无法打开，并解决重复消息提示不会自动消失的问题，优化提示条样式与交互。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.28/Torder_2.8.28_x64-setup.exe",
-      "sha256": "afee597bf7a64f561073ff0b6164d8a647ea16ee07ee203b1c16e37ee46d5bb8"
+      "version": "2.8.29",
+      "notes": "Windows v2.8.29 修复深色与浅色磨砂便签透出系统标题栏、白边和重复窗口按钮的问题，修复拖动时颜色变灰或变黑并在松手后恢复原有磨砂效果，保持标题区点击、拖动、缩放与锁定状态正常。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.29/Torder_2.8.29_x64-setup.exe",
+      "sha256": "ee6f2808bd46b4ae049834c017c7b950a12157383c6e4d822de94b366312eee6"
     },
     "android": {
       "version": "2.8.20",
