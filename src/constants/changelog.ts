@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.8.29",
+    date: "2026-12-17",
+    items: [
+      "修复桌面便签透明主题下透出系统标题栏、白边和窗口按钮的问题",
+      "修复磨砂便签拖动时颜色变灰或变黑的问题",
+      "保持便签标题区点击、拖动、缩放与锁定状态正常",
+    ],
+  },
+  {
     version: "2.8.28",
     date: "2026-12-15",
     items: [
