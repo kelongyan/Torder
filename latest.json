@@ -1,14 +1,14 @@
 {
-  "version": "2.8.29",
-  "notes": "Windows v2.8.29 修复深色与浅色磨砂便签透出系统标题栏、白边和重复窗口按钮的问题，修复拖动时颜色变灰或变黑并在松手后恢复原有磨砂效果，保持标题区点击、拖动、缩放与锁定状态正常。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.29/Torder_2.8.29_x64-setup.exe",
-  "sha256": "ee6f2808bd46b4ae049834c017c7b950a12157383c6e4d822de94b366312eee6",
+  "version": "2.8.30",
+  "notes": "Windows v2.8.30 优化循环任务体验：规则卡片和创建/编辑弹窗显示准确的生成与截止时间，支持立即生成和实时预览；完成循环任务后可确认结束后续循环，原子取消其余待办并停止继续生成，小窗内嵌提示、右键菜单与主窗反馈保持一致，并适配 sky、glass、frost 三种便签主题及 240px 最小宽度。本次无需数据库迁移。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.30/Torder_2.8.30_x64-setup.exe",
+  "sha256": "b6a3fde6cc56d1614b2bd6f65cfc13557ca9abe2e5f0af24ae9071be7fa1a3cf",
   "platforms": {
     "windows": {
-      "version": "2.8.29",
-      "notes": "Windows v2.8.29 修复深色与浅色磨砂便签透出系统标题栏、白边和重复窗口按钮的问题，修复拖动时颜色变灰或变黑并在松手后恢复原有磨砂效果，保持标题区点击、拖动、缩放与锁定状态正常。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.29/Torder_2.8.29_x64-setup.exe",
-      "sha256": "ee6f2808bd46b4ae049834c017c7b950a12157383c6e4d822de94b366312eee6"
+      "version": "2.8.30",
+      "notes": "Windows v2.8.30 优化循环任务体验：规则卡片和创建/编辑弹窗显示准确的生成与截止时间，支持立即生成和实时预览；完成循环任务后可确认结束后续循环，原子取消其余待办并停止继续生成，小窗内嵌提示、右键菜单与主窗反馈保持一致，并适配 sky、glass、frost 三种便签主题及 240px 最小宽度。本次无需数据库迁移。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.30/Torder_2.8.30_x64-setup.exe",
+      "sha256": "b6a3fde6cc56d1614b2bd6f65cfc13557ca9abe2e5f0af24ae9071be7fa1a3cf"
     },
     "android": {
       "version": "2.8.20",
