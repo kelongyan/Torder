@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.8.30",
+    date: "2026-12-18",
+    items: [
+      "循环规则卡片显示准确的下次生成时间，并支持立即生成下一次",
+      "新增完成并结束后续循环，取消其余待办并停止继续生成",
+      "优化循环任务创建预览、暂停态提示和小窗结束流程",
+    ],
+  },
+  {
     version: "2.8.29",
     date: "2026-12-17",
     items: [
