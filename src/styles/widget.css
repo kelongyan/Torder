@@ -1614,6 +1614,165 @@ html.widget-entry body {
   stroke-width: 2;
 }
 
+/* === 循环任务提前结束提示（纸面内嵌小卡，参与内容流和自动高度） === */
+.widget-series-prompt {
+  flex-shrink: 0;
+  padding-top: 8px;
+  cursor: default;
+  animation: widget-series-in 180ms var(--ease-out) both;
+}
+
+.widget-series-card {
+  border: 1px solid rgba(var(--note-ink), 0.13);
+  border-radius: 11px;
+  background: rgba(var(--note-ink), 0.055);
+  padding: 8px;
+}
+
+.widget-series-offer,
+.widget-series-ended {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.widget-series-check {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--note-check) 15%, transparent);
+  color: var(--note-check);
+}
+
+.widget-series-check svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.2;
+}
+
+.widget-series-copy,
+.widget-series-ended strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--note-text);
+  font-size: var(--note-fs-meta);
+  font-weight: 400;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-series-confirm {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.widget-series-confirm strong {
+  color: var(--note-high);
+  font-size: var(--note-fs-meta);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.widget-series-confirm p {
+  margin: 0;
+  color: var(--note-muted);
+  font-size: var(--note-fs-chip);
+  line-height: 1.5;
+}
+
+.widget-series-primary,
+.widget-series-secondary {
+  display: inline-flex;
+  min-height: 26px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(var(--note-ink), 0.16);
+  border-radius: 8px;
+  padding: 3px 7px;
+  font-family: inherit;
+  font-size: var(--note-fs-chip);
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-micro) var(--ease-standard),
+    border-color var(--motion-micro) var(--ease-standard);
+}
+
+.widget-series-primary {
+  background: rgba(var(--note-ink), 0.08);
+  color: var(--note-title);
+}
+
+.widget-series-primary:hover:not(:disabled) {
+  border-color: rgba(var(--note-ink), 0.24);
+  background: rgba(var(--note-ink), 0.14);
+}
+
+.widget-series-primary.is-confirming {
+  border-color: color-mix(in srgb, var(--note-high) 34%, transparent);
+  background: color-mix(in srgb, var(--note-high) 10%, transparent);
+  color: var(--note-high);
+}
+
+.widget-series-primary.is-confirming:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--note-high) 55%, transparent);
+  background: color-mix(in srgb, var(--note-high) 18%, transparent);
+}
+
+.widget-series-secondary {
+  background: transparent;
+  color: var(--note-text);
+}
+
+.widget-series-secondary:hover:not(:disabled) {
+  background: rgba(var(--note-ink), 0.07);
+}
+
+.widget-series-primary:disabled,
+.widget-series-secondary:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.widget-series-primary:focus-visible,
+.widget-series-secondary:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: 2px;
+}
+
+.widget-series-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.widget-series-error {
+  color: var(--note-high);
+  font-size: var(--note-fs-chip);
+  line-height: 1.4;
+}
+
+@keyframes widget-series-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* === 纸面细节开关（Phase 4） ===
    类挂在 widget 窗口的 <html> 上，由 widgetAppearance.applyWidgetAppearance
    按 noteTexture/noteRules/notePin/noteDots 驱动；全部是"关掉"的覆盖态。 */
@@ -1736,6 +1895,10 @@ html.widget-entry body {
   background: rgba(var(--note-ink), 0.1);
 }
 
+.widget-menu-item.is-danger {
+  color: var(--note-high);
+}
+
 /* 触屏/无 hover 环境也会因 mouseenter 高亮；按下时给一档更实的反馈 */
 .widget-menu-item:active {
   background: rgba(var(--note-ink), 0.16);
@@ -1756,6 +1919,9 @@ html.widget-entry body {
   .widget-quick-add-inner,
   .widget-quick-add-confirm,
   .widget-quick-add-cancel,
+  .widget-series-prompt,
+  .widget-series-primary,
+  .widget-series-secondary,
   .widget-item-checkbox,
   .widget-item-checkbox svg,
   .widget-item-checkbox::before,

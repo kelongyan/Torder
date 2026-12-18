@@ -13,7 +13,10 @@ import {
   updateBrowserTask,
 } from "./browserTaskMock";
 import { toLocalDateKey } from "../utils/taskDates";
-import { toRfc3339Seconds } from "../utils/taskPrediction";
+import {
+  predictCompletedTask,
+  toRfc3339Seconds,
+} from "../utils/taskPrediction";
 
 let browserRules: RecurringRule[] = [];
 
@@ -185,6 +188,50 @@ export async function deleteRecurringRule(
     }
   }
   return Promise.resolve();
+}
+
+export function completeBrowserTaskAndEndRecurringSeries(
+  taskId: string,
+): Promise<Task> {
+  const task = findBrowserTask(taskId);
+  if (!task) return Promise.reject(new Error("任务不存在"));
+  if (!task.recurringRuleId) {
+    return Promise.reject(new Error("任务不属于循环规则"));
+  }
+
+  const now = new Date().toISOString();
+  let completed = task;
+  if (task.status !== "done") {
+    completed = predictCompletedTask(task, true);
+    updateBrowserTask(taskId, () => ({ ...completed }));
+  }
+
+  const rule = browserRules.find(
+    (item) => item.id === task.recurringRuleId && !item.deletedAt,
+  );
+  if (rule) {
+    rule.enabled = false;
+    rule.nextDueAt = null;
+    rule.updatedAt = now;
+  }
+
+  for (const row of getBrowserTasksSnapshot()) {
+    if (
+      row.id === taskId ||
+      row.recurringRuleId !== task.recurringRuleId ||
+      row.status !== "todo" ||
+      row.deletedAt
+    ) {
+      continue;
+    }
+    updateBrowserTask(row.id, (current) => ({
+      ...current,
+      deletedAt: now,
+      updatedAt: now,
+    }));
+  }
+
+  return Promise.resolve({ ...completed });
 }
 
 /** 清单删除时把该清单的循环规则迁到目标清单（浏览器 mock 专用），返回迁移数量。 */

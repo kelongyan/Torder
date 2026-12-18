@@ -17,6 +17,7 @@ import {
 import { WidgetPinTop } from "../components/widget/WidgetPin";
 import { WidgetQuickAdd } from "../components/widget/WidgetQuickAdd";
 import { WidgetResizeHandles } from "../components/widget/WidgetResizeHandles";
+import { WidgetSeriesPrompt } from "../components/widget/WidgetSeriesPrompt";
 import { WidgetTaskItem } from "../components/widget/WidgetTaskItem";
 import {
   WidgetItemMenu,
@@ -27,11 +28,13 @@ import { HoverFrame } from "../components/common/HoverFrame";
 import { listLists } from "../services/listService";
 import { loadAppSettings } from "../services/settingsService";
 import {
+  completeTaskAndEndRecurringSeries,
   createTask,
   queryTasksForDate,
   setTaskCompleted,
   updateTask,
 } from "../services/taskService";
+import { listRecurringRules } from "../services/recurringService";
 import {
   localDateKey,
   shiftDateKey,
@@ -77,6 +80,13 @@ const GEOMETRY_FLUSH_MS = 300;
 const NAV_LEAVE_MS = 130;
 /** auto 模式窗口高度动画时长（W2-1，rAF 分帧插值） */
 const WINDOW_SIZE_ANIM_MS = 180;
+
+interface WidgetSeriesPromptState {
+  requestId: number;
+  task: Task;
+  initialMode: "offer" | "confirm";
+  completesCurrentTask: boolean;
+}
 
 /** 窗口高度动画（W2-1）的插值状态；跨 effect 运行共享于 heightAnimRef */
 type HeightAnimState = {
@@ -170,6 +180,10 @@ export function WidgetApp() {
     x: number;
     y: number;
   } | null>(null);
+  const [seriesPrompt, setSeriesPrompt] =
+    useState<WidgetSeriesPromptState | null>(null);
+  const seriesPromptCounter = useRef(0);
+  const dismissSeriesPrompt = useCallback(() => setSeriesPrompt(null), []);
 
   // ==== 动效状态（方案书 docx/widget-ux-polish-plan-2026-09-08.md W1/W2） ====
   /** 日期切换方向（W1-3）：决定旧内容滑出 class 与新条目入场 keyframes */
@@ -653,8 +667,13 @@ export function WidgetApp() {
     const measure = () => {
       const shellPaddingBottom =
         Number.parseFloat(window.getComputedStyle(shell).paddingBottom) || 0;
+      const prompt = shell.querySelector<HTMLElement>(".widget-series-prompt");
+      const promptHeight = prompt?.offsetHeight ?? 0;
       const next =
-        listFrame.offsetTop + inner.offsetHeight + shellPaddingBottom;
+        listFrame.offsetTop +
+        inner.offsetHeight +
+        promptHeight +
+        shellPaddingBottom;
       setNaturalHeight((previous) =>
         Math.abs(previous - next) < 1 ? previous : next,
       );
@@ -665,8 +684,10 @@ export function WidgetApp() {
     const observer = new ResizeObserver(measure);
     observer.observe(inner);
     observer.observe(list);
+    const prompt = shell.querySelector<HTMLElement>(".widget-series-prompt");
+    if (prompt) observer.observe(prompt);
     return () => observer.disconnect();
-  }, [tasks.length, adding, failed]);
+  }, [tasks.length, adding, failed, seriesPrompt]);
 
   // FLIP 沉降动画（W1-1）：勾选完成/取消后条目在待办区↔完成区之间位移，
   // 用「记录旧位置 → 重排 → invert → play」补上缺失的滑动。
@@ -888,6 +909,7 @@ export function WidgetApp() {
   );
 
   function changeAnchorDate(nextAnchor: string | null) {
+    setSeriesPrompt(null);
     // 锚定到恰好是今天时归一为跟随模式
     const normalized =
       nextAnchor === localDateKey(new Date()) ? null : nextAnchor;
@@ -934,6 +956,7 @@ export function WidgetApp() {
 
   async function handleToggle(task: Task) {
     const completed = task.status !== "done";
+    setSeriesPrompt(null);
     setBusyTaskId(task.id);
     // 下一次 tasks 重排播 FLIP 沉降（W1-1）；失败回滚的重排不会置位，不播
     flipEnabledRef.current = true;
@@ -955,11 +978,46 @@ export function WidgetApp() {
         previous.map((row) => (row.id === updated.id ? updated : row)),
       );
       notifyTasksChanged("widget");
+      if (completed && task.recurringRuleId) {
+        void offerEndRecurringSeries(task);
+      }
     } catch {
       await refreshDate(displayedDateKeyRef.current);
     } finally {
       setBusyTaskId(null);
     }
+  }
+
+  function openSeriesPrompt(
+    task: Task,
+    initialMode: WidgetSeriesPromptState["initialMode"],
+    completesCurrentTask: boolean,
+  ) {
+    seriesPromptCounter.current += 1;
+    setSeriesPrompt({
+      requestId: seriesPromptCounter.current,
+      task,
+      initialMode,
+      completesCurrentTask,
+    });
+  }
+
+  async function offerEndRecurringSeries(task: Task) {
+    if (!task.recurringRuleId) return;
+    try {
+      const rules = await listRecurringRules();
+      const rule = rules.find((item) => item.id === task.recurringRuleId);
+      if (!rule?.enabled || !rule.nextDueAt) return;
+      openSeriesPrompt(task, "offer", false);
+    } catch {
+      // 完成主流程已成功；规则状态读取失败时不打扰用户，后续仍可从右键菜单结束。
+    }
+  }
+
+  async function handleEndRecurringSeries(taskId: string) {
+    await completeTaskAndEndRecurringSeries(taskId);
+    await refreshDate(displayedDateKeyRef.current);
+    notifyTasksChanged("widget");
   }
 
   /**
@@ -1031,6 +1089,7 @@ export function WidgetApp() {
     event: React.MouseEvent<HTMLElement>,
   ) {
     setAdding(false);
+    setSeriesPrompt(null);
     setItemMenu({
       taskId: task.id,
       x: event.clientX,
@@ -1045,8 +1104,13 @@ export function WidgetApp() {
     if (!taskId) return;
     if (action === "detail") {
       openTaskInMainWindow(taskId);
-    } else {
+    } else if (action === "recurring") {
       openTaskRecurringInMainWindow(taskId);
+    } else {
+      const target = tasks.find((task) => task.id === taskId);
+      if (target) {
+        openSeriesPrompt(target, "confirm", target.status !== "done");
+      }
     }
   }
 
@@ -1153,6 +1217,15 @@ export function WidgetApp() {
         </div>
         <HoverFrame targetSelector=".widget-item" hideOnScroll />
         </div>
+        {seriesPrompt && (
+          <WidgetSeriesPrompt
+            key={seriesPrompt.requestId}
+            initialMode={seriesPrompt.initialMode}
+            completesCurrentTask={seriesPrompt.completesCurrentTask}
+            onConfirm={() => handleEndRecurringSeries(seriesPrompt.task.id)}
+            onDismiss={dismissSeriesPrompt}
+          />
+        )}
       </div>
       {/* 条目右键菜单：单例挂在 stage 层（position: fixed 与 client 坐标同系）。
           只存 taskId，任务从当前列表现取——菜单打开期间重拉导致条目消失时
@@ -1168,6 +1241,7 @@ export function WidgetApp() {
               x={itemMenu.x}
               y={itemMenu.y}
               hasRecurringRule={target.recurringRuleId !== null}
+              completed={target.status === "done"}
               onAction={handleItemMenuAction}
               onClose={() => setItemMenu(null)}
             />

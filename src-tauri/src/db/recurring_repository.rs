@@ -1,5 +1,5 @@
 use chrono::{DateTime, Datelike, Duration, SecondsFormat, Utc};
-use rusqlite::{params, OptionalExtension, Row, Transaction};
+use rusqlite::{params, OptionalExtension, Row, Transaction, TransactionBehavior};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -301,6 +301,113 @@ impl<'database> RecurringRuleRepository<'database> {
         self.get(id)
     }
 
+    pub fn complete_task_and_end_series(&self, task_id: &str) -> RepositoryResult<()> {
+        let mut connection = self.database.connect()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let (status, recurring_rule_id) = transaction
+            .query_row(
+                r#"
+                SELECT status, recurring_rule_id
+                FROM tasks
+                WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
+                "#,
+                params![task_id],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            .optional()?
+            .ok_or(RepositoryError::NotFound("task"))?;
+        let rule_id = recurring_rule_id.ok_or(RepositoryError::Validation(
+            "task is not part of a recurring rule",
+        ))?;
+        let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+
+        if status != "done" {
+            transaction.execute(
+                r#"
+                UPDATE tasks
+                SET status = 'done',
+                    completed_at = COALESCE(completed_at, ?2),
+                    updated_at = ?2
+                WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
+                "#,
+                params![task_id, now],
+            )?;
+            sync_repository::record_change(
+                &transaction,
+                "task",
+                task_id,
+                "upsert",
+                current_task_payload(&transaction, task_id)?,
+            )?;
+        }
+
+        let remaining_ids = {
+            let mut statement = transaction.prepare(
+                r#"
+                SELECT id FROM tasks
+                WHERE recurring_rule_id = ?1
+                  AND status = 'todo'
+                  AND deleted_at IS NULL
+                  AND purged_at IS NULL
+                  AND id <> ?2
+                "#,
+            )?;
+            let ids = statement
+                .query_map(params![rule_id, task_id], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            ids
+        };
+
+        if !remaining_ids.is_empty() {
+            transaction.execute(
+                r#"
+                UPDATE tasks
+                SET deleted_at = ?2,
+                    updated_at = ?2
+                WHERE recurring_rule_id = ?1
+                  AND status = 'todo'
+                  AND deleted_at IS NULL
+                  AND purged_at IS NULL
+                "#,
+                params![rule_id, now],
+            )?;
+            for remaining_id in remaining_ids {
+                sync_repository::record_change(
+                    &transaction,
+                    "task",
+                    &remaining_id,
+                    "delete",
+                    current_task_payload(&transaction, &remaining_id)?,
+                )?;
+            }
+        }
+
+        let rule_updated = transaction.execute(
+            r#"
+            UPDATE recurring_rules
+            SET enabled = 0,
+                next_due_at = NULL,
+                updated_at = ?2
+            WHERE id = ?1
+              AND deleted_at IS NULL
+              AND (enabled != 0 OR next_due_at IS NOT NULL)
+            "#,
+            params![rule_id, now],
+        )?;
+        if rule_updated > 0 {
+            sync_repository::record_change(
+                &transaction,
+                "recurringRule",
+                &rule_id,
+                "upsert",
+                next_due_change_payload(&transaction, &rule_id, None)?,
+            )?;
+        }
+
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn skip_next(&self, id: &str) -> RepositoryResult<RecurringRule> {
         let rule = self.get(id)?;
         let current = rule
@@ -442,6 +549,9 @@ impl<'database> RecurringRuleRepository<'database> {
             if let Some(occurrence) = selected {
                 let mut connection = self.database.connect()?;
                 let transaction = connection.transaction()?;
+                if !rule_cursor_is_current(&transaction, &rule)? {
+                    continue;
+                }
                 generated_count += insert_occurrence(&transaction, &rule, &occurrence, now)?;
                 update_next_due(
                     &transaction,
@@ -477,6 +587,9 @@ impl<'database> RecurringRuleRepository<'database> {
         let now = Utc::now();
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction()?;
+        if !rule_cursor_is_current(&transaction, &rule)? {
+            return Err(RepositoryError::Validation("recurring rule changed"));
+        }
         let generated_count = insert_occurrence(&transaction, &rule, occurrence, now)?;
         update_next_due(
             &transaction,
@@ -665,6 +778,34 @@ fn within_end(rule: &RecurringRule, occurrence: &str) -> RepositoryResult<bool> 
         Some(end) => Ok(parse_utc(occurrence)? <= parse_utc(end)?),
         None => Ok(true),
     }
+}
+
+fn rule_cursor_is_current(
+    transaction: &Transaction<'_>,
+    rule: &RecurringRule,
+) -> RepositoryResult<bool> {
+    let current = transaction
+        .query_row(
+            r#"
+            SELECT enabled, next_due_at, deleted_at
+            FROM recurring_rules
+            WHERE id = ?1
+            "#,
+            params![rule.id],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(matches!(
+        current,
+        Some((enabled, next_due_at, None))
+            if enabled != 0 && next_due_at == rule.next_due_at
+    ))
 }
 
 struct RecurringRuleValidation<'a> {

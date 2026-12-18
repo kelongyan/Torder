@@ -22,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
  * Esc 与失焦都走 `onClose`，由父组件统一收口，菜单自身不持有可见性状态。
  */
 
-export type WidgetItemMenuAction = "detail" | "recurring";
+export type WidgetItemMenuAction = "detail" | "recurring" | "endRecurring";
 
 /** 菜单与窗口边缘的最小间距（留一点纸边，贴边显得像被裁切） */
 const EDGE_MARGIN = 4;
@@ -31,6 +31,7 @@ export function WidgetItemMenu({
   x,
   y,
   hasRecurringRule,
+  completed,
   onAction,
   onClose,
 }: {
@@ -39,6 +40,7 @@ export function WidgetItemMenu({
   y: number;
   /** 有循环规则 → 「编辑循环规则…」，否则 → 「设为循环任务…」 */
   hasRecurringRule: boolean;
+  completed: boolean;
   onAction: (action: WidgetItemMenuAction) => void;
   onClose: () => void;
 }) {
@@ -52,12 +54,22 @@ export function WidgetItemMenu({
   const items: ReadonlyArray<{
     action: WidgetItemMenuAction;
     label: string;
+    danger?: boolean;
   }> = [
     { action: "detail", label: "修改详细内容…" },
     {
       action: "recurring",
       label: hasRecurringRule ? "编辑循环规则…" : "设为循环任务…",
     },
+    ...(hasRecurringRule
+      ? [
+          {
+            action: "endRecurring" as const,
+            label: completed ? "结束后续循环…" : "完成并结束循环…",
+            danger: true,
+          },
+        ]
+      : []),
   ];
 
   // 量实际尺寸后钳制：右/下越界则向左/上翻转，翻转后仍越界再夹进边距内。
@@ -155,7 +167,13 @@ export function WidgetItemMenu({
           key={item.action}
           type="button"
           role="menuitem"
-          className={`widget-menu-item ${index === activeIndex ? "is-active" : ""}`.trim()}
+          className={[
+            "widget-menu-item",
+            item.danger ? "is-danger" : "",
+            index === activeIndex ? "is-active" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           onMouseEnter={() => setActiveIndex(index)}
           onClick={() => activate(item.action)}
         >

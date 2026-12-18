@@ -251,6 +251,7 @@ pub fn run() {
             commands::task::snooze_task_reminder,
             commands::task::delete_task,
             commands::task::set_task_completed,
+            commands::task::complete_task_and_end_recurring_series,
             commands::task::restore_task,
             commands::task::permanent_delete_task,
             commands::task::empty_trash,

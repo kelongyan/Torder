@@ -733,6 +733,101 @@ fn ending_recurring_rule_records_terminal_sync_change() -> RepositoryResult<()> 
 }
 
 #[test]
+fn completing_recurring_task_ends_series_and_cancels_pending_occurrences() -> RepositoryResult<()> {
+    let database_path = std::env::temp_dir().join(format!(
+        "torder-recurring-complete-series-{}.sqlite",
+        Uuid::new_v4()
+    ));
+    let database = Database::initialize(database_path.clone())?;
+    let recurring = RecurringRuleRepository::new(&database);
+    let tasks = TaskRepository::new(&database);
+    let rule = recurring.create(CreateRecurringRuleInput {
+        source_task_id: None,
+        title: "提前完成".to_owned(),
+        note: None,
+        priority: 1,
+        list_id: "work".to_owned(),
+        frequency: "daily".to_owned(),
+        interval_count: 1,
+        weekdays: vec![],
+        month_day: None,
+        first_due_at: "2024-01-01T09:00:00Z".to_owned(),
+        timezone: "Asia/Shanghai".to_owned(),
+        generate_ahead_minutes: 0,
+        remind_before: None,
+        end_at: None,
+    })?;
+
+    let now =
+        chrono::DateTime::parse_from_rfc3339("2024-01-06T12:00:00Z")?.with_timezone(&chrono::Utc);
+    assert_eq!(recurring.generate_due_at(now)?.generated_count, 1);
+    assert_eq!(recurring.generate_next_now(&rule.id)?.generated_count, 1);
+    assert_eq!(recurring.generate_next_now(&rule.id)?.generated_count, 1);
+
+    let generated = tasks.query(query_input("view", "all", None, true))?;
+    assert_eq!(generated.len(), 3);
+    let current = generated
+        .iter()
+        .find(|task| task.occurrence_at.as_deref() == Some("2024-01-06T09:00:00Z"))
+        .unwrap();
+    let completed_future = generated
+        .iter()
+        .find(|task| task.occurrence_at.as_deref() == Some("2024-01-07T09:00:00Z"))
+        .unwrap();
+    let pending_future = generated
+        .iter()
+        .find(|task| task.occurrence_at.as_deref() == Some("2024-01-08T09:00:00Z"))
+        .unwrap();
+    let completed_future = tasks.set_completed(&completed_future.id, true)?;
+    let completed_future_at = completed_future.completed_at.clone();
+
+    recurring.complete_task_and_end_series(&current.id)?;
+
+    let current_after = tasks.get(&current.id)?;
+    assert_eq!(current_after.status, "done");
+    assert!(current_after.completed_at.is_some());
+    let completed_future_after = tasks.get(&completed_future.id)?;
+    assert_eq!(completed_future_after.status, "done");
+    assert_eq!(completed_future_after.completed_at, completed_future_at);
+    let trash = tasks.query(query_input("view", "deleted", None, true))?;
+    assert_eq!(trash.len(), 1);
+    assert_eq!(trash[0].id, pending_future.id);
+
+    let ended = recurring.get(&rule.id)?;
+    assert!(!ended.enabled);
+    assert!(ended.next_due_at.is_none());
+    assert!(ended.deleted_at.is_none());
+    let later =
+        chrono::DateTime::parse_from_rfc3339("2024-01-10T12:00:00Z")?.with_timezone(&chrono::Utc);
+    assert_eq!(recurring.generate_due_at(later)?.generated_count, 0);
+
+    let current_completed_at = current_after.completed_at.clone();
+    recurring.complete_task_and_end_series(&current.id)?;
+    assert_eq!(tasks.get(&current.id)?.completed_at, current_completed_at);
+
+    let connection = database.connect()?;
+    let rule_payload: String = connection.query_row(
+        "SELECT payload_json FROM sync_changes WHERE entity = 'recurringRule' AND object_id = ?1 ORDER BY revision DESC LIMIT 1",
+        rusqlite::params![rule.id],
+        |row| row.get(0),
+    )?;
+    let rule_payload: serde_json::Value = serde_json::from_str(&rule_payload)?;
+    assert!(rule_payload["nextDueAt"].is_null());
+    assert_eq!(rule_payload["enabled"], false);
+    let pending_operation: String = connection.query_row(
+        "SELECT operation FROM sync_changes WHERE entity = 'task' AND object_id = ?1 ORDER BY revision DESC LIMIT 1",
+        rusqlite::params![pending_future.id],
+        |row| row.get(0),
+    )?;
+    assert_eq!(pending_operation, "delete");
+    drop(connection);
+
+    drop(database);
+    cleanup_database_files(&database_path);
+    Ok(())
+}
+
+#[test]
 fn linking_a_source_task_records_the_task_sync_change() -> RepositoryResult<()> {
     let database_path =
         std::env::temp_dir().join(format!("torder-recurring-link-{}.sqlite", Uuid::new_v4()));

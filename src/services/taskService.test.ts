@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   addBrowserTask,
+  getBrowserTasksSnapshot,
   removeBrowserTaskIncludingDeleted,
 } from "./browserTaskMock";
-import { queryTasksForDate } from "./taskService";
+import {
+  completeTaskAndEndRecurringSeries,
+  queryTasksForDate,
+} from "./taskService";
 import { localDateKey, shiftDateKey } from "./taskQuery";
+import { createRecurringRule, listRecurringRules } from "./recurringService";
 import type { Task } from "../types/database";
 
 /**
@@ -122,5 +127,77 @@ describe("queryTasksForDate · 跨天任务区间命中", () => {
     expect(startDayDefault.map((task) => task.title)).toContain("跨天任务测试");
     const startDayPending = await queryTasksForDate(START, false);
     expect(startDayPending).toHaveLength(0);
+  });
+});
+
+describe("completeTaskAndEndRecurringSeries · 提前结束循环", () => {
+  it("完成当前实例、取消其余待办并终止规则", async () => {
+    const rule = await createRecurringRule({
+      sourceTaskId: null,
+      title: "提前结束循环测试",
+      note: null,
+      priority: 1,
+      listId: "work",
+      frequency: "daily",
+      intervalCount: 1,
+      weekdays: [],
+      monthDay: null,
+      firstDueAt: localNoonIso(START),
+      timezone: "Asia/Shanghai",
+      generateAheadMinutes: 0,
+      remindBefore: null,
+      endAt: null,
+    });
+    const completedAt = new Date().toISOString();
+    const current = addTestTask({
+      id: "complete-series-current",
+      dueAt: localNoonIso(START),
+      recurringRuleId: rule.id,
+      occurrenceAt: localNoonIso(START),
+    });
+    const futureDone = addTestTask({
+      id: "complete-series-done",
+      status: "done",
+      completedAt,
+      dueAt: localNoonIso(MIDDLE),
+      recurringRuleId: rule.id,
+      occurrenceAt: localNoonIso(MIDDLE),
+    });
+    const futurePending = addTestTask({
+      id: "complete-series-pending",
+      dueAt: localNoonIso(END),
+      recurringRuleId: rule.id,
+      occurrenceAt: localNoonIso(END),
+    });
+
+    const updated = await completeTaskAndEndRecurringSeries(current.id);
+    expect(updated.status).toBe("done");
+    expect(updated.completedAt).toBeTruthy();
+
+    const snapshot = new Map(
+      getBrowserTasksSnapshot().map((task) => [task.id, task]),
+    );
+    expect(snapshot.get(current.id)?.status).toBe("done");
+    expect(snapshot.get(futureDone.id)).toMatchObject({
+      status: "done",
+      completedAt,
+      deletedAt: null,
+    });
+    expect(snapshot.get(futurePending.id)?.deletedAt).toBeTruthy();
+
+    const ended = (await listRecurringRules()).find(
+      (item) => item.id === rule.id,
+    );
+    expect(ended).toMatchObject({ enabled: false, nextDueAt: null });
+    expect(ended?.deletedAt).toBeNull();
+
+    const repeated = await completeTaskAndEndRecurringSeries(current.id);
+    expect(repeated.completedAt).toBe(updated.completedAt);
+    expect(
+      (await listRecurringRules()).find((item) => item.id === rule.id),
+    ).toMatchObject({
+      enabled: false,
+      nextDueAt: null,
+    });
   });
 });

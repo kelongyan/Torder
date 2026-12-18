@@ -1,5 +1,6 @@
 use tauri::State;
 
+use crate::db::recurring_repository::RecurringRuleRepository;
 use crate::db::task_repository::TaskRepository;
 use crate::db::Database;
 use crate::models::{CreateTaskInput, Task, TaskQueryInput, UpdateTaskInput};
@@ -73,6 +74,19 @@ pub fn set_task_completed(
 ) -> Result<Task, String> {
     TaskRepository::new(&database)
         .set_completed(&id, completed)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn complete_task_and_end_recurring_series(
+    database: State<'_, Database>,
+    id: String,
+) -> Result<Task, String> {
+    RecurringRuleRepository::new(&database)
+        .complete_task_and_end_series(&id)
+        .map_err(|error| error.to_string())?;
+    TaskRepository::new(&database)
+        .get(&id)
         .map_err(|error| error.to_string())
 }
 

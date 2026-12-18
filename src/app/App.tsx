@@ -55,6 +55,8 @@ import {
   attachPendingAttachments,
   type PendingTaskAttachment,
 } from "../services/pendingAttachmentService";
+import { listRecurringRules } from "../services/recurringService";
+import { completeTaskAndEndRecurringSeries } from "../services/taskService";
 import { TaskCreateDialog } from "../components/dialog/TaskCreateDialog";
 import { RecurringRuleDialog } from "../components/dialog/RecurringRuleDialog";
 import { RecurringRulesView } from "../components/recurring/RecurringRulesView";
@@ -207,6 +209,44 @@ function App() {
 
   const { toasts, pushToast, dismissToast, pauseToast, resumeToast } =
     useToast();
+  const requestEndRecurringSeries = useCallback(
+    (task: Task) => {
+      setConfirmState({
+        title: "结束后续循环",
+        body: `“${task.title}”已完成。其余待办将取消，之后不再生成新的循环任务。`,
+        confirmText: "结束循环",
+        danger: true,
+        onConfirm: async () => {
+          await completeTaskAndEndRecurringSeries(task.id);
+          await Promise.all([
+            useTaskStore.getState().loadTasks(),
+            loadRecurringRules(),
+          ]);
+          setConfirmState(null);
+          notifyTasksChanged("main");
+          pushToast("已结束后续循环", "info");
+        },
+      });
+    },
+    [loadRecurringRules, pushToast, setConfirmState],
+  );
+  const offerEndRecurringSeries = useCallback(
+    async (task: Task) => {
+      if (!task.recurringRuleId) return;
+      try {
+        const rules = await listRecurringRules();
+        const rule = rules.find((item) => item.id === task.recurringRuleId);
+        if (!rule?.enabled || !rule.nextDueAt) return;
+        pushToast("本次已完成", "success", {
+          label: "结束后续循环",
+          onClick: () => requestEndRecurringSeries(task),
+        });
+      } catch {
+        // 完成动作已经成功；规则状态读取失败时保持原行为，不打扰用户。
+      }
+    },
+    [pushToast, requestEndRecurringSeries],
+  );
   // 阶段 D · T-10 乙组：每日回顾提醒（到点发系统通知 + 本地 toast；
   // 未启动不补发——应用运行中每 30s 检查一次整分匹配，localStorage 节流当日一次）。
   useEffect(() => {
@@ -817,7 +857,12 @@ function App() {
         // emit 广播全窗口含自身，按 source 自排除避免回环重载
         listen<{ source: string }>("tasks-changed", (event) => {
           if (event.payload.source === "main") return;
-          void useTaskStore.getState().loadTasks();
+          void Promise.all([
+            useTaskStore.getState().loadTasks(),
+            loadRecurringRules(),
+          ]).catch((error: unknown) =>
+            handleDataLoadError(normalizeError(error)),
+          );
         }),
         listen<{ taskId: string }>("widget-open-task", async (event) => {
           const store = useTaskStore.getState();
@@ -857,7 +902,7 @@ function App() {
     };
     // loadRecurringRules 是 useCallback([]) 的稳定引用——列进依赖不会导致重订阅
     // （重订阅会打断监听时序），但能让 lint 的闭包检查满意。
-  }, [loadRecurringRules]);
+  }, [handleDataLoadError, loadRecurringRules]);
   useEffect(() => {
     // 今天/逾期视图的派生依赖 new Date()，窗口重新可见时重算以修复跨午夜过期
     const rederive = () => useTaskStore.getState().rederive();
@@ -939,6 +984,12 @@ function App() {
           onClick: async () => {
             await toggleTask(event.taskId, true);
             pushToast("任务已完成", "success");
+            const task = useTaskStore
+              .getState()
+              .allTasks.find((row) => row.id === event.taskId);
+            if (task?.recurringRuleId) {
+              await offerEndRecurringSeries(task);
+            }
           },
         },
         {
@@ -947,7 +998,7 @@ function App() {
         },
       ]);
     },
-    [pushToast, selectTask, toggleTask],
+    [offerEndRecurringSeries, pushToast, selectTask, toggleTask],
   );
   // P0-02：系统通知由 Rust 后台统一发送并受 notificationsEnabled 门控，
   // 此处仅订阅事件做应用内提示与刷新。
@@ -1200,7 +1251,11 @@ function App() {
 
   // P1-05：循环任务动作已提取到 useRecurringActions（见下方调用点）。
   async function handleToggleTask(task: Task) {
-    await toggleTask(task.id, task.status !== "done");
+    const completing = task.status !== "done";
+    await toggleTask(task.id, completing);
+    if (completing && task.recurringRuleId) {
+      void offerEndRecurringSeries(task);
+    }
   }
 
   async function handleSaveTask(input: UpdateTaskInput) {

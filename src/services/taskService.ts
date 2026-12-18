@@ -22,6 +22,7 @@ import {
   predictDeletedTask,
   predictUpdatedTask,
 } from "../utils/taskPrediction";
+import { completeBrowserTaskAndEndRecurringSeries } from "./recurringService";
 
 export function createTask(input: CreateTaskInput): Promise<Task> {
   if (!isTauri()) {
@@ -146,6 +147,11 @@ export function setTaskCompleted(
   }
 
   return invoke<Task>("set_task_completed", { id, completed });
+}
+
+export function completeTaskAndEndRecurringSeries(id: string): Promise<Task> {
+  if (!isTauri()) return completeBrowserTaskAndEndRecurringSeries(id);
+  return invoke<Task>("complete_task_and_end_recurring_series", { id });
 }
 
 export function snoozeTaskReminder(
