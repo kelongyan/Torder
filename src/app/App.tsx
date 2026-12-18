@@ -788,12 +788,17 @@ function App() {
     if (!isTauri()) return;
     let unlisten: (() => void) | undefined;
     void listen("recurring-tasks-generated", () => {
-      void useTaskStore.getState().loadTasks();
+      void Promise.all([
+        useTaskStore.getState().loadTasks(),
+        loadRecurringRules(),
+      ]).catch((error: unknown) =>
+        handleDataLoadError(normalizeError(error)),
+      );
     }).then((dispose) => {
       unlisten = dispose;
     });
     return () => unlisten?.();
-  }, []);
+  }, [handleDataLoadError, loadRecurringRules]);
   /**
    * 便签右键入口用的最新回调引用。`openTaskRecurring` 由 useRecurringActions
    * 提供、闭包捕获 `recurringRules`，而下面的事件监听 effect 依赖数组为空
@@ -1462,7 +1467,7 @@ function App() {
                       }}
                       onToggle={(rule) => void handleToggleRecurring(rule)}
                       onSkip={(rule) => void handleSkipRecurring(rule)}
-                      onGenerate={(rule) => void handleGenerateRecurring(rule)}
+                      onGenerate={handleGenerateRecurring}
                       onDelete={requestDeleteRecurring}
                     />
                   ) : effectiveLayout === "list" ? (

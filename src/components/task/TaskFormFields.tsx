@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { CalendarClock, ChevronDown } from "lucide-react";
 import { DEFAULT_LIST_COLOR } from "../../constants/listConfig";
 import { priorityOptions } from "../../constants/taskConfig";
 import {
@@ -9,8 +9,15 @@ import {
 import type { RecurrenceFrequency, TaskList } from "../../types/database";
 import { isMobile } from "../../utils/platform";
 import type { TaskDraft } from "../../utils/taskHelpers";
-import { toDateTimeLocal, toDateKey } from "../../utils/taskDates";
-import { isWorkdayWeekdays } from "../../utils/recurringHelpers";
+import {
+  formatTaskDateTime,
+  fromDateTimeLocal,
+  toDateTimeLocal,
+} from "../../utils/taskDates";
+import {
+  getRecurringGenerationInfo,
+  isWorkdayWeekdays,
+} from "../../utils/recurringHelpers";
 import { SegmentedControl } from "../common/SegmentedControl";
 import { Select } from "../common/Select";
 import { TaskDateField } from "./TaskDateField";
@@ -53,6 +60,9 @@ export function TaskFormFields({
   showTags = true,
   showScheduledDate = true,
   layout = "default",
+  recurrencePreviewDueAt,
+  recurrencePreviewLabel = "首次任务",
+  recurrencePreviewPaused = false,
 }: {
   draft: TaskDraft;
   lists: TaskList[];
@@ -65,6 +75,9 @@ export function TaskFormFields({
   showTags?: boolean;
   showScheduledDate?: boolean;
   layout?: "default" | "create";
+  recurrencePreviewDueAt?: string | null;
+  recurrencePreviewLabel?: string;
+  recurrencePreviewPaused?: boolean;
 }) {
   const titleId = useId();
   const [optionsOpen, setOptionsOpen] = useState(true);
@@ -76,12 +89,10 @@ export function TaskFormFields({
       ? "workdays"
       : (frequency ?? "none");
   const recurrenceMode = recurrenceRequired || Boolean(frequency);
-  const parsedDue = draft.dueAt ? new Date(draft.dueAt) : null;
-  const dueIsFuture = Boolean(
-    parsedDue &&
-      !Number.isNaN(parsedDue.getTime()) &&
-      toDateKey(parsedDue) > toDateKey(new Date()),
-  );
+  const recurringPreviewDueAt =
+    recurrencePreviewDueAt === undefined
+      ? fromDateTimeLocal(draft.dueAt)
+      : recurrencePreviewDueAt;
   const createLayout = layout === "create";
   const tagsVisible = showTags && !(createLayout && frequency);
 
@@ -202,11 +213,6 @@ export function TaskFormFields({
       validationMessage={
         dueDateInvalid ? "循环任务需要设置首次日期时间" : undefined
       }
-      hint={
-        recurrenceMode && dueIsFuture
-          ? "首次日期是循环开始，不是结束日期；小窗不会提前显示。想今天开始就把日期改成今天。"
-          : undefined
-      }
     />
   );
   const reminderField = (createLayout || draft.dueAt) && (
@@ -295,7 +301,14 @@ export function TaskFormFields({
     </div>
   );
   const recurrenceFields = frequency && (
-    <RecurrenceFields draft={draft} frequency={frequency} onChange={onChange} />
+    <RecurrenceFields
+      draft={draft}
+      frequency={frequency}
+      onChange={onChange}
+      previewDueAt={recurringPreviewDueAt}
+      previewLabel={recurrencePreviewLabel}
+      previewPaused={recurrencePreviewPaused}
+    />
   );
 
   if (!createLayout) {
@@ -369,16 +382,69 @@ function RecurrenceFields({
   draft,
   frequency,
   onChange,
+  previewDueAt,
+  previewLabel,
+  previewPaused,
 }: {
   draft: TaskDraft;
   frequency: RecurrenceFrequency;
   onChange: (draft: TaskDraft) => void;
+  previewDueAt: string | null;
+  previewLabel: string;
+  previewPaused: boolean;
 }) {
+  const previewGeneration = getRecurringGenerationInfo({
+    enabled: !previewPaused,
+    nextDueAt: previewDueAt,
+    generateAheadMinutes: draft.generateAheadMinutes,
+  });
+  const previewCreationAt = previewGeneration.creationAt;
+  const previewReached = previewGeneration.state === "due";
+  const previewIsPaused = previewGeneration.state === "paused";
+  const previewCreationLabel = previewCreationAt
+    ? formatTaskDateTime(previewCreationAt)
+    : null;
+  const previewDueLabel = previewDueAt
+    ? formatTaskDateTime(previewDueAt)
+    : null;
+  const previewTitle = !previewDueAt
+    ? "生成时间预览"
+    : !previewCreationAt
+      ? "生成时间预览"
+      : previewIsPaused
+        ? "规则当前已暂停"
+        : previewReached
+          ? "已到生成时间，保存后将自动生成"
+          : "按当前设置自动生成";
+  const previewSummary =
+    previewCreationAt && previewDueLabel
+      ? `${previewLabel}：${previewCreationLabel} 生成 → ${previewDueLabel} 截止`
+      : previewDueAt
+        ? "当前提前量无效"
+        : "设置首次日期时间后显示生成时间";
+  const previewHint = previewIsPaused
+    ? "恢复规则后将按这个时间自动生成任务并同步到小窗。"
+    : previewReached
+      ? "已到生成时间，保存后后台轮询会生成任务并同步到小窗。"
+      : "按截止时刻精确向前推算，不是当天零点统一生成；任务生成后才会出现在小窗。";
+
   return (
     <div className="recurrence-config form-grid-full">
       <div className="recurrence-config-header">
         <div>
           <strong>循环计划</strong>
+        </div>
+      </div>
+
+      <div
+        className={`recurrence-timing-preview${previewReached ? " is-due" : ""}${previewIsPaused ? " is-paused" : ""}`}
+        aria-live="polite"
+      >
+        <CalendarClock aria-hidden="true" />
+        <div>
+          <strong>{previewTitle}</strong>
+          <span>{previewSummary}</span>
+          <small>{previewHint}</small>
         </div>
       </div>
 
@@ -407,7 +473,7 @@ function RecurrenceFields({
         </label>
 
         <label className="form-field compact-number-field">
-          <span>提前创建</span>
+          <span>提前生成</span>
           <div className="inline-number-control ahead-control">
             <input
               type="number"
@@ -422,7 +488,7 @@ function RecurrenceFields({
                     value * (draft.generateAheadUnit === "days" ? 1440 : 60),
                 });
               }}
-              aria-label="提前创建数值"
+              aria-label="提前生成数值"
             />
             <Select<"hours" | "days">
               value={draft.generateAheadUnit}
@@ -435,7 +501,7 @@ function RecurrenceFields({
                   generateAheadMinutes: value * (unit === "days" ? 1440 : 60),
                 });
               }}
-              ariaLabel="提前创建单位"
+              ariaLabel="提前生成单位"
             />
           </div>
         </label>

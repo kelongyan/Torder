@@ -46,6 +46,7 @@ export function RecurringRuleDialog({
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const previewDueAt = resolveRecurringPreviewDueAt(rule, draft);
 
   async function submit() {
     if (submitting) return;
@@ -125,6 +126,9 @@ export function RecurringRuleDialog({
           compactDateTime
           showTags={false}
           showScheduledDate={false}
+          recurrencePreviewDueAt={previewDueAt}
+          recurrencePreviewLabel="下次任务"
+          recurrencePreviewPaused={Boolean(rule && !rule.enabled)}
         />
         <DialogFooter
           onCancel={onClose}
@@ -134,6 +138,39 @@ export function RecurringRuleDialog({
       </form>
     </DialogShell>
   );
+}
+
+function resolveRecurringPreviewDueAt(
+  rule: RecurringRule | null,
+  draft: TaskDraft,
+): string | null {
+  const firstDueAt = fromDateTimeLocal(draft.dueAt);
+  if (!rule || !draft.recurrenceFrequency) return firstDueAt;
+
+  const weekdays =
+    draft.recurrenceFrequency === "weekly"
+      ? [...draft.recurrenceWeekdays].sort((left, right) => left - right)
+      : [];
+  const existingWeekdays =
+    rule.frequency === "weekly"
+      ? [...rule.weekdays].sort((left, right) => left - right)
+      : [];
+  const monthDay =
+    draft.recurrenceFrequency === "monthly" ||
+    draft.recurrenceFrequency === "quarterly"
+      ? draft.recurrenceMonthDay
+      : null;
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const scheduleChanged =
+    rule.frequency !== draft.recurrenceFrequency ||
+    rule.intervalCount !== draft.recurrenceInterval ||
+    existingWeekdays.length !== weekdays.length ||
+    existingWeekdays.some((day, index) => day !== weekdays[index]) ||
+    rule.monthDay !== monthDay ||
+    rule.firstDueAt !== firstDueAt ||
+    rule.timezone !== timezone;
+
+  return scheduleChanged ? firstDueAt : rule.nextDueAt;
 }
 
 function buildInitialDraft(

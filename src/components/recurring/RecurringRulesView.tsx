@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import {
   CalendarClock,
   Pencil,
@@ -13,6 +14,7 @@ import type { RecurringRule, TaskList } from "../../types/database";
 import {
   describeGenerationLead,
   describeRecurringRule,
+  getRecurringGenerationInfo,
 } from "../../utils/recurringHelpers";
 
 export function RecurringRulesView({
@@ -33,9 +35,24 @@ export function RecurringRulesView({
   onEdit: (rule: RecurringRule) => void;
   onToggle: (rule: RecurringRule) => void;
   onSkip: (rule: RecurringRule) => void;
-  onGenerate: (rule: RecurringRule) => void;
+  onGenerate: (rule: RecurringRule) => void | Promise<void>;
   onDelete: (rule: RecurringRule) => void;
 }) {
+  const [generatingRuleId, setGeneratingRuleId] = useState<string | null>(null);
+  const generatingRef = useRef<string | null>(null);
+
+  async function handleGenerate(rule: RecurringRule) {
+    if (generatingRef.current !== null) return;
+    generatingRef.current = rule.id;
+    setGeneratingRuleId(rule.id);
+    try {
+      await onGenerate(rule);
+    } finally {
+      generatingRef.current = null;
+      setGeneratingRuleId(null);
+    }
+  }
+
   return (
     <div className="recurring-workspace">
       <div className="recurring-toolbar">
@@ -65,6 +82,29 @@ export function RecurringRulesView({
         <div className="recurring-rule-list">
           {rules.map((rule) => {
             const list = lists.find((item) => item.id === rule.listId);
+            const generation = getRecurringGenerationInfo(rule);
+            const nextDueLabel = !rule.nextDueAt
+              ? "已结束"
+              : generation.state === "invalid"
+                ? "时间无效"
+                : formatTaskDateTime(rule.nextDueAt);
+            const creationLabel = generation.creationAt
+              ? formatTaskDateTime(generation.creationAt)
+              : null;
+            const generationLabel =
+              generation.state === "scheduled"
+                ? `${creationLabel} 自动生成`
+                : generation.state === "due"
+                  ? "即将自动生成"
+                  : generation.state === "paused"
+                    ? "已暂停，恢复后继续"
+                    : generation.state === "invalid"
+                      ? "生成时间无效"
+                      : null;
+            const canGenerate =
+              rule.enabled &&
+              generation.state !== "ended" &&
+              generation.state !== "invalid";
             return (
               <article
                 key={rule.id}
@@ -92,11 +132,32 @@ export function RecurringRulesView({
                   <CalendarClock aria-hidden="true" className="icon-sm" />
                   <div>
                     <span>下次截止</span>
-                    <strong>
-                      {rule.nextDueAt
-                        ? formatTaskDateTime(rule.nextDueAt)
-                        : "已结束"}
-                    </strong>
+                    <strong>{nextDueLabel}</strong>
+                    {generationLabel && (
+                      <div className="recurring-rule-generation">
+                        <span
+                          className={`recurring-generation-status is-${generation.state}`}
+                        >
+                          {generationLabel}
+                        </span>
+                        {canGenerate && (
+                          <button
+                            type="button"
+                            className="recurring-generate-action"
+                            onClick={() => void handleGenerate(rule)}
+                            disabled={generatingRuleId !== null}
+                            aria-busy={generatingRuleId === rule.id}
+                            aria-label={`立即生成「${rule.title}」的下一项`}
+                            title="立即生成下一次任务"
+                          >
+                            <Sparkles aria-hidden="true" className="icon-xs" />
+                            {generatingRuleId === rule.id
+                              ? "生成中..."
+                              : "立即生成"}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -119,16 +180,6 @@ export function RecurringRulesView({
                     />
                     <span />
                   </label>
-                  <button
-                    type="button"
-                    className="icon-button compact"
-                    onClick={() => onGenerate(rule)}
-                    title="立即生成下一次"
-                    aria-label="立即生成下一次"
-                    disabled={!rule.enabled || !rule.nextDueAt}
-                  >
-                    <Sparkles aria-hidden="true" />
-                  </button>
                   <button
                     type="button"
                     className="icon-button compact"

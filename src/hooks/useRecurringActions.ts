@@ -16,6 +16,7 @@ import {
   updateRecurringRule,
 } from "../services/recurringService";
 import { useTaskStore } from "../stores/taskStore";
+import { normalizeError } from "../utils/normalizeError";
 
 /**
  * P1-05：循环任务（规则 CRUD/启停/跳过一次/手动生成）动作，从 App.tsx 提取。
@@ -162,9 +163,13 @@ export function useRecurringActions({
 
   const handleGenerateRecurring = useCallback(
     async (rule: RecurringRule) => {
-      await generateNextRecurringOccurrence(rule.id);
-      await reloadRulesAndTasks();
-      pushToast("下一次任务已生成", "success");
+      try {
+        await generateNextRecurringOccurrence(rule.id);
+        await reloadRulesAndTasks();
+        pushToast("下一次任务已提前生成", "success");
+      } catch (error) {
+        pushToast(`提前生成失败：${normalizeError(error)}`, "error");
+      }
     },
     [pushToast, reloadRulesAndTasks],
   );

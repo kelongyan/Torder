@@ -64,6 +64,67 @@
   line-height: 20px;
 }
 
+.recurrence-timing-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+  padding: 8px 10px;
+}
+
+.recurrence-timing-preview > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.recurrence-timing-preview > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.recurrence-timing-preview strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.recurrence-timing-preview span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.recurrence-timing-preview small {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.recurrence-timing-preview.is-due {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.recurrence-timing-preview.is-due > svg {
+  color: var(--accent-hi);
+}
+
+.recurrence-timing-preview.is-paused {
+  border-color: color-mix(in srgb, var(--warn) 34%, var(--border));
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+
+.recurrence-timing-preview.is-paused > svg {
+  color: var(--warn);
+}
+
 .recurrence-month-end-note {
   margin: 4px 0 0;
   color: var(--text-muted);
@@ -223,7 +284,7 @@
   display: grid;
   min-height: 76px;
   grid-template-columns:
-    minmax(180px, 1.45fr) minmax(145px, 1fr) minmax(155px, 1fr)
+    minmax(180px, 1.45fr) minmax(145px, 1fr) minmax(215px, 1.15fr)
     minmax(72px, 0.5fr) auto;
   align-items: center;
   gap: 16px;
@@ -267,7 +328,7 @@
 
 .recurring-rule-main strong,
 .recurring-rule-main span,
-.recurring-rule-next span,
+.recurring-rule-next > div > span,
 .recurring-rule-next strong,
 .recurring-rule-schedule span,
 .recurring-rule-schedule small,
@@ -286,7 +347,7 @@
 
 .recurring-rule-main span,
 .recurring-rule-schedule small,
-.recurring-rule-next span {
+.recurring-rule-next > div > span {
   margin-top: 4px;
   color: var(--text-muted);
   font-size: 11px;
@@ -316,6 +377,86 @@
 .recurring-rule-next > svg {
   color: var(--accent);
   flex-shrink: 0;
+}
+
+.recurring-rule-generation {
+  display: flex;
+  min-height: 18px;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.recurring-generation-status {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recurring-generation-status::before {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.82;
+  content: "";
+}
+
+.recurring-generation-status.is-due {
+  color: var(--accent-hi);
+}
+
+.recurring-generation-status.is-paused {
+  color: var(--warn);
+}
+
+.recurring-generation-status.is-invalid {
+  color: var(--danger);
+}
+
+.recurring-generate-action {
+  display: inline-flex;
+  min-height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 2px 5px;
+  color: var(--accent-hi);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-micro) var(--ease-out),
+    color var(--motion-micro) var(--ease-out);
+}
+
+.recurring-generate-action:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.recurring-generate-action:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.recurring-generate-action svg {
+  width: 12px;
+  height: 12px;
 }
 
 .recurring-rule-actions {
