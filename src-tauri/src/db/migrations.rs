@@ -559,6 +559,15 @@ const MIGRATIONS: &[Migration] = &[
         INSERT OR IGNORE INTO settings (key, value) VALUES ('launchAtStartup', 'false');
         "#,
     },
+    Migration {
+        version: 18,
+        name: "drop_legacy_notification_sound_setting",
+        // notificationSound 已在 2.8.26 移除（Windows 通知声音跟随系统设置）。
+        // 老库里可能残留这一行，只清这个已知死键，不动任何未知键。
+        sql: r#"
+        DELETE FROM settings WHERE key = 'notificationSound';
+        "#,
+    },
 ];
 
 /// 当前代码内置的最高 schema 版本，供备份校验与导出元数据复用。
@@ -614,6 +623,43 @@ pub(crate) fn apply_migrations_through_for_test(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drops_legacy_notification_sound_setting_and_keeps_current_keys() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        apply_migrations_through_for_test(&mut connection, 17).unwrap();
+        connection
+            .execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('notificationSound', '\"ping\"')",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES ('theme', '\"dark\"')",
+                [],
+            )
+            .unwrap();
+
+        apply_migrations_through_for_test(&mut connection, CURRENT_SCHEMA_VERSION).unwrap();
+
+        let legacy: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM settings WHERE key = 'notificationSound'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let kept: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM settings WHERE key = 'theme'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy, 0, "历史死键应被清掉");
+        assert_eq!(kept, 1, "现有设置键不能被误删");
+    }
 
     #[test]
     fn migrates_active_legacy_repeat_task_without_duplication() {
