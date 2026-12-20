@@ -1,19 +1,19 @@
 {
-  "version": "2.8.30",
-  "notes": "Windows v2.8.30 优化循环任务体验：规则卡片和创建/编辑弹窗显示准确的生成与截止时间，支持立即生成和实时预览；完成循环任务后可确认结束后续循环，原子取消其余待办并停止继续生成，小窗内嵌提示、右键菜单与主窗反馈保持一致，并适配 sky、glass、frost 三种便签主题及 240px 最小宽度。本次无需数据库迁移。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.30/Torder_2.8.30_x64-setup.exe",
-  "sha256": "b6a3fde6cc56d1614b2bd6f65cfc13557ca9abe2e5f0af24ae9071be7fa1a3cf",
+  "version": "2.8.31",
+  "notes": "Windows v2.8.31：任务列表新增批量选择与批量编辑，可一次修改清单、优先级、截止时间和提醒；循环规则页新增「补齐到期实例」，可手动生成已到期的循环任务；设置新增本地数据库信息，同步的设备与维护面板新增待上传变更明细与附件同步状态；清理历史版本遗留的无效设置项。本次包含一次自动数据库迁移。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.31/Torder_2.8.31_x64-setup.exe",
+  "sha256": "af30cef07c37714851f8455124dd2bbb84f7af49b8d31705e670ad4509ed8fca",
   "platforms": {
     "windows": {
-      "version": "2.8.30",
-      "notes": "Windows v2.8.30 优化循环任务体验：规则卡片和创建/编辑弹窗显示准确的生成与截止时间，支持立即生成和实时预览；完成循环任务后可确认结束后续循环，原子取消其余待办并停止继续生成，小窗内嵌提示、右键菜单与主窗反馈保持一致，并适配 sky、glass、frost 三种便签主题及 240px 最小宽度。本次无需数据库迁移。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.30/Torder_2.8.30_x64-setup.exe",
-      "sha256": "b6a3fde6cc56d1614b2bd6f65cfc13557ca9abe2e5f0af24ae9071be7fa1a3cf"
+      "version": "2.8.31",
+      "notes": "Windows v2.8.31：任务列表新增批量选择与批量编辑，可一次修改清单、优先级、截止时间和提醒；循环规则页新增「补齐到期实例」，可手动生成已到期的循环任务；设置新增本地数据库信息，同步的设备与维护面板新增待上传变更明细与附件同步状态；清理历史版本遗留的无效设置项。本次包含一次自动数据库迁移。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.31/Torder_2.8.31_x64-setup.exe",
+      "sha256": "af30cef07c37714851f8455124dd2bbb84f7af49b8d31705e670ad4509ed8fca"
     },
     "android": {
       "version": "2.8.20",
       "notes": "Android v2.8.20（universal 安装包）：同步修复与桌面版一致，包含附件兼容、孤儿附件、幽灵设备与并发同步修复。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.20/Torder_2.8.20_universal.apk",
+      "downloadUrl": "https://github.com/kelongyan/Torder/releases/download/v2.8.20/Torder_2.8.20_universal.apk",
       "sha256": "05e3453e6e38bb4899d642245fd5580efad9e2adb82b9991512b9b7870f75223"
     }
   }
