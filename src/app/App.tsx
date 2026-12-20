@@ -79,6 +79,7 @@ import { ShortcutsDialog } from "../components/dialog/ShortcutsDialog";
 import { ToastHost } from "../components/common/ToastHost";
 import { WindowTitleBar } from "../components/layout/WindowTitleBar";
 import { SavedViewDialog } from "../components/dialog/SavedViewDialog";
+import { BatchEditDialog } from "../components/dialog/BatchEditDialog";
 import { UpdateDialog } from "../components/dialog/UpdateDialog";
 import packageJson from "../../package.json";
 
@@ -130,6 +131,9 @@ function App() {
   const [editingSavedView, setEditingSavedView] =
     useState<SavedTaskView | null>(null);
   const savedViewPresence = usePresence(savedViewDialogOpen, 280);
+  // A-01：批量编辑弹窗（与回收站批量共用 store 里的选择状态）。
+  const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const batchEditPresence = usePresence(batchEditOpen, 280);
   // 阶段 A：专注模式控制面板（T-02）。
   const [focusOpen, setFocusOpen] = useState(false);
   const focusPresence = usePresence(focusOpen, 280);
@@ -494,9 +498,22 @@ function App() {
   }, [lists, scope, settings.defaultListId]);
   const deletedViewActive =
     !recurringViewActive && scope.kind === "view" && scope.view === "deleted";
-  const toggleTrashBatchMode =
-    deletedViewActive && !searchViewActive ? toggleBatchMode : undefined;
   const effectiveLayout = deletedViewActive ? "list" : layout;
+  /**
+   * A-01：批量选择/编辑从回收站扩展到列表布局下的普通视图。其他布局没有行选择
+   * 面板，隐藏入口，避免进入一个「无法勾选任何任务」的批量状态。
+   * 退出批量时同步收起批量编辑弹窗——B 键或头部按钮可能在弹窗打开时触发切换。
+   */
+  const handleToggleBatchMode = useCallback(() => {
+    if (batchMode) setBatchEditOpen(false);
+    toggleBatchMode();
+  }, [batchMode, toggleBatchMode]);
+  const toggleSelectableBatchMode =
+    !searchViewActive && !recurringViewActive && effectiveLayout === "list"
+      ? handleToggleBatchMode
+      : undefined;
+  const batchEditEntryActive =
+    toggleSelectableBatchMode !== undefined && !deletedViewActive;
   // 清单页头（ProjectHeader）在 list scope 下渲染标题/统计/进度条，主头部标题隐藏，
   // 避免同屏出现两个清单名。渲染条件必须与下方 ProjectHeader 的 JSX 判断保持一致。
   const projectHeaderActive =
@@ -576,6 +593,8 @@ function App() {
 
   const handleLayoutChange = useCallback(
     (nextLayout: TaskLayout) => {
+      // 离开列表布局后没有行选择面板，退出批量状态（A-01）。
+      if (nextLayout !== "list") clearBatchSelection();
       const panel = document.querySelector(".content-motion");
       const reduceMotion = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
@@ -592,7 +611,7 @@ function App() {
       }
       setLayout(nextLayout);
     },
-    [setLayout],
+    [clearBatchSelection, setLayout],
   );
 
   const layoutTransitionRef = useRef(handleLayoutChange);
@@ -654,6 +673,7 @@ function App() {
     if (searchViewActive) exitSearchResults();
     selectTask(null);
     clearBatchSelection();
+    setBatchEditOpen(false);
   }, [
     closeDialogs,
     clearBatchSelection,
@@ -1006,7 +1026,7 @@ function App() {
   useKeyboardShortcuts({
     onOpenCreateDialog: openTaskCreateDialog,
     onOpenShortcuts: handleOpenShortcuts,
-    onToggleBatchMode: toggleTrashBatchMode,
+    onToggleBatchMode: toggleSelectableBatchMode,
     onOpenSearch: openTaskSearch,
     onEscape: closeEverything,
   });
@@ -1123,6 +1143,7 @@ function App() {
     setMenuOpen(false);
     setMobileSidebarOpen(false);
     selectTask(null);
+    clearBatchSelection();
     if (searchQuery.trim()) await setSearchQuery("");
     await setScope(nextScope);
   }
@@ -1271,6 +1292,7 @@ function App() {
     handleToggleRecurring,
     handleSkipRecurring,
     handleGenerateRecurring,
+    handleGenerateDueRecurring,
   } = useRecurringActions({
     recurringRules,
     loadRecurringRules,
@@ -1307,6 +1329,7 @@ function App() {
     requestEmptyTrash,
     handleBatchRestore,
     requestBatchPermanentDelete,
+    handleBatchUpdate,
   } = useTaskActions({
     tasks,
     batchSelectedIds,
@@ -1436,7 +1459,7 @@ function App() {
                 onOpenStats={openStatsDialog}
                 onOpenFocus={() => setFocusOpen(true)}
                 onOpenReview={() => setReviewOpen(true)}
-                onToggleBatchMode={toggleTrashBatchMode}
+                onToggleBatchMode={toggleSelectableBatchMode}
                 syncStatus={syncStatus}
                 showLayoutControls={
                   !searchViewActive &&
@@ -1523,6 +1546,7 @@ function App() {
                       onToggle={(rule) => void handleToggleRecurring(rule)}
                       onSkip={(rule) => void handleSkipRecurring(rule)}
                       onGenerate={handleGenerateRecurring}
+                      onGenerateDue={() => void handleGenerateDueRecurring()}
                       onDelete={requestDeleteRecurring}
                     />
                   ) : effectiveLayout === "list" ? (
@@ -1553,6 +1577,11 @@ function App() {
                       onBatchRestore={() => void handleBatchRestore()}
                       onBatchPermanentDelete={requestBatchPermanentDelete}
                       onExitBatch={clearBatchSelection}
+                      onBatchEdit={
+                        batchEditEntryActive
+                          ? () => setBatchEditOpen(true)
+                          : undefined
+                      }
                       onEmptyTrash={requestEmptyTrash}
                       onExitTrash={() =>
                         void handleSelectScope({ kind: "view", view: "all" })
@@ -1802,6 +1831,16 @@ function App() {
           presence={savedViewPresence.phase}
           onClose={() => setSavedViewDialogOpen(false)}
           onSubmit={handleSaveSavedView}
+        />
+      )}
+
+      {batchEditPresence.rendered && (
+        <BatchEditDialog
+          lists={lists}
+          count={batchSelectedIds.length}
+          presence={batchEditPresence.phase}
+          onClose={() => setBatchEditOpen(false)}
+          onSubmit={handleBatchUpdate}
         />
       )}
 

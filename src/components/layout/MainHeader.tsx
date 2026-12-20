@@ -198,8 +198,8 @@ export function MainHeader({
               type="button"
               className={`icon-button batch-toggle-btn ${batchMode ? "active" : ""}`}
               onClick={onToggleBatchMode}
-              aria-label="批量选择"
-              title="回收站批量选择 (B)"
+              aria-label={batchMode ? "退出批量选择" : "批量选择"}
+              title={batchMode ? "退出批量选择 (B)" : "批量选择 (B)"}
               aria-pressed={batchMode}
             >
               <ListChecks aria-hidden="true" className="menu-icon" />

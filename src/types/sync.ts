@@ -26,6 +26,20 @@ export interface SyncStatus {
   encryptionKeyId: string | null;
 }
 
+/** 同步队列里的待上传变更（与 Rust `SyncChange` 对齐）。 */
+export interface SyncChange {
+  id: string;
+  entity: string;
+  objectId: string;
+  operation: string;
+  baseRevision: number;
+  revision: number;
+  payloadJson: string;
+  createdAt: string;
+  uploadedAt: string | null;
+  remoteSequence: number | null;
+}
+
 export interface SyncConflict {
   id: string;
   entity: string;

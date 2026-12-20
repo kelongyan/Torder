@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import type { Task } from "../types/database";
+import type { Task, UpdateTaskInput } from "../types/database";
 import type { ConfirmState, ToastAction, ToastKind } from "../types/ui";
 import { useTaskStore } from "../stores/taskStore";
 
@@ -35,6 +35,7 @@ export function useTaskActions({
   const batchPermanentDelete = useTaskStore(
     (state) => state.batchPermanentDelete,
   );
+  const batchUpdate = useTaskStore((state) => state.batchUpdate);
 
   const deleteTaskNow = useCallback(
     async (task: Task) => {
@@ -146,6 +147,30 @@ export function useTaskActions({
     });
   }, [batchPermanentDelete, batchSelectedIds, pushToast, setConfirmState]);
 
+  /**
+   * A-01：批量编辑弹窗的提交入口。
+   *
+   * 复用 store 的批量乐观更新管线（预测 → 并行 IPC → 逐条对账/回滚），
+   * 这里只负责结果提示；失败项已由 store 回滚，错误详情走页面顶部错误条。
+   */
+  const handleBatchUpdate = useCallback(
+    async (
+      patch: Partial<
+        Pick<UpdateTaskInput, "listId" | "priority" | "dueAt" | "remindBefore">
+      >,
+    ) => {
+      if (batchSelectedIds.length === 0) return;
+      const count = batchSelectedIds.length;
+      try {
+        await batchUpdate(patch);
+        pushToast(`已更新 ${count} 项`, "success");
+      } catch {
+        pushToast("批量更新未全部完成，失败项已回滚", "error");
+      }
+    },
+    [batchSelectedIds, batchUpdate, pushToast],
+  );
+
   return {
     deleteTaskNow,
     requestDeleteTask,
@@ -154,5 +179,6 @@ export function useTaskActions({
     requestEmptyTrash,
     handleBatchRestore,
     requestBatchPermanentDelete,
+    handleBatchUpdate,
   };
 }

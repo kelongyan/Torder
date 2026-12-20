@@ -160,6 +160,23 @@ export async function generateNextRecurringOccurrence(
   });
 }
 
+/**
+ * A-05：手动补齐所有到期的循环实例（等价于后台调度器的一次轮询）。
+ *
+ * 幂等：Rust 侧靠 `(rule, occurrence)` 唯一索引 + 游标复核，浏览器 mock 靠
+ * occurrence 查重；重复点击不会产生重复实例。
+ */
+export function generateDueRecurringTasks(): Promise<RecurringGenerationResult> {
+  if (isTauri())
+    return invoke<RecurringGenerationResult>("generate_due_recurring_tasks");
+  let generatedCount = 0;
+  for (const rule of browserRules) {
+    if (rule.deletedAt) continue;
+    generatedCount += generateBrowserRule(rule, false);
+  }
+  return Promise.resolve({ generatedCount });
+}
+
 export async function deleteRecurringRule(
   id: string,
   deleteFutureTasks: boolean,

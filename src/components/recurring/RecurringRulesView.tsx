@@ -26,6 +26,7 @@ export function RecurringRulesView({
   onToggle,
   onSkip,
   onGenerate,
+  onGenerateDue,
   onDelete,
 }: {
   rules: RecurringRule[];
@@ -36,9 +37,12 @@ export function RecurringRulesView({
   onToggle: (rule: RecurringRule) => void;
   onSkip: (rule: RecurringRule) => void;
   onGenerate: (rule: RecurringRule) => void | Promise<void>;
+  /** A-05：手动补齐所有到期实例（可选，未传时不渲染入口）。 */
+  onGenerateDue?: () => void | Promise<void>;
   onDelete: (rule: RecurringRule) => void;
 }) {
   const [generatingRuleId, setGeneratingRuleId] = useState<string | null>(null);
+  const [generatingDue, setGeneratingDue] = useState(false);
   const generatingRef = useRef<string | null>(null);
 
   async function handleGenerate(rule: RecurringRule) {
@@ -53,16 +57,40 @@ export function RecurringRulesView({
     }
   }
 
+  async function handleGenerateDue() {
+    if (!onGenerateDue || generatingDue) return;
+    setGeneratingDue(true);
+    try {
+      await onGenerateDue();
+    } finally {
+      setGeneratingDue(false);
+    }
+  }
+
   return (
     <div className="recurring-workspace">
       <div className="recurring-toolbar">
         <div>
           <strong>{rules.length} 条循环规则</strong>
         </div>
-        <button type="button" className="primary-action" onClick={onCreate}>
-          <Plus aria-hidden="true" className="icon-sm" />
-          新建循环任务
-        </button>
+        <div className="recurring-toolbar-actions">
+          {onGenerateDue && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void handleGenerateDue()}
+              disabled={generatingDue}
+              title="立刻生成所有已到生成时间的循环实例"
+            >
+              <Sparkles aria-hidden="true" className="icon-sm" />
+              {generatingDue ? "补齐中..." : "补齐到期实例"}
+            </button>
+          )}
+          <button type="button" className="primary-action" onClick={onCreate}>
+            <Plus aria-hidden="true" className="icon-sm" />
+            新建循环任务
+          </button>
+        </div>
       </div>
 
       {loading ? (

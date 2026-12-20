@@ -2039,3 +2039,11 @@
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
+
+/* A-04 本地数据库：路径可能很长，单行截断并用 title 展示全文。 */
+.settings-data-path {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -10,6 +10,7 @@ import type { ConfirmState, ToastAction, ToastKind } from "../types/ui";
 import {
   createRecurringRule,
   deleteRecurringRule,
+  generateDueRecurringTasks,
   generateNextRecurringOccurrence,
   setRecurringRuleEnabled,
   skipNextRecurringOccurrence,
@@ -174,6 +175,25 @@ export function useRecurringActions({
     [pushToast, reloadRulesAndTasks],
   );
 
+  /**
+   * A-05：手动补齐到期循环实例（后台调度器每 60 秒做一次同样的事）。
+   * 用在「今天没生成」的排障/兜底场景，幂等可重复点。
+   */
+  const handleGenerateDueRecurring = useCallback(async () => {
+    try {
+      const result = await generateDueRecurringTasks();
+      await reloadRulesAndTasks();
+      pushToast(
+        result.generatedCount > 0
+          ? `已补齐 ${result.generatedCount} 个循环实例`
+          : "没有需要补齐的循环实例",
+        result.generatedCount > 0 ? "success" : "info",
+      );
+    } catch (error) {
+      pushToast(`补齐循环实例失败：${normalizeError(error)}`, "error");
+    }
+  }, [pushToast, reloadRulesAndTasks]);
+
   return {
     handleCreateRecurring,
     handleUpdateRecurring,
@@ -182,5 +202,6 @@ export function useRecurringActions({
     handleToggleRecurring,
     handleSkipRecurring,
     handleGenerateRecurring,
+    handleGenerateDueRecurring,
   };
 }

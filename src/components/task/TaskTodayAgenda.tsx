@@ -22,6 +22,8 @@ export function TaskTodayAgenda({
   selectedTaskId,
   searchQuery,
   attachmentCounts = {},
+  batchSelectedIds,
+  onToggleBatchSelected,
   onOpen,
   onToggle,
   onDelete,
@@ -34,6 +36,9 @@ export function TaskTodayAgenda({
   searchQuery: string;
   /** T-15：`task_id -> 附件数` 映射（App 层透传）。 */
   attachmentCounts?: Record<string, number>;
+  /** A-01：批量编辑模式下由外层传入的选择状态（未开启批量时为 undefined）。 */
+  batchSelectedIds?: string[];
+  onToggleBatchSelected?: (id: string) => void;
   onOpen: (task: Task) => void;
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
@@ -84,6 +89,8 @@ export function TaskTodayAgenda({
         searchQuery={searchQuery}
         timeGutter={timeGutter}
         attachmentCount={attachmentCounts[task.id] ?? 0}
+        batchSelected={batchSelectedIds?.includes(task.id) ?? false}
+        onToggleBatchSelected={onToggleBatchSelected}
         onOpen={onOpen}
         onToggle={onToggle}
         onDelete={onDelete}
@@ -157,6 +164,8 @@ export function TaskTodayAgenda({
               motionIndex={index}
               searchQuery={searchQuery}
               attachmentCount={attachmentCounts[task.id] ?? 0}
+              batchSelected={batchSelectedIds?.includes(task.id) ?? false}
+              onToggleBatchSelected={onToggleBatchSelected}
               onOpen={onOpen}
               onToggle={onToggle}
               onDelete={onDelete}

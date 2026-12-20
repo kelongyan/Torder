@@ -6,6 +6,7 @@ import {
   cleanupSyncHistory,
   exportSyncDiagnostics,
   getSyncStatus,
+  listPendingSyncChanges,
   listSyncConflicts,
   listSyncDevices,
   pruneRevokedSyncDevices,
@@ -18,14 +19,17 @@ import {
   saveSyncConfig,
   testSyncConnection,
 } from "../../services/syncService";
+import { getAttachmentTransferStatus } from "../../services/attachmentService";
 import { upsertSetting } from "../../services/settingsService";
 import type {
   InitialSyncMode,
+  SyncChange,
   SyncConflict,
   SyncDevice,
   SyncRemoteInspection,
   SyncStatus,
 } from "../../types/sync";
+import type { AttachmentTransferStatus } from "../../types/database";
 import { isMobile } from "../../utils/platform";
 import { isTauri } from "@tauri-apps/api/core";
 import { mergedConflictPayload } from "../../utils/syncConflict";
@@ -37,6 +41,11 @@ import { SyncDevicesPanel } from "./SyncDevicesPanel";
 import { SyncEncryptionCard } from "./SyncEncryptionCard";
 import { SyncConfirmOverlay } from "./SyncConfirmOverlay";
 import { SyncRotationDialog } from "./SyncRotationDialog";
+import {
+  attachmentSyncLabel,
+  pendingQueueLabel,
+  syncQueueBreakdown,
+} from "./syncQueueSummary";
 
 export function SettingsSyncSection({
   syncAutoEnabled,
@@ -81,6 +90,12 @@ export function SettingsSyncSection({
   const [editingConnection, setEditingConnection] = useState(false);
   const [connectionOptionsOpen, setConnectionOptionsOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
+  // A-02/A-03：维护面板打开时拉取同步队列明细与附件同步状态，关闭后保留上次结果。
+  const [pendingSyncChanges, setPendingSyncChanges] = useState<
+    SyncChange[] | null
+  >(null);
+  const [attachmentStatus, setAttachmentStatus] =
+    useState<AttachmentTransferStatus | null>(null);
   const [connectionIssue, setConnectionIssue] = useState<string | null>(null);
   const [pendingSyncRemoval, setPendingSyncRemoval] = useState(false);
   const [pendingSyncRebind, setPendingSyncRebind] = useState(false);
@@ -936,10 +951,17 @@ export function SettingsSyncSection({
                 onToggle={(event) => {
                   const open = event.currentTarget.open;
                   setMaintenanceOpen(open);
-                  if (open)
+                  if (open) {
                     void listSyncDevices()
                       .then(setSyncDevices)
                       .catch(() => setSyncDevices([]));
+                    void listPendingSyncChanges()
+                      .then(setPendingSyncChanges)
+                      .catch(() => setPendingSyncChanges([]));
+                    void getAttachmentTransferStatus()
+                      .then(setAttachmentStatus)
+                      .catch(() => setAttachmentStatus(null));
+                  }
                 }}
               >
                 <summary className="settings-row settings-row-nav">
@@ -950,6 +972,27 @@ export function SettingsSyncSection({
                   />
                 </summary>
                 {maintenanceOpen && devicesPanel}
+                {maintenanceOpen && (
+                  <>
+                    <div className="settings-row">
+                      <span className="settings-row-label">待上传变更</span>
+                      <span className="settings-row-value">
+                        {pendingQueueLabel(pendingSyncChanges)}
+                      </span>
+                    </div>
+                    {pendingSyncChanges && pendingSyncChanges.length > 0 && (
+                      <p className="settings-section-hint">
+                        {syncQueueBreakdown(pendingSyncChanges)}
+                      </p>
+                    )}
+                    <div className="settings-row">
+                      <span className="settings-row-label">附件同步</span>
+                      <span className="settings-row-value">
+                        {attachmentSyncLabel(attachmentStatus)}
+                      </span>
+                    </div>
+                  </>
+                )}
                 <button
                   className="settings-row settings-row-action"
                   type="button"

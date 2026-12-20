@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileUp, History, RefreshCw } from "lucide-react";
+import { Database, FileUp, History, RefreshCw } from "lucide-react";
 import type {
   CreateTaskInput,
+  DatabaseStatus,
   RecurringRule,
   Task,
   TaskList,
@@ -16,6 +17,7 @@ import {
   previewBackupImport,
   type BackupImportPreview,
 } from "../../services/backupService";
+import { getDatabaseStatus } from "../../services/databaseService";
 import { toLocalDateKey } from "../../utils/taskDates";
 import { SettingsBackupSection } from "./SettingsBackupSection";
 import { SettingsDataRow } from "./SettingsDataRow";
@@ -56,6 +58,24 @@ export function SettingsDataSection({
   const [backupPreview, setBackupPreview] =
     useState<BackupImportPreview | null>(null);
   const backupListRequest = useRef(0);
+  // A-04：本地数据库只读信息；浏览器预览没有 SQLite，返回 null 走降级文案。
+  const [databaseStatus, setDatabaseStatus] = useState<DatabaseStatus | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void getDatabaseStatus()
+      .then((status) => {
+        if (!cancelled) setDatabaseStatus(status);
+      })
+      .catch(() => {
+        if (!cancelled) setDatabaseStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadBackupOptions = useCallback(
     (showToast = false) => {
@@ -367,6 +387,27 @@ export function SettingsDataSection({
           />
         )}
         <SettingsExportRow onToast={onToast} />
+      </section>
+
+      <section className="settings-section settings-data-section">
+        <h3 className="settings-section-title">本地数据库</h3>
+        <SettingsDataRow icon={Database} label="存储位置">
+          <span
+            className="settings-row-value settings-data-path"
+            title={databaseStatus?.databasePath ?? undefined}
+          >
+            {databaseStatus
+              ? databaseStatus.databasePath
+              : "浏览器预览模式不提供数据库信息"}
+          </span>
+        </SettingsDataRow>
+        <SettingsDataRow icon={Database} label="数据规模">
+          <span className="settings-row-value">
+            {databaseStatus
+              ? `${databaseStatus.taskCount} 个任务 · ${databaseStatus.listCount} 个清单 · schema v${databaseStatus.schemaVersion}`
+              : "—"}
+          </span>
+        </SettingsDataRow>
       </section>
     </>
   );

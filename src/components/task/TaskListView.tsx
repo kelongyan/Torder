@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Trash2 } from "lucide-react";
 import type { Task, TaskList, TaskScope } from "../../types/database";
 import {
   useAnimatedTasks,
@@ -40,6 +40,7 @@ export function TaskListView({
   onBatchRestore,
   onBatchPermanentDelete,
   onExitBatch,
+  onBatchEdit,
   onEmptyTrash,
   onExitTrash,
 }: {
@@ -73,11 +74,16 @@ export function TaskListView({
   onBatchRestore: () => void;
   onBatchPermanentDelete: () => void;
   onExitBatch: () => void;
+  /** A-01：非回收站视图打开批量编辑弹窗。 */
+  onBatchEdit?: () => void;
   onEmptyTrash: () => void;
   onExitTrash: () => void;
 }) {
   const deletedView = scope.kind === "view" && scope.view === "deleted";
   const selectingTrash = deletedView && batchMode;
+  /** A-01：普通视图的批量选择（批量编辑）。 */
+  const selectingEditable = !deletedView && batchMode;
+  const selecting = selectingTrash || selectingEditable;
   const todayView = scope.kind === "view" && scope.view === "today";
   const sharedHover = todayView && !isMobile();
   const [completionFeedback, setCompletionFeedback] = useState(
@@ -230,7 +236,7 @@ export function TaskListView({
         task={task}
         lists={lists}
         selected={task.id === selectedTaskId}
-        batchSelected={selectingTrash && batchSelectedIds.includes(task.id)}
+        batchSelected={selecting && batchSelectedIds.includes(task.id)}
         leaving={leaving}
         motionIndex={index}
         searchQuery={searchQuery}
@@ -247,7 +253,7 @@ export function TaskListView({
         onDelete={onDelete}
         onRestore={onRestore}
         onPermanentDelete={onPermanentDelete}
-        onToggleBatchSelected={selectingTrash ? onToggleBatchSelected : undefined}
+        onToggleBatchSelected={selecting ? onToggleBatchSelected : undefined}
       />
     );
   }
@@ -300,8 +306,24 @@ export function TaskListView({
 
   return (
     <div
-      className={`list-container${deletedView ? " trash-list" : ""}${selectingTrash ? " batching" : ""}${sharedHover ? " hover-frame-host" : ""}`}
+      className={`list-container${deletedView ? " trash-list" : ""}${selecting ? " batching" : ""}${sharedHover ? " hover-frame-host" : ""}`}
     >
+      {selectingEditable && (
+        <div className="batch-bar">
+          <span>已选 {batchSelectedIds.length} 项</span>
+          <button
+            type="button"
+            onClick={onBatchEdit}
+            disabled={batchSelectedIds.length === 0 || !onBatchEdit}
+          >
+            <Pencil aria-hidden="true" className="icon-sm" />
+            批量编辑
+          </button>
+          <button type="button" onClick={onExitBatch}>
+            退出
+          </button>
+        </div>
+      )}
       {deletedView ? (
         <>
           {selectingTrash && (
@@ -361,6 +383,8 @@ export function TaskListView({
           lists={lists}
           selectedTaskId={selectedTaskId}
           searchQuery={searchQuery}
+          batchSelectedIds={selecting ? batchSelectedIds : undefined}
+          onToggleBatchSelected={selecting ? onToggleBatchSelected : undefined}
           onOpen={onOpen}
           onToggle={onToggle}
           onDelete={onDelete}

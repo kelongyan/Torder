@@ -275,6 +275,12 @@
   transform: scale(0.98);
 }
 
+.recurring-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .recurring-rule-list {
   display: grid;
   gap: 10px;

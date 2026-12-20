@@ -184,6 +184,14 @@ export interface AttachmentTransferStatus {
   missing: number;
 }
 
+/** 本地数据库状态（与 Rust `DatabaseStatus` 对齐）。 */
+export interface DatabaseStatus {
+  databasePath: string;
+  schemaVersion: number;
+  listCount: number;
+  taskCount: number;
+}
+
 export interface TaskList {
   id: string;
   name: string;

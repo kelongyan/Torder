@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
+  SyncChange,
   SyncCleanupResult,
   SyncConflict,
   SyncDevice,
@@ -29,6 +30,12 @@ const browserStatus: SyncStatus = {
 export function getSyncStatus(): Promise<SyncStatus> {
   if (!isTauri()) return Promise.resolve({ ...browserStatus });
   return invoke<SyncStatus>("get_sync_status");
+}
+
+/** A-03：同步队列明细（设备与维护面板展示「还剩哪些没传」）。 */
+export function listPendingSyncChanges(limit = 200): Promise<SyncChange[]> {
+  if (!isTauri()) return Promise.resolve([]);
+  return invoke<SyncChange[]>("list_pending_sync_changes", { limit });
 }
 
 export function listSyncConflicts(limit = 100): Promise<SyncConflict[]> {
