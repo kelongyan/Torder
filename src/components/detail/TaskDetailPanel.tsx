@@ -88,7 +88,7 @@ export function TaskDetailPanel({
     /* 详情弹窗 = .dialog-overlay 遮罩 + .detail-dialog 居中卡片。
        关闭走点遮罩 / 顶部关闭钮 / Esc。 */
     <div
-      className={`dialog-overlay detail-overlay ${detailPresence.className}`}
+      className={`dialog-overlay detail-overlay is-drawer ${detailPresence.className}`}
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -291,7 +291,7 @@ function TaskDetailContent({
 
   return (
     <section
-      className={`detail-dialog ${
+      className={`detail-dialog is-drawer ${
         presence === "exit" ? "is-exiting" : "is-entering"
       }`}
       role="dialog"

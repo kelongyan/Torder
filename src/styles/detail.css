@@ -790,6 +790,32 @@
   z-index: 45;
 }
 
+/* B-04：详情改为右侧抽屉，与任务新建一致。 */
+.dialog-overlay.detail-overlay.is-drawer {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.detail-dialog.is-drawer {
+  width: min(440px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.detail-dialog.is-drawer.is-entering {
+  animation: drawer-in var(--motion-panel) var(--ease-out) both;
+}
+
+.detail-dialog.is-drawer.is-exiting {
+  animation: drawer-out var(--motion-fast) var(--ease-standard) both;
+}
+
 /* B-07：图片附件预览浮层（压在详情之上）。 */
 .dialog-overlay.attachment-preview-overlay {
   z-index: 55;

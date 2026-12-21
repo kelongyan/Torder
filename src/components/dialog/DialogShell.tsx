@@ -8,6 +8,7 @@ export function DialogShell({
   subtitle,
   icon: Icon,
   width,
+  variant = "dialog",
   presence = "enter",
   overlayClassName,
   leading,
@@ -19,6 +20,8 @@ export function DialogShell({
   subtitle?: string;
   icon: LucideIcon;
   width: string;
+  /** B-04：dialog = 居中弹窗；drawer = 右侧抽屉（任务新建/编辑使用）。 */
+  variant?: "dialog" | "drawer";
   presence?: PresencePhase;
   overlayClassName?: string;
   /** 替换头部左侧图标槽（移动端二级页用它放返回按钮）。 */
@@ -31,6 +34,7 @@ export function DialogShell({
     <div
       className={[
         "dialog-overlay",
+        variant === "drawer" ? "is-drawer" : "",
         presence === "exit" ? "is-exiting" : "is-entering",
         overlayClassName,
       ]
@@ -39,7 +43,7 @@ export function DialogShell({
       role="presentation"
     >
       <section
-        className="dialog-card"
+        className={`dialog-card${variant === "drawer" ? " is-drawer" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

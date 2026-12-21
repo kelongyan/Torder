@@ -134,6 +134,7 @@ export function TaskCreateDialog({
       title="新建任务"
       subtitle="记下一件事，顺手定好时间"
       icon={Plus}
+      variant="drawer"
       presence={presence}
       onClose={onClose}
       onKeyDown={(event) => {

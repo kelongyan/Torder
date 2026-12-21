@@ -2710,3 +2710,54 @@
     animation: none;
   }
 }
+
+/* B-04：任务新建/编辑使用右侧抽屉（dialog-overlay 仍负责遮罩与关闭）。 */
+.dialog-overlay.is-drawer {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.dialog-overlay.is-drawer .dialog-card,
+.dialog-card.is-drawer {
+  width: min(440px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  border-radius: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  box-shadow: var(--shadow-floating), var(--inset-hi);
+}
+
+.dialog-overlay.is-drawer.is-entering .dialog-card {
+  animation: drawer-in var(--motion-panel) var(--ease-out) both;
+}
+
+.dialog-overlay.is-drawer.is-exiting .dialog-card {
+  animation: drawer-out var(--motion-fast) var(--ease-standard) both;
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes drawer-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
