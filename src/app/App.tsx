@@ -49,6 +49,7 @@ import {
   listLists,
   updateList,
 } from "../services/listService";
+import type { ListOrderPatch } from "../utils/listReorder";
 import { notifyTasksChanged } from "../services/widgetService";
 import { TaskDetailPanel } from "../components/detail/TaskDetailPanel";
 import {
@@ -1101,6 +1102,27 @@ function App() {
     setListDialogOpen(false);
   }
 
+  /** B-08：清单拖拽排序——逐条写 sortOrder，随后以服务端快照回正本地顺序。 */
+  async function handleReorderLists(patches: ListOrderPatch[]) {
+    if (patches.length === 0) return;
+    try {
+      for (const patch of patches) {
+        const list = lists.find((item) => item.id === patch.id);
+        if (!list) continue;
+        await updateList({
+          id: list.id,
+          name: list.name,
+          color: list.color,
+          sortOrder: patch.sortOrder,
+        });
+      }
+    } catch (error) {
+      pushToast(`清单排序失败：${normalizeError(error)}`, "error");
+    }
+    // 成功或部分失败都以落库结果为准，避免本地顺序与数据库漂移。
+    setLists(await listLists());
+  }
+
   function requestDeleteList(listToDelete: TaskList) {
     // 至少保留一个清单：tasks.list_id 非空且外键指向清单，零清单不可表示。
     if (lists.length <= 1) return;
@@ -1439,6 +1461,7 @@ function App() {
               onAddList={openAddListDialog}
               onEditList={openEditListDialog}
               onDeleteList={requestDeleteList}
+              onReorderLists={(patches) => void handleReorderLists(patches)}
               recurringActive={recurringViewActive}
               recurringCount={recurringRules.length}
               onOpenRecurring={openRecurringView}

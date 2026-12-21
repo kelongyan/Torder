@@ -1,4 +1,5 @@
 import { Pencil, Trash2, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 export function SidebarItem({
   icon: Icon,
@@ -10,6 +11,7 @@ export function SidebarItem({
   onClick,
   onEdit,
   onDelete,
+  dragHandle,
   editLabel = "编辑清单",
   deleteLabel = "删除清单",
 }: {
@@ -24,10 +26,13 @@ export function SidebarItem({
   onClick: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  /** B-08：可选的拖拽把手（由 Sidebar 的 dnd-kit 包装层注入），与编辑/删除同区显示。 */
+  dragHandle?: ReactNode;
   editLabel?: string;
   deleteLabel?: string;
 }) {
   const hasActions = Boolean(onEdit || onDelete);
+  const hasEndControls = hasActions || Boolean(dragHandle);
 
   return (
     <div
@@ -52,8 +57,9 @@ export function SidebarItem({
       <span className="nav-item-title">{label}</span>
 
       <div className="nav-item-end">
-        {hasActions && (
+        {hasEndControls && (
           <div className="sidebar-item-actions">
+            {dragHandle}
             {onEdit && (
               <button
                 type="button"

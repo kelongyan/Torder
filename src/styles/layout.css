@@ -314,6 +314,34 @@
   margin-top: 2px;
 }
 
+/* B-08：清单拖拽排序包装层，间距补到包装层上（相邻兄弟选择器不再命中）。 */
+.nav-item-sortable + .nav-item-sortable {
+  margin-top: 2px;
+}
+
+.nav-item-sortable.is-dragging {
+  position: relative;
+  z-index: 5;
+}
+
+.nav-item-sortable.is-dragging .nav-item {
+  background: var(--bg-hover);
+}
+
+.nav-item-sortable.is-over .nav-item {
+  background: var(--bg-hover);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+
+.sidebar-drag-handle {
+  cursor: grab;
+}
+
+.sidebar-drag-handle:active {
+  cursor: grabbing;
+}
+
 /* R2：active 左缘 3×16px 主色指示条（设计稿规格，入场用真项目 motion token） */
 .nav-item::before {
   content: "";

@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
+  GripVertical,
   Plus,
   Repeat2,
   Search,
@@ -12,11 +13,25 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { useState, type ReactNode } from "react";
 import logoUrl from "../../assets/torder-logo.png";
 import { DEFAULT_LIST_COLOR } from "../../constants/listConfig";
 import { systemNav } from "../../constants/taskConfig";
 import { taskViewCopy } from "../../constants/taskViews";
 import { isScopeActive } from "../../utils/taskHelpers";
+import { planListReorder, type ListOrderPatch } from "../../utils/listReorder";
 import { isMobile } from "../../utils/platform";
 import { listScope, viewScope } from "../../stores/taskStore";
 import type { TaskList, TaskScope } from "../../types/database";
@@ -55,6 +70,7 @@ export function Sidebar({
   onAddList,
   onEditList,
   onDeleteList,
+  onReorderLists,
   recurringActive,
   recurringCount,
   onOpenRecurring,
@@ -85,6 +101,8 @@ export function Sidebar({
   onAddList: () => void;
   onEditList: (list: TaskList) => void;
   onDeleteList: (list: TaskList) => void;
+  /** B-08：清单拖拽排序落库（App 层逐条 update_list 后重拉）。 */
+  onReorderLists: (patches: ListOrderPatch[]) => void | Promise<void>;
   recurringActive: boolean;
   recurringCount: number;
   onOpenRecurring: () => void;
@@ -94,6 +112,30 @@ export function Sidebar({
 }) {
   const collapsed = useSidebarCollapsed();
   const desktop = !isMobile();
+  const [reordering, setReordering] = useState(false);
+  // 指针拖拽（Tauri WebView 收不到 HTML5 drop，必须走 pointer，与看板一致）；
+  // 5px 起手阈值，低于它仍算点击，清单照常切换。
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 180, tolerance: 8 },
+    }),
+    // 键盘：聚焦把手后空格拿起、方向键移动、空格放下（core 默认坐标步进）。
+    useSensor(KeyboardSensor),
+  );
+
+  async function handleListDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id || reordering) return;
+    const patches = planListReorder(lists, String(active.id), String(over.id));
+    if (patches.length === 0) return;
+    setReordering(true);
+    try {
+      await onReorderLists(patches);
+    } finally {
+      setReordering(false);
+    }
+  }
 
   return (
     <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
@@ -218,23 +260,36 @@ export function Sidebar({
             <Plus className="icon-xs" />
           </button>
         </div>
-        {lists.map((list) => (
-          <SidebarItem
-            key={list.id}
-            color={list.color ?? DEFAULT_LIST_COLOR}
-            label={list.name}
-            active={
-              !recurringActive && isScopeActive(scope, listScope(list.id))
-            }
-            count={counts.lists[list.id] ?? 0}
-            onClick={() => onScopeChange(listScope(list.id))}
-            onEdit={!list.isDefault ? () => onEditList(list) : undefined}
-            // 默认清单同样可删（issue #9）；仅剩一个清单时不给删除入口。
-            onDelete={
-              lists.length > 1 ? () => onDeleteList(list) : undefined
-            }
-          />
-        ))}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={(event) => void handleListDragEnd(event)}
+        >
+          {lists.map((list) => (
+            <ListDragRow key={list.id} id={list.id} label={list.name}>
+              {(dragHandle) => (
+                <SidebarItem
+                  color={list.color ?? DEFAULT_LIST_COLOR}
+                  label={list.name}
+                  active={
+                    !recurringActive &&
+                    isScopeActive(scope, listScope(list.id))
+                  }
+                  count={counts.lists[list.id] ?? 0}
+                  onClick={() => onScopeChange(listScope(list.id))}
+                  onEdit={
+                    !list.isDefault ? () => onEditList(list) : undefined
+                  }
+                  // 默认清单同样可删（issue #9）；仅剩一个清单时不给删除入口。
+                  onDelete={
+                    lists.length > 1 ? () => onDeleteList(list) : undefined
+                  }
+                  dragHandle={dragHandle}
+                />
+              )}
+            </ListDragRow>
+          ))}
+        </DndContext>
 
         {/*
           F1 · T-07 标签分组：从在用标签聚合而来，点击切换 filter.tags 过滤。
@@ -284,5 +339,65 @@ export function Sidebar({
         )}
       </nav>
     </aside>
+  );
+}
+
+/**
+ * B-08：清单行的拖拽/落点包装（只用 @dnd-kit/core：本仓未装 sortable/utilities）。
+ * 把手单独承载 listeners：指针按住把手拖、键盘聚焦把手后空格拿起 / 方向键移动 /
+ * 空格放下；清单本体点击区域不受影响（阈值 5px，点选照常切换视图）。
+ * 行同时是 droppable（同 id），拖拽中由 transform 跟随指针。
+ */
+function ListDragRow({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: (dragHandle: ReactNode) => ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    isDragging,
+    transform,
+  } = useDraggable({ id });
+  const { setNodeRef: setDropNodeRef, isOver } = useDroppable({ id });
+  const setRefs = (node: HTMLElement | null) => {
+    setNodeRef(node);
+    setDropNodeRef(node);
+  };
+  const dragHandle = (
+    <button
+      ref={setActivatorNodeRef}
+      type="button"
+      className="sidebar-action-btn sidebar-drag-handle"
+      title="拖动排序（键盘：空格拿起，方向键移动，空格放下）"
+      aria-label={`拖动排序：${label}`}
+      {...attributes}
+      {...listeners}
+    >
+      <GripVertical className="icon-xs" />
+    </button>
+  );
+  const style = transform
+    ? {
+        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+      }
+    : undefined;
+  const className = [
+    "nav-item-sortable",
+    isDragging ? "is-dragging" : "",
+    isOver && !isDragging ? "is-over" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div ref={setRefs} style={style} className={className}>
+      {children(dragHandle)}
+    </div>
   );
 }
