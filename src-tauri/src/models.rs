@@ -207,6 +207,16 @@ pub struct CreateWebLinkAttachmentInput {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AttachmentPreview {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    /// `data:` URL，仅图片；受 `attachment_preview::MAX_PREVIEW_BYTES` 限制。
+    pub data_url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AttachmentTransferStatus {
     pub pending_upload: i64,
     pub pending_download: i64,

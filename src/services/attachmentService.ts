@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   Attachment,
+  AttachmentPreview,
   AttachmentTransferStatus,
   CreateAttachmentInput,
   CreateWebLinkAttachmentInput,
@@ -12,6 +13,7 @@ import {
   countBrowserTaskAttachments,
   deleteBrowserAttachment,
   getBrowserAttachmentTransferStatus,
+  getBrowserAttachmentPreview,
   listBrowserTaskAttachments,
 } from "./browserAttachmentMock";
 
@@ -84,4 +86,16 @@ export function getAttachmentTransferStatus(): Promise<AttachmentTransferStatus>
     return Promise.resolve(getBrowserAttachmentTransferStatus());
   }
   return invoke<AttachmentTransferStatus>("get_attachment_transfer_status");
+}
+
+/** B-07：图片附件预览（Rust 读字节转 data URL；mock 返回占位图）。 */
+export function readAttachmentPreview(id: string): Promise<AttachmentPreview> {
+  if (!isTauri()) {
+    try {
+      return Promise.resolve(getBrowserAttachmentPreview(id));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+  return invoke<AttachmentPreview>("read_attachment_preview", { id });
 }

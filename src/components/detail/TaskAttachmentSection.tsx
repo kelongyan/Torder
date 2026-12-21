@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   AlertCircle,
   ExternalLink,
+  Eye,
   FilePlus2,
   FolderOpen,
   Link,
@@ -30,6 +31,7 @@ import {
 import { openExternalLink } from "../../services/appService";
 import type { PendingTaskAttachment } from "../../services/pendingAttachmentService";
 import { normalizeError } from "../../utils/normalizeError";
+import { AttachmentPreviewDialog } from "./AttachmentPreviewDialog";
 
 type AttachmentAddKind = "managed" | "localReference";
 
@@ -49,6 +51,7 @@ export function TaskAttachmentSection({
   const [loading, setLoading] = useState(false);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<Attachment | null>(null);
 
   async function loadAttachments() {
     setLoading(true);
@@ -217,6 +220,11 @@ export function TaskAttachmentSection({
             onOpen={() => void openItem(attachment)}
             onReveal={() => void revealItem(attachment)}
             onDelete={() => void removeItem(attachment)}
+            onPreview={
+              canPreviewImage(attachment)
+                ? () => setPreviewTarget(attachment)
+                : undefined
+            }
           />
         ))}
         {!loading && attachments.length === 0 && (
@@ -229,6 +237,13 @@ export function TaskAttachmentSection({
           <Loader2 aria-hidden="true" className="icon-sm is-spinning" />
           <span>处理中...</span>
         </div>
+      )}
+      {previewTarget && (
+        <AttachmentPreviewDialog
+          attachment={previewTarget}
+          onClose={() => setPreviewTarget(null)}
+          onOpenExternal={(attachment) => void openItem(attachment)}
+        />
       )}
     </section>
   );
@@ -679,12 +694,14 @@ function AttachmentRow({
   onOpen,
   onReveal,
   onDelete,
+  onPreview,
 }: {
   attachment: Attachment;
   disabled: boolean;
   onOpen: () => void;
   onReveal: () => void;
   onDelete: () => void;
+  onPreview?: () => void;
 }) {
   const status = attachmentStatusText(attachment);
   return (
@@ -709,6 +726,18 @@ function AttachmentRow({
         </span>
       </div>
       <div className="attachment-row-actions">
+        {onPreview && (
+          <button
+            type="button"
+            className="icon-button compact"
+            onClick={onPreview}
+            disabled={disabled}
+            aria-label="预览图片附件"
+            title="预览"
+          >
+            <Eye aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="icon-button compact"
@@ -751,6 +780,14 @@ function AttachmentRow({
 function normalizeSelectedPaths(value: string | string[] | null): string[] {
   if (!value) return [];
   return Array.isArray(value) ? value.filter(Boolean) : [value];
+}
+
+/** B-07：仅图片（且非链接）走应用内预览；PDF 等仍用系统打开。 */
+function canPreviewImage(attachment: Attachment): boolean {
+  return (
+    attachment.kind !== "webLink" &&
+    Boolean(attachment.mimeType?.startsWith("image/"))
+  );
 }
 
 function isPointInsideZone(

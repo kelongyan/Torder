@@ -166,6 +166,14 @@ export interface Attachment {
   deletedAt: string | null;
 }
 
+export interface AttachmentPreview {
+  id: string;
+  name: string;
+  mime: string;
+  /** `data:` URL（仅图片），受 Rust 侧 12MB 上限约束。 */
+  dataUrl: string;
+}
+
 export interface CreateAttachmentInput {
   taskId: string;
   sourcePath: string;

@@ -789,3 +789,75 @@
 .dialog-overlay.detail-overlay {
   z-index: 45;
 }
+
+/* B-07：图片附件预览浮层（压在详情之上）。 */
+.dialog-overlay.attachment-preview-overlay {
+  z-index: 55;
+}
+
+.attachment-preview-card {
+  display: flex;
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 64px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--pop-line);
+  border-radius: var(--radius-lg);
+  background: var(--pop);
+  box-shadow: var(--shadow);
+}
+
+.attachment-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--stroke);
+  padding: 10px 12px;
+}
+
+.attachment-preview-head strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-preview-body {
+  display: grid;
+  min-height: 200px;
+  flex: 1;
+  place-items: center;
+  overflow: auto;
+  background: var(--sunken);
+  padding: 12px;
+}
+
+.attachment-preview-body img {
+  max-width: 100%;
+  max-height: 62vh;
+  border-radius: var(--radius-sm);
+}
+
+.attachment-preview-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.attachment-preview-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.attachment-preview-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--stroke);
+  padding: 10px 12px;
+}

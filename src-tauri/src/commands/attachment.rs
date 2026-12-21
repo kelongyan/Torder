@@ -6,8 +6,10 @@ use tauri_plugin_opener::OpenerExt;
 use crate::db::attachment_repository::AttachmentRepository;
 use crate::db::Database;
 use crate::models::{
-    Attachment, AttachmentTransferStatus, CreateAttachmentInput, CreateWebLinkAttachmentInput,
+    Attachment, AttachmentPreview, AttachmentTransferStatus, CreateAttachmentInput,
+    CreateWebLinkAttachmentInput,
 };
+use crate::attachment_preview;
 
 #[tauri::command]
 pub fn list_task_attachments(
@@ -119,4 +121,40 @@ pub fn get_attachment_transfer_status(
     AttachmentRepository::new(&database)
         .transfer_status()
         .map_err(|error| error.to_string())
+}
+
+/// B-07：图片附件应用内预览。只返回 `data:` URL，不暴露本机路径；
+/// 非图片、超大或缺失文件的失败原因直接给用户看（前端 toast/内联提示）。
+#[tauri::command]
+pub fn read_attachment_preview(
+    app: AppHandle,
+    database: State<'_, Database>,
+    id: String,
+) -> Result<AttachmentPreview, String> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    let repository = AttachmentRepository::new(&database);
+    let attachment = repository
+        .get(&data_dir, &id)
+        .map_err(|error| error.to_string())?;
+    if attachment.kind == "webLink" {
+        return Err("链接附件请直接打开".to_owned());
+    }
+    let mime = attachment
+        .mime_type
+        .clone()
+        .ok_or_else(|| "该文件类型暂不支持应用内预览".to_owned())?;
+    let path = repository
+        .resolve_local_path(&data_dir, &id)
+        .map_err(|error| error.to_string())?;
+    let data_url =
+        attachment_preview::build_data_url(&path, &mime, attachment_preview::MAX_PREVIEW_BYTES)?;
+    Ok(AttachmentPreview {
+        id: attachment.id,
+        name: attachment.display_name,
+        mime,
+        data_url,
+    })
 }

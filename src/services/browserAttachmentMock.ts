@@ -1,5 +1,6 @@
 import type {
   Attachment,
+  AttachmentPreview,
   AttachmentTransferStatus,
   CreateAttachmentInput,
   CreateWebLinkAttachmentInput,
@@ -40,6 +41,7 @@ export function addBrowserManagedAttachment(
     originalName: sourceName,
     contentSha256: "browser-mock",
     sizeBytes: 0,
+    mimeType: guessBrowserMimeType(sourceName),
     localRelativePath: null,
     remotePath: null,
     syncState: "uploaded",
@@ -59,6 +61,7 @@ export function addBrowserLocalAttachmentReference(
     kind: "localReference",
     displayName: normalizeDisplayName(input.displayName, sourceName),
     originalName: sourceName,
+    mimeType: guessBrowserMimeType(sourceName),
     localPath: input.sourcePath,
   };
   browserAttachments = [...browserAttachments, attachment];
@@ -166,4 +169,68 @@ function compareAttachments(left: Attachment, right: Attachment): number {
 
 function cloneAttachment(attachment: Attachment): Attachment {
   return { ...attachment };
+}
+
+/**
+ * B-07：与 Rust `attachment_repository::guess_mime_type` 同源的简化版，
+ * 浏览器 mock 没有真实文件字节，按文件名后缀推断 mime。
+ */
+function guessBrowserMimeType(fileName: string): string | null {
+  const extension = fileName.split(".").pop()?.toLowerCase();
+  if (!extension || extension === fileName.toLowerCase()) return null;
+  switch (extension) {
+    case "png":
+      return "image/png";
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg";
+    case "gif":
+      return "image/gif";
+    case "webp":
+      return "image/webp";
+    case "svg":
+      return "image/svg+xml";
+    case "pdf":
+      return "application/pdf";
+    case "txt":
+    case "md":
+    case "log":
+      return "text/plain";
+    case "json":
+      return "application/json";
+    default:
+      return null;
+  }
+}
+
+/**
+ * B-07：开发预览用的假图片。真实实现读磁盘字节（Rust `read_attachment_preview`），
+ * mock 用同名 SVG 占位证明「预览浮层」链路可用。
+ */
+export function getBrowserAttachmentPreview(id: string): AttachmentPreview {
+  const attachment = browserAttachments.find(
+    (item) => item.id === id && !item.deletedAt,
+  );
+  if (!attachment) throw new Error("附件不存在");
+  if (attachment.kind === "webLink") throw new Error("链接附件请直接打开");
+  const mime = attachment.mimeType;
+  if (!mime || !mime.startsWith("image/")) {
+    throw new Error("该文件类型暂不支持应用内预览");
+  }
+  const label = attachment.displayName
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320">` +
+    `<rect width="100%" height="100%" fill="#e6eaf2"/>` +
+    `<text x="50%" y="48%" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#5b6474">${label}</text>` +
+    `<text x="50%" y="60%" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#8a93a3">浏览器预览占位图</text>` +
+    `</svg>`;
+  return {
+    id: attachment.id,
+    name: attachment.displayName,
+    mime,
+    dataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+  };
 }

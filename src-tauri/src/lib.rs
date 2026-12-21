@@ -1,5 +1,6 @@
 #[cfg(target_os = "windows")]
 mod acrylic;
+mod attachment_preview;
 pub mod backup;
 pub mod commands;
 pub mod db;
@@ -243,6 +244,7 @@ pub fn run() {
             commands::attachment::open_attachment,
             commands::attachment::reveal_attachment,
             commands::attachment::get_attachment_transfer_status,
+    commands::attachment::read_attachment_preview,
             commands::task::create_task,
             commands::task::get_task,
             commands::task::query_tasks,
