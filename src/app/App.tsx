@@ -50,6 +50,17 @@ import {
   updateList,
 } from "../services/listService";
 import type { ListOrderPatch } from "../utils/listReorder";
+import {
+  moveWithinOrder,
+  normalizeOrder,
+  readManualOrders,
+  readSortMode,
+  scopeOrderKey,
+  writeManualOrders,
+  writeSortMode,
+  type ManualOrders,
+  type SortMode,
+} from "../utils/manualOrder";
 import { notifyTasksChanged } from "../services/widgetService";
 import { TaskDetailPanel } from "../components/detail/TaskDetailPanel";
 import {
@@ -149,6 +160,11 @@ function App() {
   const searchReturnQuery = useRef("");
   const [taskSearchOpen, setTaskSearchOpen] = useState(false);
   const taskSearchPresence = usePresence(taskSearchOpen, 280);
+  // B-02：手动排序模式与各视图的手动顺序（设备本地偏好，不写库、不同步）。
+  const [sortMode, setSortMode] = useState<SortMode>(() => readSortMode());
+  const [manualOrders, setManualOrders] = useState<ManualOrders>(() =>
+    readManualOrders(),
+  );
   const [createTaskInitialTitle, setCreateTaskInitialTitle] = useState("");
   const [pendingUpdate, setPendingUpdate] = useState<{
     info: UpdateInfo;
@@ -505,6 +521,7 @@ function App() {
     !recurringViewActive && scope.kind === "view" && scope.view === "archived";
   const effectiveLayout =
     deletedViewActive || archivedViewActive ? "list" : layout;
+  const scopeKey = useMemo(() => scopeOrderKey(scope), [scope]);
   /**
    * A-01：批量选择/编辑从回收站扩展到列表布局下的普通视图。其他布局没有行选择
    * 面板，隐藏入口，避免进入一个「无法勾选任何任务」的批量状态。
@@ -1322,6 +1339,34 @@ function App() {
     pushToast("任务已更新", "success");
   }
 
+  /** B-02：手动排序开关（设备本地偏好）。 */
+  const handleToggleManualSort = useCallback(() => {
+    const next: SortMode = sortMode === "manual" ? "smart" : "manual";
+    setSortMode(next);
+    writeSortMode(next);
+    pushToast(
+      next === "manual"
+        ? "手动排序已开启：拖动行尾手柄调整顺序，或把任务拖到今天/明天"
+        : "已恢复智能排序",
+      "info",
+    );
+  }, [pushToast, sortMode]);
+
+  /** B-02：同日期组内拖拽重排——写入当前视图的手动顺序（localStorage）。 */
+  const handleReorderTasks = useCallback(
+    (activeId: string, overId: string) => {
+      const key = scopeOrderKey(scope);
+      const ids = tasks.map((task) => task.id);
+      const base = normalizeOrder(ids, manualOrders[key]);
+      const next = moveWithinOrder(base, activeId, overId);
+      if (!next) return;
+      const updated = { ...manualOrders, [key]: next };
+      setManualOrders(updated);
+      writeManualOrders(updated);
+    },
+    [manualOrders, scope, tasks],
+  );
+
   const {
     handleCreateRecurring,
     handleUpdateRecurring,
@@ -1494,6 +1539,8 @@ function App() {
                 onMenuToggle={() => setMenuOpen((open) => !open)}
                 menuOpen={menuOpen}
                 onShowCompletedChange={() => void handleShowCompletedChange()}
+                manualSort={sortMode === "manual"}
+                onToggleManualSort={handleToggleManualSort}
                 onOpenSettings={openSettingsDialog}
                 onOpenStats={openStatsDialog}
                 onOpenFocus={() => setFocusOpen(true)}
@@ -1607,6 +1654,14 @@ function App() {
                         settings.moveCompletedImmediately
                       }
                       treeLines={settings.taskTreeLines}
+                      manualSort={sortMode === "manual"}
+                      manualOrder={manualOrders[scopeKey] ?? []}
+                      onReorderTasks={(activeId, overId) =>
+                        handleReorderTasks(activeId, overId)
+                      }
+                      onMoveTaskToDate={(taskId, dateKey) =>
+                        void handleMoveTaskDate(taskId, dateKey)
+                      }
                       onOpenCreateDialog={() => openTaskCreateDialog()}
                       onOpen={(task) => selectTask(task.id)}
                       onToggle={(task) => void handleToggleTask(task)}

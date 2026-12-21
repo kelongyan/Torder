@@ -40,6 +40,8 @@ export function MainHeader({
   onMenuToggle,
   menuOpen,
   onShowCompletedChange,
+  manualSort,
+  onToggleManualSort,
   onOpenFocus,
   onOpenReview,
   onOpenSettings,
@@ -66,6 +68,9 @@ export function MainHeader({
   onMenuToggle: () => void;
   menuOpen: boolean;
   onShowCompletedChange: () => void;
+  /** B-02：手动排序模式开关（透传给 ViewMenu）。 */
+  manualSort: boolean;
+  onToggleManualSort: () => void;
   onOpenSettings: (panel?: SettingsPanelId) => void;
   onOpenStats: () => void;
   /** 阶段 A · T-02：专注模式控制面板。 */
@@ -277,11 +282,13 @@ export function MainHeader({
                 <ViewMenu
                   layout={showLayoutControls ? layout : undefined}
                   showCompleted={showCompleted}
+                  manualSort={manualSort}
                   presence={menuPresence.phase}
                   onLayoutChange={
                     showLayoutControls ? handleLayoutSelect : undefined
                   }
                   onShowCompletedChange={handleShowCompletedToggle}
+                  onToggleManualSort={onToggleManualSort}
                   onOpenSettings={() => onOpenSettings()}
                   onOpenStats={onOpenStats}
                 />

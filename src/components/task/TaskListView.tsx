@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Pencil, Trash2 } from "lucide-react";
 import type { Task, TaskList, TaskScope } from "../../types/database";
 import {
@@ -6,6 +6,7 @@ import {
   type AnimatedTask,
 } from "../../hooks/useAnimatedTasks";
 import { isMobile } from "../../utils/platform";
+import { applyManualOrder } from "../../utils/manualOrder";
 import { predictCompletedTask } from "../../utils/taskPrediction";
 import { EmptyState } from "../common/EmptyState";
 import { HoverFrame } from "../common/HoverFrame";
@@ -30,6 +31,8 @@ export function TaskListView({
   attachmentCounts = {},
   moveCompletedImmediately = true,
   treeLines = false,
+  manualSort = false,
+  manualOrder = [],
   onOpenCreateDialog,
   onOpen,
   onToggle,
@@ -44,6 +47,8 @@ export function TaskListView({
   onBatchEdit,
   onEmptyTrash,
   onExitTrash,
+  onReorderTasks,
+  onMoveTaskToDate,
 }: {
   tasks: Task[];
   /** D4 今日已完成段：completedAt 在今天的已完成任务（App 层从 allTasks 筛出）。 */
@@ -64,6 +69,10 @@ export function TaskListView({
   moveCompletedImmediately?: boolean;
   /** 时间轴树线与流光动画（设置键 `taskTreeLines`，默认关闭）。 */
   treeLines?: boolean;
+  /** B-02：手动排序模式（设备本地视图偏好，不改查询语义）。 */
+  manualSort?: boolean;
+  /** B-02：当前视图保存的手动顺序（任务 id）。 */
+  manualOrder?: string[];
   /** T-12：空工作区引导的主动作（打开新建事项弹窗）。 */
   onOpenCreateDialog?: () => void;
   onOpen: (task: Task) => void;
@@ -81,6 +90,8 @@ export function TaskListView({
   onBatchEdit?: () => void;
   onEmptyTrash: () => void;
   onExitTrash: () => void;
+  onReorderTasks?: (activeId: string, overId: string) => void;
+  onMoveTaskToDate?: (taskId: string, dateKey: string) => void;
 }) {
   const deletedView = scope.kind === "view" && scope.view === "deleted";
   const selectingTrash = deletedView && batchMode;
@@ -101,7 +112,11 @@ export function TaskListView({
     };
   }, []);
 
-  const animatedTasks = useAnimatedTasks(tasks);
+  const orderedTasks = useMemo(
+    () => (manualSort ? applyManualOrder(tasks, manualOrder) : tasks),
+    [manualOrder, manualSort, tasks],
+  );
+  const animatedTasks = useAnimatedTasks(orderedTasks);
   const displayRows = useMemo(() => {
     if (completionFeedback.size === 0) return animatedTasks;
     const rows = animatedTasks.filter(
@@ -232,6 +247,7 @@ export function TaskListView({
     { task, leaving }: AnimatedTask,
     index: number,
     timelineDate?: TaskTimelineDate | null,
+    dragHandle?: ReactNode,
   ) {
     return (
       <TaskRow
@@ -257,6 +273,7 @@ export function TaskListView({
         onRestore={onRestore}
         onPermanentDelete={onPermanentDelete}
         onUnarchive={onUnarchive}
+        dragHandle={dragHandle}
         onToggleBatchSelected={selecting ? onToggleBatchSelected : undefined}
       />
     );
@@ -398,6 +415,9 @@ export function TaskListView({
           items={activeTasks}
           completedItems={completedTasks}
           treeLines={treeLines}
+          manualSort={manualSort}
+          onReorderTask={onReorderTasks}
+          onMoveTaskToDate={onMoveTaskToDate}
           renderRow={renderRow}
         />
       )}

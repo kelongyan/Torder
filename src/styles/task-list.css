@@ -2096,3 +2096,36 @@ mark {
     align-items: center;
   }
 }
+
+/* B-02：手动排序——行拖拽态与日期组落点提示。 */
+.task-drag-row {
+  position: relative;
+}
+
+.task-drag-row.is-dragging {
+  z-index: 6;
+}
+
+.task-drag-row.is-over::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0;
+  border-radius: var(--radius-sm);
+  outline: 1px dashed var(--accent);
+  pointer-events: none;
+}
+
+.task-tree-branch-heading.is-drop-target {
+  border-radius: var(--radius-sm);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  background: var(--bg-hover);
+}
+
+.task-drag-handle {
+  cursor: grab;
+}
+
+.task-drag-handle:active {
+  cursor: grabbing;
+}

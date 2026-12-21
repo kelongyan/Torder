@@ -1,4 +1,4 @@
-import { BarChart3, Check, Eye, Settings } from "lucide-react";
+import { ArrowDownUp, BarChart3, Check, Eye, Settings } from "lucide-react";
 import { layoutOptions } from "../../constants/taskConfig";
 import type { PresencePhase } from "../../hooks/usePresence";
 import type { TaskLayout } from "../../types/database";
@@ -8,17 +8,22 @@ import { HoverFrame } from "./HoverFrame";
 export function ViewMenu({
   layout,
   showCompleted,
+  manualSort,
   presence,
   onLayoutChange,
   onShowCompletedChange,
+  onToggleManualSort,
   onOpenSettings,
   onOpenStats,
 }: {
   layout?: TaskLayout;
   showCompleted: boolean;
+  /** B-02：手动排序模式是否开启（设备本地偏好）。 */
+  manualSort: boolean;
   presence: PresencePhase;
   onLayoutChange?: (layout: TaskLayout) => void;
   onShowCompletedChange: () => void;
+  onToggleManualSort: () => void;
   onOpenSettings: () => void;
   onOpenStats: () => void;
 }) {
@@ -64,6 +69,16 @@ export function ViewMenu({
         <Eye aria-hidden="true" className="icon-sm" />
         <span>显示已完成</span>
         {showCompleted && <Check aria-hidden="true" className="icon-sm" />}
+      </button>
+      <button
+        type="button"
+        className="menu-item"
+        onClick={onToggleManualSort}
+        aria-pressed={manualSort}
+      >
+        <ArrowDownUp aria-hidden="true" className="icon-sm" />
+        <span>手动排序</span>
+        {manualSort && <Check aria-hidden="true" className="icon-sm" />}
       </button>
       <div className="menu-separator" />
       <button type="button" className="menu-item" onClick={onOpenStats}>

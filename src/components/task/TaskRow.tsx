@@ -4,6 +4,7 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import {
   ArchiveRestore,
@@ -49,6 +50,7 @@ export function TaskRow({
   onRestore,
   onPermanentDelete,
   onUnarchive,
+  dragHandle,
   onToggleBatchSelected,
 }: {
   task: Task;
@@ -76,6 +78,8 @@ export function TaskRow({
   onPermanentDelete?: (task: Task) => void;
   /** B-01：归档任务的行内恢复入口。 */
   onUnarchive?: (task: Task) => void;
+  /** B-02：手动排序模式下由时间轴注入的拖拽手柄。 */
+  dragHandle?: ReactNode;
   /** 仅在回收站的批量选择模式传入。 */
   onToggleBatchSelected?: (id: string) => void;
 }) {
@@ -272,6 +276,7 @@ export function TaskRow({
 
       {!onToggleBatchSelected && (
         <div className="task-actions">
+          {dragHandle}
           {!deleted && (
             <button
               type="button"
