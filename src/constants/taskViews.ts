@@ -39,6 +39,11 @@ export const taskViewCopy: Record<
     emptyTitle: "没有完成记录",
     emptyBody: "",
   },
+  archived: {
+    title: "归档",
+    emptyTitle: "没有归档任务",
+    emptyBody: "归档的任务会保留在这里，可以随时恢复或删除。",
+  },
   deleted: {
     title: "回收站",
     emptyTitle: "回收站是空的",

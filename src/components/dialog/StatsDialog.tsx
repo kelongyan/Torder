@@ -163,7 +163,10 @@ function buildStats(
   lists: TaskList[],
   recurringRules: RecurringRule[],
 ) {
-  const active = tasks.filter((task) => !task.deletedAt);
+  // B-01：归档任务不参与统计口径（allTasks 现在同时携带归档任务）。
+  const active = tasks.filter(
+    (task) => !task.deletedAt && task.status !== "archived",
+  );
   const total = active.length;
   const done = active.filter((task) => task.status === "done").length;
   const todo = total - done;

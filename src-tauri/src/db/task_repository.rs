@@ -117,10 +117,25 @@ impl<'database> TaskRepository<'database> {
 
     pub fn query(&self, input: TaskQueryInput) -> RepositoryResult<Vec<Task>> {
         let deleted_view = input.scope_kind == "view" && input.scope_value == "deleted";
+        let archived_view = input.scope_kind == "view" && input.scope_value == "archived";
+        let include_archived = input.include_archived.unwrap_or(false);
         let mut clauses = if deleted_view {
             // 回收站视图：只列出软删除的任务，其余视图一律排除已删除。
             vec![
                 "t.deleted_at IS NOT NULL".to_owned(),
+                "t.purged_at IS NULL".to_owned(),
+            ]
+        } else if archived_view {
+            // 归档视图：只列出归档中的任务；已删除的归档任务归回收站。
+            vec![
+                "t.deleted_at IS NULL".to_owned(),
+                "t.purged_at IS NULL".to_owned(),
+                "t.status = 'archived'".to_owned(),
+            ]
+        } else if include_archived {
+            // store 原始数据加载（B-01）：允许归档任务，仍排除回收站。
+            vec![
+                "t.deleted_at IS NULL".to_owned(),
                 "t.purged_at IS NULL".to_owned(),
             ]
         } else {
@@ -660,6 +675,8 @@ fn push_view_scope(
         "completed" => clauses.push("t.status = 'done'".to_owned()),
         // 回收站视图的过滤条件已在 query() 里按 deleted_view 处理，这里不再追加。
         "deleted" => {}
+          // 归档视图的过滤条件同样已在 query() 里按 archived_view 处理。
+          "archived" => {}
         _ => return Err(RepositoryError::Validation("invalid task view")),
     }
     Ok(())

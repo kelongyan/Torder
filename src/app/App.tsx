@@ -454,6 +454,7 @@ function App() {
   const availableTags = useMemo(() => {
     const seen = new Set<string>();
     for (const task of allTasks) {
+      if (task.status === "archived") continue;
       for (const tag of task.tags) {
         const value = tag.trim();
         if (value) seen.add(value);
@@ -498,7 +499,11 @@ function App() {
   }, [lists, scope, settings.defaultListId]);
   const deletedViewActive =
     !recurringViewActive && scope.kind === "view" && scope.view === "deleted";
-  const effectiveLayout = deletedViewActive ? "list" : layout;
+  // B-01：归档视图强制列表布局（看板/日历没有归档语义），并隐藏布局切换。
+  const archivedViewActive =
+    !recurringViewActive && scope.kind === "view" && scope.view === "archived";
+  const effectiveLayout =
+    deletedViewActive || archivedViewActive ? "list" : layout;
   /**
    * A-01：批量选择/编辑从回收站扩展到列表布局下的普通视图。其他布局没有行选择
    * 面板，隐藏入口，避免进入一个「无法勾选任何任务」的批量状态。
@@ -547,7 +552,7 @@ function App() {
   const sidebarTags = useMemo(() => {
     const counter = new Map<string, number>();
     for (const task of allTasks) {
-      if (task.deletedAt) continue;
+      if (task.deletedAt || task.status === "archived") continue;
       for (const tag of task.tags) {
         counter.set(tag, (counter.get(tag) ?? 0) + 1);
       }
@@ -1279,6 +1284,17 @@ function App() {
     }
   }
 
+  /** B-01：归档 / 取消归档切换（复用 patchTask 的乐观更新与失败回滚）。 */
+  async function handleArchiveToggle(task: Task) {
+    const archiving = task.status !== "archived";
+    try {
+      await patchTask(task.id, { status: archiving ? "archived" : "todo" });
+      pushToast(archiving ? "任务已归档" : "任务已恢复", "success");
+    } catch (error) {
+      pushToast(`操作失败：${normalizeError(error)}`, "error");
+    }
+  }
+
   async function handleSaveTask(input: UpdateTaskInput) {
     await saveTask(input);
     pushToast("任务已更新", "success");
@@ -1464,6 +1480,7 @@ function App() {
                 showLayoutControls={
                   !searchViewActive &&
                   !recurringViewActive &&
+                  !archivedViewActive &&
                   !deletedViewActive
                 }
               />
@@ -1573,6 +1590,7 @@ function App() {
                       onDelete={(task) => void deleteTaskNow(task)}
                       onRestore={(task) => void handleRestoreTask(task)}
                       onPermanentDelete={requestPermanentDeleteTask}
+                      onUnarchive={(task) => void handleArchiveToggle(task)}
                       onToggleBatchSelected={toggleBatchSelected}
                       onBatchRestore={() => void handleBatchRestore()}
                       onBatchPermanentDelete={requestBatchPermanentDelete}
@@ -1668,6 +1686,7 @@ function App() {
               onSave={handleSaveTask}
               onToggle={(task) => void handleToggleTask(task)}
               onDelete={requestDeleteTask}
+              onArchiveToggle={(task) => void handleArchiveToggle(task)}
               onOpenRecurring={openTaskRecurring}
               onOpenTask={selectTask}
               onToast={pushToast}

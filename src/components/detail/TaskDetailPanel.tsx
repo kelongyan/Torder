@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   Check,
   CalendarDays,
   CalendarClock,
@@ -59,6 +61,7 @@ export function TaskDetailPanel({
   onSave,
   onToggle,
   onDelete,
+  onArchiveToggle,
   onOpenRecurring,
   onOpenTask,
   onToast,
@@ -70,6 +73,8 @@ export function TaskDetailPanel({
   onSave: (input: UpdateTaskInput) => Promise<void> | void;
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
+  /** B-01：归档 / 取消归档切换。 */
+  onArchiveToggle: (task: Task) => void;
   onOpenRecurring: (task: Task) => void;
   onOpenTask: (taskId: string) => void;
   onToast: (message: string, type: ToastKind) => void;
@@ -100,6 +105,7 @@ export function TaskDetailPanel({
           onSave={onSave}
           onToggle={onToggle}
           onDelete={onDelete}
+          onArchiveToggle={onArchiveToggle}
           onOpenRecurring={onOpenRecurring}
           onOpenTask={onOpenTask}
           onToast={onToast}
@@ -121,6 +127,7 @@ function TaskDetailContent({
   onSave,
   onToggle,
   onDelete,
+  onArchiveToggle,
   onOpenRecurring,
   onOpenTask,
   onToast,
@@ -134,6 +141,8 @@ function TaskDetailContent({
   onSave: (input: UpdateTaskInput) => Promise<void> | void;
   onToggle: (task: Task) => void;
   onDelete: (task: Task) => void;
+  /** B-01：归档 / 取消归档切换。 */
+  onArchiveToggle: (task: Task) => void;
   onOpenRecurring: (task: Task) => void;
   onOpenTask: (taskId: string) => void;
   onToast: (message: string, type: ToastKind) => void;
@@ -643,9 +652,13 @@ function TaskDetailContent({
 
         <div className="detail-meta-row">
           <span
-            className={`status-pill ${task.status === "done" ? "done" : ""}`}
+            className={`status-pill ${task.status === "done" ? "done" : ""} ${task.status === "archived" ? "archived" : ""}`}
           >
-            {task.status === "done" ? "已完成" : "进行中"}
+            {task.status === "done"
+              ? "已完成"
+              : task.status === "archived"
+                ? "已归档"
+                : "进行中"}
           </span>
           <span className="detail-meta">
             创建于 {formatTaskDateTime(task.createdAt)} · 更新于{" "}
@@ -655,19 +668,31 @@ function TaskDetailContent({
       </div>
 
       <footer className="detail-dialog-footer">
-        <button
-          type="button"
-          className={`btn-complete ${task.status === "done" ? "done" : ""}`}
-          disabled={busy}
-          onClick={() => onToggle(task)}
-        >
-          {task.status === "done" ? (
-            <RotateCcw aria-hidden="true" className="icon-sm" />
-          ) : (
-            <Check aria-hidden="true" className="icon-sm" />
-          )}
-          {task.status === "done" ? "恢复" : "标记完成"}
-        </button>
+        {task.status === "archived" ? (
+          <button
+            type="button"
+            className="btn-complete done"
+            disabled={busy}
+            onClick={() => onArchiveToggle(task)}
+          >
+            <ArchiveRestore aria-hidden="true" className="icon-sm" />
+            恢复任务
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`btn-complete ${task.status === "done" ? "done" : ""}`}
+            disabled={busy}
+            onClick={() => onToggle(task)}
+          >
+            {task.status === "done" ? (
+              <RotateCcw aria-hidden="true" className="icon-sm" />
+            ) : (
+              <Check aria-hidden="true" className="icon-sm" />
+            )}
+            {task.status === "done" ? "恢复" : "标记完成"}
+          </button>
+        )}
         <div className="detail-more" ref={moreRef}>
           <button
             type="button"
@@ -700,6 +725,18 @@ function TaskDetailContent({
                     跳过本次循环
                   </button>
                 </>
+              )}
+              {task.status !== "archived" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onArchiveToggle(task);
+                  }}
+                >
+                  <Archive aria-hidden="true" className="icon-sm" />
+                  归档任务
+                </button>
               )}
               <button type="button" onClick={() => onDelete(task)}>
                 <Trash2 aria-hidden="true" className="icon-sm" />

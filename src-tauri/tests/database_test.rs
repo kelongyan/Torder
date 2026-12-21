@@ -575,6 +575,7 @@ fn searches_combines_filters_and_handles_one_thousand_tasks() -> RepositoryResul
         scope_value: "work".to_owned(),
         query: Some("资料".to_owned()),
         show_completed: true,
+        include_archived: None,
     })?;
     assert_eq!(combined.len(), 1);
     assert_eq!(combined[0].id.as_str(), matched_task.id.as_str());
@@ -584,6 +585,7 @@ fn searches_combines_filters_and_handles_one_thousand_tasks() -> RepositoryResul
         scope_value: "all".to_owned(),
         query: Some("tag:竞品".to_owned()),
         show_completed: true,
+        include_archived: None,
     })?;
     assert_eq!(tagged.len(), 1);
     assert_eq!(tagged[0].id.as_str(), matched_task.id.as_str());
@@ -614,6 +616,7 @@ fn searches_combines_filters_and_handles_one_thousand_tasks() -> RepositoryResul
         scope_value: "all".to_owned(),
         query: Some("性能验证".to_owned()),
         show_completed: true,
+        include_archived: None,
     })?;
     let elapsed = started.elapsed();
     assert_eq!(results.len(), 1000);
@@ -1626,6 +1629,7 @@ fn query_input(
         scope_value: scope_value.to_owned(),
         query: query.map(str::to_owned),
         show_completed,
+        include_archived: None,
     }
 }
 

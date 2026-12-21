@@ -6,6 +6,7 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  ArchiveRestore,
   Check,
   Clock3,
   Flag,
@@ -47,6 +48,7 @@ export function TaskRow({
   onDelete,
   onRestore,
   onPermanentDelete,
+  onUnarchive,
   onToggleBatchSelected,
 }: {
   task: Task;
@@ -72,6 +74,8 @@ export function TaskRow({
   onDelete: (task: Task) => void;
   onRestore?: (task: Task) => void;
   onPermanentDelete?: (task: Task) => void;
+  /** B-01：归档任务的行内恢复入口。 */
+  onUnarchive?: (task: Task) => void;
   /** 仅在回收站的批量选择模式传入。 */
   onToggleBatchSelected?: (id: string) => void;
 }) {
@@ -193,15 +197,20 @@ export function TaskRow({
           <button
             type="button"
             className={`task-check${completed ? " checked" : overdue ? " is-overdue" : ""}`}
+            disabled={task.status === "archived"}
             onClick={(event) => {
               event.stopPropagation();
               // M1.4 触感：完成 8ms / 恢复 6ms（navigator.vibrate 桌面不可用时自动 no-op）
               navigator.vibrate?.(completed ? 6 : 8);
               onToggle(task);
             }}
-            aria-label={completionAction}
+            aria-label={
+              task.status === "archived" ? "已归档任务" : completionAction
+            }
             title={
-              timeline
+              task.status === "archived"
+                ? "已归档任务"
+                : timeline
                 ? overdue
                   ? "已逾期，点击完成"
                   : completionAction
@@ -313,6 +322,20 @@ export function TaskRow({
               >
                 <MoreHorizontal aria-hidden="true" />
               </button>
+              {task.status === "archived" && onUnarchive && (
+                <button
+                  type="button"
+                  className="task-action-unarchive"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onUnarchive(task);
+                  }}
+                  aria-label="恢复归档"
+                  title="恢复归档"
+                >
+                  <ArchiveRestore aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 className={`task-action-edit ${selected ? "is-active" : ""}`.trim()}

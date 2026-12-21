@@ -13,6 +13,11 @@ export interface QueryTasksInput {
   showCompleted: boolean;
   /** 空条件（或 null）表示不过滤。 */
   filter?: TaskFilter | null;
+  /**
+   * B-01：仅 store 加载原始数据（allTasks）时使用——把归档任务一并取回，
+   * 仍然排除已软删除的任务。普通视图查询不要传，视图口径由 scope 决定。
+   */
+  includeArchived?: boolean;
 }
 
 /**
@@ -33,8 +38,15 @@ export function filterAndSortTasks(
 function matchesQuery(task: Task, input: QueryTasksInput): boolean {
   const deletedView =
     input.scope.kind === "view" && input.scope.view === "deleted";
+  const archivedView =
+    input.scope.kind === "view" && input.scope.view === "archived";
   if (deletedView) {
     if (!task.deletedAt) return false;
+  } else if (archivedView) {
+    if (task.deletedAt || task.status !== "archived") return false;
+  } else if (input.includeArchived) {
+    // store 原始数据加载：允许归档任务，仍排除回收站。
+    if (task.deletedAt) return false;
   } else if (task.deletedAt || task.status === "archived") {
     return false;
   }
@@ -208,6 +220,8 @@ function matchesSystemView(
 ): boolean {
   // 回收站视图的 deletedAt 过滤已在 matchesQuery() 中完成。
   if (view === "deleted") return true;
+  // 归档视图的 status 过滤同样已在 matchesQuery() 中完成。
+  if (view === "archived") return true;
   if (view === "completed") return task.status === "done";
   if (!showCompleted && task.status === "done") return false;
   if (view === "all") return true;

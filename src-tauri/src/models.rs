@@ -234,6 +234,8 @@ pub struct TaskQueryInput {
     pub scope_value: String,
     pub query: Option<String>,
     pub show_completed: bool,
+    /// B-01：store 加载原始数据时带上归档任务（视图查询一般不传）。
+    pub include_archived: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

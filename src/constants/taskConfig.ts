@@ -1,4 +1,5 @@
 import {
+  Archive,
   Calendar,
   CalendarClock,
   CalendarDays,
@@ -25,6 +26,7 @@ export const systemNav: Array<{
   { view: "no-date", icon: Inbox },
   { view: "important", icon: Star },
   { view: "completed", icon: CheckCircle2 },
+  { view: "archived", icon: Archive },
   { view: "deleted", icon: Trash2 },
 ];
 

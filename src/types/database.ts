@@ -6,6 +6,7 @@ export type SystemView =
   | "no-date"
   | "important"
   | "completed"
+  | "archived"
   | "deleted";
 export type TaskLayout = "list" | "board" | "calendar" | "month" | "week";
 export type TaskPriority = 0 | 1 | 2;

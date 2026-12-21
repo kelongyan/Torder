@@ -36,6 +36,7 @@ export function TaskListView({
   onDelete,
   onRestore,
   onPermanentDelete,
+  onUnarchive,
   onToggleBatchSelected,
   onBatchRestore,
   onBatchPermanentDelete,
@@ -70,6 +71,8 @@ export function TaskListView({
   onDelete: (task: Task) => void;
   onRestore: (task: Task) => void;
   onPermanentDelete: (task: Task) => void;
+  /** B-01：归档视图行内「恢复归档」。 */
+  onUnarchive?: (task: Task) => void;
   onToggleBatchSelected: (id: string) => void;
   onBatchRestore: () => void;
   onBatchPermanentDelete: () => void;
@@ -253,6 +256,7 @@ export function TaskListView({
         onDelete={onDelete}
         onRestore={onRestore}
         onPermanentDelete={onPermanentDelete}
+        onUnarchive={onUnarchive}
         onToggleBatchSelected={selecting ? onToggleBatchSelected : undefined}
       />
     );

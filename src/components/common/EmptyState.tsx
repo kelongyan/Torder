@@ -23,9 +23,11 @@ export function EmptyState({
   const Icon = copy.icon;
   const showTitle =
     isSearching || scope.kind !== "view" || scope.view !== "all";
-  // 搜索态与回收站等只读视图不引导新建
-  const isDeletedScope = scope.kind === "view" && scope.view === "deleted";
-  const showPrimary = Boolean(onPrimary) && !isSearching && !isDeletedScope;
+  // 搜索态与回收站/归档等只读视图不引导新建
+  const isReadOnlyView =
+    scope.kind === "view" &&
+    (scope.view === "deleted" || scope.view === "archived");
+  const showPrimary = Boolean(onPrimary) && !isSearching && !isReadOnlyView;
 
   return (
     <div className="task-empty-state">

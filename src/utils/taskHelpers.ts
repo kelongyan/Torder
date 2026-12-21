@@ -1,4 +1,5 @@
 import {
+  Archive,
   Calendar,
   CheckCircle2,
   FolderOpen,
@@ -155,6 +156,8 @@ export function buildCounts(
     important: tagScoped.filter((task) => matchesViewCount(task, "important"))
       .length,
     completed: tagScoped.filter((task) => task.status === "done").length,
+    // 归档角标：allTasks 含归档任务（B-01），这里单独计数。
+    archived: tagScoped.filter((task) => task.status === "archived").length,
     // allTasks 不含已软删除的任务，回收站角标恒为 0（侧栏对其隐藏角标）。
     deleted: 0,
   };
@@ -303,6 +306,8 @@ export function getEmptyCopy(scope: TaskScope): {
           ? CheckCircle2
           : scope.view === "important"
             ? Star
+              : scope.view === "archived"
+                ? Archive
             : FolderOpen;
     return { icon, title: copy.emptyTitle, body: copy.emptyBody };
   }

@@ -297,6 +297,7 @@ function isSystemView(value: unknown): value is SystemView {
     value === "no-date" ||
     value === "important" ||
     value === "completed" ||
+    value === "archived" ||
     value === "deleted"
   );
 }

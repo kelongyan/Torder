@@ -21,6 +21,7 @@ type VectorCase = {
     scopeValue: string;
     showCompleted: boolean;
     query: string | null;
+    includeArchived?: boolean;
   };
   expectIds: string[];
 };
@@ -103,6 +104,7 @@ describe("共享查询向量 · 前端消费", () => {
         scope: toScope(vector.input.scopeKind, vector.input.scopeValue),
         query: vector.input.query ?? "",
         showCompleted: vector.input.showCompleted,
+        includeArchived: vector.input.includeArchived ?? false,
       }).map((task) => task.id);
       expect(result).toEqual(vector.expectIds);
     });

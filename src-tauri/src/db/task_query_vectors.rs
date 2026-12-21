@@ -147,6 +147,11 @@ fn run_case(case: &Value) {
         scope_value: str_or(input_obj, "scopeValue", "").to_owned(),
         query: str_of(input_obj, "query").map(str::to_owned),
         show_completed: bool_or(input_obj, "showCompleted", false),
+        include_archived: if bool_or(input_obj, "includeArchived", false) {
+            Some(true)
+        } else {
+            None
+        },
     };
 
     let repository = TaskRepository::new(&database);

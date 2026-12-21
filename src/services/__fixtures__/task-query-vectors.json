@@ -536,6 +536,99 @@
         "query": null
       },
       "expectIds": ["late", "mid", "early"]
+    },
+    {
+      "name": "scope-archived-view",
+      "tasks": [
+        { "id": "todo-1", "title": "待办" },
+        {
+          "id": "done-1",
+          "title": "已完成",
+          "status": "done",
+          "completedAt": "2026-08-02T04:00:00Z"
+        },
+        {
+          "id": "arch-1",
+          "title": "归档甲",
+          "status": "archived",
+          "createdAt": "2026-08-01T00:00:00Z"
+        },
+        {
+          "id": "arch-2",
+          "title": "归档乙",
+          "status": "archived",
+          "priority": 2,
+          "createdAt": "2026-08-05T00:00:00Z"
+        },
+        {
+          "id": "del-arch",
+          "title": "归档后删除",
+          "status": "archived",
+          "deletedAt": "2026-08-06T00:00:00Z"
+        }
+      ],
+      "input": {
+        "scopeKind": "view",
+        "scopeValue": "archived",
+        "showCompleted": false,
+        "query": null
+      },
+      "expectIds": ["arch-2", "arch-1"]
+    },
+    {
+      "name": "include-archived-all-view",
+      "tasks": [
+        {
+          "id": "todo-1",
+          "title": "待办",
+          "createdAt": "2026-08-01T00:00:00Z"
+        },
+        {
+          "id": "done-1",
+          "title": "已完成",
+          "status": "done",
+          "completedAt": "2026-08-02T04:00:00Z",
+          "createdAt": "2026-08-02T00:00:00Z"
+        },
+        {
+          "id": "arch-1",
+          "title": "归档",
+          "status": "archived",
+          "createdAt": "2026-08-03T00:00:00Z"
+        },
+        {
+          "id": "del-1",
+          "title": "已删除",
+          "deletedAt": "2026-08-03T04:00:00Z"
+        }
+      ],
+      "input": {
+        "scopeKind": "view",
+        "scopeValue": "all",
+        "showCompleted": true,
+        "query": null,
+        "includeArchived": true
+      },
+      "expectIds": ["arch-1", "done-1", "todo-1"]
+    },
+    {
+      "name": "list-scope-excludes-archived",
+      "tasks": [
+        { "id": "todo-1", "title": "待办", "listId": "work" },
+        {
+          "id": "arch-1",
+          "title": "归档",
+          "status": "archived",
+          "listId": "work"
+        }
+      ],
+      "input": {
+        "scopeKind": "list",
+        "scopeValue": "work",
+        "showCompleted": false,
+        "query": null
+      },
+      "expectIds": ["todo-1"]
     }
   ]
 }

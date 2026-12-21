@@ -236,6 +236,8 @@ export const useTaskStore = create<TaskState>()(
               scope: defaultTaskScope,
               query: "",
               showCompleted: true,
+              // B-01：allTasks 同时持有归档任务，视图派生时再按 scope 过滤。
+              includeArchived: true,
             }),
             needTrash
               ? queryTasks({
