@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { TaskList } from "../types/database";
-import { createTask } from "../services/taskService";
+import { createTask, queryTasksForDate } from "../services/taskService";
 import { listLists } from "../services/listService";
 import { loadAppSettings } from "../services/settingsService";
 import { localDateKey } from "../services/taskQuery";
@@ -12,6 +12,7 @@ import {
   resolveCreateTaskInput,
   type CreateTaskDefaults,
 } from "../utils/taskHelpers";
+import { listProgress } from "../utils/taskStats";
 import "../styles/mini.css";
 
 /**
@@ -48,11 +49,18 @@ export function MiniApp() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [todayProgress, setTodayProgress] = useState<ReturnType<
+    typeof listProgress
+  > | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    void Promise.all([listLists(), loadAppSettings()])
-      .then(([nextLists, settings]) => {
+    void Promise.all([
+      listLists(),
+      loadAppSettings(),
+      queryTasksForDate(localDateKey(new Date())),
+    ])
+      .then(([nextLists, settings, todayTasks]) => {
         setLists(nextLists);
         setDefaultListId(settings.defaultListId);
         setCreateDefaults({
@@ -60,8 +68,12 @@ export function MiniApp() {
           defaultDueDate: settings.defaultDueDate,
           defaultReminderMinutes: settings.defaultReminderMinutes,
         });
+        setTodayProgress(listProgress(todayTasks));
       })
-      .catch(() => setLists([]));
+      .catch(() => {
+        setLists([]);
+        setTodayProgress(null);
+      });
     inputRef.current?.focus();
   }, []);
 
@@ -109,6 +121,15 @@ export function MiniApp() {
       setBusy(false);
     }
   }
+
+  const todaySummary =
+    todayProgress === null
+      ? null
+      : todayProgress.total === 0
+        ? "今天还没有安排"
+        : todayProgress.todo === 0
+          ? `今天全部完成 · 已完成 ${todayProgress.done}`
+          : `今天还有 ${todayProgress.todo} 项 · 已完成 ${todayProgress.done}`;
 
   return (
     <div className="mini-root">
@@ -175,6 +196,11 @@ export function MiniApp() {
         </div>
       )}
       {error && <div className="mini-error">{error}</div>}
+      {todaySummary && (
+        <div className="mini-progress" role="status">
+          {todaySummary}
+        </div>
+      )}
     </div>
   );
 }

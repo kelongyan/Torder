@@ -28,9 +28,9 @@ export interface WidgetSettings extends WidgetAppearance {
   x: number | null;
   y: number | null;
   /**
-   * 窗口逻辑宽高。**只在用户手动拉伸过之后才有值**，跟随内容自适应期间恒为 null。
-   * 因此「有 h 就是用户定过尺寸」，尺寸模式由此派生，不再单独存一个字段
-   * （两个字段各存一份状态迟早会不一致）。
+   * 窗口逻辑宽高。`h` 只在用户手动拉伸过之后才有值，跟随内容自适应期间为 null；
+   * `w` 在 auto 模式下也可由设置页宽度预设单独写入。因此仍以「有没有 h」
+   * 派生尺寸模式，不再单独存一个字段（两份状态迟早会不一致）。
    */
   w: number | null;
   h: number | null;

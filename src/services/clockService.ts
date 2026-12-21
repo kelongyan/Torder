@@ -11,6 +11,8 @@ export interface ClockSettings {
   h?: number | null;
   alwaysOnTop?: boolean;
   locked?: boolean;
+  /** 整点双音报时；设备私有（扬声器行为），不进入同步白名单。 */
+  hourlyChime?: boolean;
 }
 
 const DEFAULT_CLOCK_SETTINGS: ClockSettings = {
@@ -19,6 +21,7 @@ const DEFAULT_CLOCK_SETTINGS: ClockSettings = {
   y: null,
   alwaysOnTop: false,
   locked: false,
+  hourlyChime: false,
 };
 
 const STORAGE_KEY = "torder.clock-settings";
@@ -47,7 +50,9 @@ export async function patchClockSettings(
     publishClockSettings(updated);
     return updated;
   }
-  const updated = await invoke<ClockSettings>("patch_clock_settings", { patch });
+  const updated = await invoke<ClockSettings>("patch_clock_settings", {
+    patch,
+  });
   publishClockSettings(updated);
   return updated;
 }
@@ -126,4 +131,3 @@ export function listenClockSettings(
   channel.onmessage = (event) => handler(event.data as ClockSettings);
   return () => channel.close();
 }
-

@@ -34,6 +34,8 @@ pub struct ClockSettings {
     pub h: Option<f64>,
     pub always_on_top: Option<bool>,
     pub locked: Option<bool>,
+    /// 整点双音报时。设备私有偏好，不进入同步白名单。
+    pub hourly_chime: bool,
 }
 
 pub fn read_clock_settings(app: &AppHandle) -> ClockSettings {
@@ -319,4 +321,22 @@ fn resolve_position(
         left + width - size.width - EDGE_MARGIN,
         top + TOP_MARGIN,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ClockSettings;
+
+    #[test]
+    fn hourly_chime_defaults_to_false() {
+        let settings: ClockSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.hourly_chime);
+    }
+
+    #[test]
+    fn hourly_chime_uses_camel_case_key() {
+        let settings: ClockSettings =
+            serde_json::from_str(r#"{"hourlyChime":true}"#).unwrap();
+        assert!(settings.hourly_chime);
+    }
 }

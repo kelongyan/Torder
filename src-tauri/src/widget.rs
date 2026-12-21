@@ -15,7 +15,7 @@ pub const WIDGET_LABEL: &str = "widget";
 // 与 `src/services/widgetLayout.ts` 的常量保持口径一致，改这里要同步改那边。
 // MIN 320 用于保证任何内容量下都是竖版矩形。
 //
-// 尺寸有两种模式，由 `widget` 设置键的 `sizeMode` 决定（仅前端消费）：
+// 尺寸有两种模式，由 `widget` 设置键里是否存在 `h` 派生（仅前端消费）：
 // - "auto"（默认）：高度由前端实测内容自然高度决定，w/h 不落盘；
 // - "manual"：用户拖过 resize 手柄，尺寸由落盘的 w/h 决定，前端不再自动改高。
 //
@@ -36,12 +36,13 @@ const EDGE_MARGIN: f64 = 24.0;
 const TASKBAR_MARGIN: f64 = 64.0;
 
 /// `widget` 设置键的 JSON 形状（前端 `widgetService.ts` 写入，两端字段须一致；
-/// `anchorDate` / `sizeMode` / `note*` 外观字段（noteTheme/noteOpacity/noteFont/
+/// `anchorDate` / `note*` 外观字段（noteTheme/noteOpacity/noteFont/
 /// noteFontSize/noteTexture/noteRules/notePin/noteDots/noteHideDone）仅前端消费，
 /// serde 忽略未知字段，故此处不声明）。
 ///
-/// `w`/`h` 只在 manual 模式下由前端写入、切回 auto 时清空。所以这里"有值就用"
-/// 是安全的：不会出现按陈旧尺寸建窗、前端再跳一下的闪烁。
+/// manual 模式写入 `w`/`h`；auto 模式只可能由设置页单独写 `w`，`h` 保持 null。
+/// 切回 auto 时两者一起清空。所以这里"有值就用"是安全的：不会按陈旧高度建窗，
+/// 前端再跳一下。
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WidgetSettings {

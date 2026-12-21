@@ -16,11 +16,18 @@ import {
   listenClockSettings,
   patchClockSettings,
   CLOCK_GLASS_ALPHA,
+  type ClockSettings,
 } from "../services/clockService";
 import {
   FOCUS_MAX_SEC,
   useFocusStore,
 } from "../stores/focusStore";
+import {
+  localHourKey,
+  playClockChime,
+  primeClockChime,
+  shouldChimeAtHourBoundary,
+} from "../utils/clockChime";
 import "../styles/clock.css";
 
 /* ===== 桌面时钟挂件（Clock Widget）=====
@@ -97,6 +104,9 @@ export function ClockApp() {
   const userActiveRef = useRef(false);
   /** 存档逻辑坐标：开机位置对账的基准。 */
   const savedPositionRef = useRef<{ x: number; y: number } | null>(null);
+  /** 整点报时开关与上次采样的小时键；首帧只建立基准。 */
+  const chimeEnabledRef = useRef(false);
+  const lastHourKeyRef = useRef<string | null>(null);
 
   // 专注状态机绑定
   const mode = useFocusStore((state) => state.mode);
@@ -289,23 +299,44 @@ export function ClockApp() {
   // store 里记的 endAt 真实时间戳同源，后台节流 / 窗口隐藏都不会漂移，
   // 同时也避开了「在 effect 里同步 setState」这条 lint 规则。
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const tick = () => {
+      const current = new Date();
+      const hourKey = localHourKey(current);
+      if (
+        chimeEnabledRef.current &&
+        shouldChimeAtHourBoundary(lastHourKeyRef.current, hourKey)
+      ) {
+        void playClockChime();
+      }
+      lastHourKeyRef.current = hourKey;
       tickFocus();
-      setNow(Date.now());
-    }, 1000);
+      setNow(current.getTime());
+    };
+    lastHourKeyRef.current ??= localHourKey(new Date());
+    tick();
+    const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [tickFocus]);
+
+  // 浏览器自动播放策略可能把长期驻留的音频上下文挂起。用户与时钟交互时
+  // 顺带恢复一次；整点真正发声时 playClockChime 还会再尝试 resume。
+  useEffect(() => {
+    const prime = () => {
+      if (chimeEnabledRef.current) primeClockChime();
+    };
+    window.addEventListener("pointerdown", prime);
+    window.addEventListener("keydown", prime);
+    return () => {
+      window.removeEventListener("pointerdown", prime);
+      window.removeEventListener("keydown", prime);
+    };
+  }, []);
 
   /* ===== 设置读取与跨窗口同步 ===== */
   useEffect(() => {
     document.documentElement.classList.add("clock-entry");
 
-    const adopt = (settings: {
-      alwaysOnTop?: boolean | null;
-      locked?: boolean | null;
-      x?: number | null;
-      y?: number | null;
-    }) => {
+    const adopt = (settings: ClockSettings) => {
       if (typeof settings.x === "number" && typeof settings.y === "number") {
         savedPositionRef.current = { x: settings.x, y: settings.y };
       }
@@ -320,6 +351,9 @@ export function ClockApp() {
       }
       if (settings.locked !== undefined) {
         setLocked(Boolean(settings.locked));
+      }
+      if (typeof settings.hourlyChime === "boolean") {
+        chimeEnabledRef.current = settings.hourlyChime;
       }
     };
 

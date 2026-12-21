@@ -68,6 +68,7 @@ pub const SYNCED_OBJECT_FIELDS: &[(&str, &[&str])] = &[
             "noteDblEdit",
         ],
     ),
+    // hourlyChime 属扬声器/设备行为，新增字段默认不同步。
     ("clock", &["glass", "showSeconds", "format", "theme"]),
 ];
 
@@ -247,5 +248,17 @@ mod tests {
     fn unknown_key_is_never_synced() {
         assert_eq!(project_for_sync("someFutureSetting", &json!(1)), None);
         assert!(!is_synced_key("someFutureSetting"));
+    }
+
+    #[test]
+    fn clock_hourly_chime_stays_device_local() {
+        let value = json!({ "hourlyChime": true, "theme": "auto" });
+        let projected = project_for_sync("clock", &value).unwrap();
+        let object = projected.as_object().unwrap();
+        assert_eq!(object.get("theme").unwrap(), &json!("auto"));
+        assert!(
+            !object.contains_key("hourlyChime"),
+            "整点报时取决于本机扬声器，不应跨设备同步"
+        );
     }
 }

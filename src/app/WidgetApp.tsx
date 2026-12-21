@@ -63,6 +63,7 @@ import { applyThemePreference } from "../utils/theme";
 import {
   clampWidgetHeight,
   clampWidgetWidth,
+  WIDGET_DEFAULT_WIDTH,
   type WidgetSizeMode,
 } from "../services/widgetLayout";
 import {
@@ -162,7 +163,7 @@ export function WidgetApp() {
    * 尺寸模式。null = 尚未从设置读出，此时自动高度不介入 ——
    * 否则持久化的手动尺寸会在设置加载完成前被自动高度抢先改掉。
    * 不单独持久化：由「设置里有没有 h」派生（见 `widgetService.WidgetSettings`）。
-   * 单向 auto → manual，用户一旦定过尺寸就一直记住。
+   * 拖拽手柄把 auto 切到 manual；设置页清空 w/h 可切回 auto。
    */
   const [sizeMode, setSizeMode] = useState<WidgetSizeMode | null>(null);
   const sizeModeRef = useRef<WidgetSizeMode | null>(null);
@@ -266,7 +267,7 @@ export function WidgetApp() {
   /**
    * 用户按下 resize 热区：这一下就是「尺寸归我」的意思。
    * 之后 `onResized` 才会开始把 w/h 落盘，下次启动就按这个尺寸开窗。
-   * 单向切换，没有回到 auto 的入口。
+   * 回到 auto 的入口在设置页「恢复自适应高度」。
    */
   const handleResizeStart = useCallback(() => {
     if (sizeModeRef.current === "manual") return;
@@ -453,6 +454,48 @@ export function WidgetApp() {
         applyWidgetLock(anySettings.locked);
         if (isTauri()) {
           void getCurrentWindow().setResizable(!anySettings.locked);
+        }
+      }
+
+      // 设置页可以在便签运行中改宽度或恢复自适应高度：
+      // - h 从有值变 null → 立即切回 auto，让下方自动高度 effect 接管；
+      // - 宽度写入只调整当前窗口宽度，高度保持现状，随后由 auto/用户决定。
+      const nextMode: WidgetSizeMode | null =
+        anySettings.h === undefined
+          ? sizeModeRef.current
+          : anySettings.h === null
+            ? "auto"
+            : "manual";
+      if (anySettings.h !== undefined && nextMode !== sizeModeRef.current) {
+        sizeModeRef.current = nextMode;
+        setSizeMode(nextMode);
+      }
+      if (
+        isTauri() &&
+        (anySettings.w !== undefined || anySettings.h !== undefined)
+      ) {
+        const explicitWidth =
+          typeof anySettings.w === "number"
+            ? clampWidgetWidth(anySettings.w)
+            : null;
+        const targetWidth =
+          anySettings.w === null && nextMode === "auto"
+            ? WIDGET_DEFAULT_WIDTH
+            : explicitWidth;
+        if (targetWidth !== null) {
+          void (async () => {
+            try {
+              const win = getCurrentWindow();
+              const scale = await win.scaleFactor();
+              const size = await win.outerSize();
+              if (Math.abs(size.width / scale - targetWidth) < 1) return;
+              await win.setSize(
+                new LogicalSize(targetWidth, size.height / scale),
+              );
+            } catch {
+              // 窗口尚未就绪或正在关闭：下次设置广播再应用
+            }
+          })();
         }
       }
     });

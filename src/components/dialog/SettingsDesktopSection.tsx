@@ -10,6 +10,11 @@ import {
   patchClockSettings,
   setClockEnabled as setClockEnabledApi,
 } from "../../services/clockService";
+import { playClockChime } from "../../utils/clockChime";
+import {
+  WIDGET_DEFAULT_WIDTH,
+  WIDGET_MIN_WIDTH,
+} from "../../services/widgetLayout";
 import {
   FOCUS_MAX_MINUTES,
   FOCUS_MIN_MINUTES,
@@ -17,7 +22,14 @@ import {
 } from "../../stores/focusStore";
 import type { ToastKind } from "../../types/ui";
 import { isMobile } from "../../utils/platform";
+import { SegmentedControl } from "../common/SegmentedControl";
 import { ToggleSwitch } from "../common/ToggleSwitch";
+
+const WIDGET_WIDTH_PRESETS = [
+  { value: WIDGET_MIN_WIDTH, label: "240" },
+  { value: WIDGET_DEFAULT_WIDTH, label: "280" },
+  { value: 360, label: "360" },
+];
 
 /** 桌面专属（浏览器模式/移动端不渲染）：开机自启动 + 桌面小窗 + 桌面时钟。
  *
@@ -33,9 +45,12 @@ export function SettingsDesktopSection({
   const [launchAtStartup, setLaunchAtStartup] = useState(false);
   const [widgetEnabled, setWidgetEnabled] = useState(false);
   const [widgetDblEdit, setWidgetDblEdit] = useState(true);
+  const [widgetW, setWidgetW] = useState<number | null>(null);
+  const [widgetH, setWidgetH] = useState<number | null>(null);
   const [clockEnabled, setClockEnabled] = useState(false);
   const [clockAlwaysOnTop, setClockAlwaysOnTop] = useState(false);
   const [clockLocked, setClockLocked] = useState(false);
+  const [clockHourlyChime, setClockHourlyChime] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const durationSec = useFocusStore((state) => state.durationSec);
@@ -61,9 +76,12 @@ export function SettingsDesktopSection({
       setLaunchAtStartup(startupSetting?.value === "true");
       setWidgetEnabled(widgetSettings.enabled);
       setWidgetDblEdit(widgetSettings.noteDblEdit);
+      setWidgetW(widgetSettings.w);
+      setWidgetH(widgetSettings.h);
       setClockEnabled(clockSettings.enabled);
       setClockAlwaysOnTop(Boolean(clockSettings.alwaysOnTop));
       setClockLocked(Boolean(clockSettings.locked));
+      setClockHourlyChime(Boolean(clockSettings.hourlyChime));
     })().catch(() => undefined);
     return () => {
       cancelled = true;
@@ -120,6 +138,36 @@ export function SettingsDesktopSection({
     }
   }
 
+  async function handleWidgetRestoreAuto() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const updated = await patchWidgetSettings({ w: null, h: null });
+      setWidgetW(updated.w);
+      setWidgetH(updated.h);
+      onToast("便签已恢复自适应高度", "success");
+    } catch (error) {
+      onToast(`便签尺寸设置失败: ${String(error)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleWidgetWidthPreset(width: number) {
+    if (busy || width === (widgetW ?? WIDGET_DEFAULT_WIDTH)) return;
+    setBusy(true);
+    try {
+      const updated = await patchWidgetSettings({ w: width });
+      setWidgetW(updated.w);
+      setWidgetH(updated.h);
+      onToast(`便签宽度已设为 ${width}px`, "success");
+    } catch (error) {
+      onToast(`便签宽度设置失败: ${String(error)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleClockToggle(enabled: boolean) {
     if (busy) return;
     setBusy(true);
@@ -168,6 +216,27 @@ export function SettingsDesktopSection({
     }
   }
 
+  async function handleClockHourlyChimeToggle(next: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setClockHourlyChime(next);
+    try {
+      await patchClockSettings({ hourlyChime: next });
+    } catch (error) {
+      setClockHourlyChime(!next);
+      onToast(`时钟整点报时设置失败: ${String(error)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePreviewClockChime() {
+    const played = await playClockChime();
+    if (!played) {
+      onToast("无法播放试听，请检查系统声音设置", "error");
+    }
+  }
+
   function commitDuration() {
     if (durationDraft === null) return;
     // 专注进行中 focusStore 不接受时长变更（本轮时长冻结），给出反馈而不是静默丢弃。
@@ -189,6 +258,12 @@ export function SettingsDesktopSection({
     setDuration(next * 60);
     setDurationDraft(null);
   }
+
+  const widgetWidth = widgetW ?? WIDGET_DEFAULT_WIDTH;
+  const widgetSizeSummary =
+    widgetH === null
+      ? `自适应高度 · 宽 ${widgetWidth}px`
+      : `手动 · ${widgetWidth} × ${widgetH}px`;
 
   return (
     <section className="settings-section">
@@ -212,6 +287,36 @@ export function SettingsDesktopSection({
             label="桌面便签"
             disabled={busy}
             onChange={(next) => void handleWidgetToggle(next)}
+          />
+        </div>
+      </div>
+      <div className="settings-row is-sub">
+        <span className="settings-row-label">便签尺寸</span>
+        <div className="settings-row-control">
+          <span className="settings-row-value">{widgetSizeSummary}</span>
+          {widgetH !== null && (
+            <button
+              type="button"
+              className="settings-ghost-button"
+              disabled={busy}
+              onClick={() => void handleWidgetRestoreAuto()}
+            >
+              恢复自适应高度
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="settings-row is-sub">
+        <span className="settings-row-label">便签宽度</span>
+        <div className="settings-row-control">
+          <SegmentedControl
+            value={widgetWidth}
+            options={WIDGET_WIDTH_PRESETS.map((option) => ({
+              ...option,
+              disabled: busy,
+            }))}
+            onChange={(width) => void handleWidgetWidthPreset(width)}
+            ariaLabel="便签宽度（像素）"
           />
         </div>
       </div>
@@ -256,6 +361,24 @@ export function SettingsDesktopSection({
             label="锁定时钟位置"
             disabled={busy}
             onChange={(next) => void handleClockLockToggle(next)}
+          />
+        </div>
+      </div>
+      <div className="settings-row is-sub">
+        <span className="settings-row-label">整点报时</span>
+        <div className="settings-row-control">
+          <button
+            type="button"
+            className="settings-ghost-button"
+            onClick={() => void handlePreviewClockChime()}
+          >
+            试听
+          </button>
+          <ToggleSwitch
+            checked={clockHourlyChime}
+            label="整点报时"
+            disabled={busy}
+            onChange={(next) => void handleClockHourlyChimeToggle(next)}
           />
         </div>
       </div>
