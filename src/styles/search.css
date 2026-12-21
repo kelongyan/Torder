@@ -476,3 +476,50 @@
   color: var(--text-2);
   font-size: 12px;
 }
+
+.task-search-history {
+  border-top: 1px solid var(--stroke);
+  padding: 6px 6px 8px;
+}
+
+.task-search-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.task-search-history-head button {
+  min-height: var(--control-sm);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.task-search-history ul {
+  display: grid;
+  gap: 2px;
+}
+
+.task-search-history-item {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.task-search-history-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

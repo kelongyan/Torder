@@ -1,9 +1,21 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ChevronRight, Delete, Search, X } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronRight,
+  Delete,
+  History,
+  Search,
+  X,
+} from "lucide-react";
 import type { PresencePhase } from "../../hooks/usePresence";
 import type { Task, TaskFilter, TaskList } from "../../types/database";
 import { HighlightedText } from "../common/HighlightedText";
 import { searchAllTasks } from "./searchUtils";
+import {
+  clearSearchHistory,
+  readSearchHistory,
+  recordSearchHistory,
+} from "../../utils/searchHistory";
 
 export function TaskSearchDialog({
   tasks,
@@ -29,6 +41,7 @@ export function TaskSearchDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(initialQuery);
+  const [history, setHistory] = useState<string[]>(() => readSearchHistory());
   const term = query.trim();
   const results = useMemo(
     () => (term ? searchAllTasks(tasks, term, filter, showCompleted) : []),
@@ -51,6 +64,11 @@ export function TaskSearchDialog({
     dialogRef.current?.close();
     onClose();
     action();
+  }
+
+  /** B-06：只在「已提交」的搜索上记历史，逐字输入不落库。 */
+  function rememberSearch(value: string) {
+    setHistory(recordSearchHistory(value));
   }
 
   return (
@@ -77,7 +95,10 @@ export function TaskSearchDialog({
         className="task-search-card"
         onSubmit={(event) => {
           event.preventDefault();
-          if (results.length) closeAndRun(() => onShowAll(term));
+          if (results.length) {
+            rememberSearch(term);
+            closeAndRun(() => onShowAll(term));
+          }
         }}
       >
         <div className="task-search-field">
@@ -113,6 +134,43 @@ export function TaskSearchDialog({
           </button>
         </div>
 
+        {!term &&
+          (history.length > 0 ? (
+            <div className="task-search-history">
+              <div className="task-search-history-head">
+                <span>最近搜索</span>
+                <button
+                  type="button"
+                  onClick={() => setHistory(clearSearchHistory())}
+                  aria-label="清空搜索历史"
+                >
+                  清空
+                </button>
+              </div>
+              <ul aria-label="最近搜索">
+                {history.map((entry) => (
+                  <li key={entry}>
+                    <button
+                      type="button"
+                      className="task-search-history-item"
+                      onClick={() => {
+                        setQuery(entry);
+                        inputRef.current?.focus();
+                      }}
+                    >
+                      <History aria-hidden="true" />
+                      <span className="task-search-history-text">{entry}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="task-search-empty" role="status">
+              输入关键词，或用 l:清单 / tag:标签 / p:2 / due:今天 精确检索
+            </p>
+          ))}
+
         {term &&
           (results.length ? (
             <>
@@ -124,7 +182,10 @@ export function TaskSearchDialog({
                       <button
                         type="button"
                         className="task-search-result"
-                        onClick={() => closeAndRun(() => onOpenTask(task))}
+                        onClick={() => {
+                          rememberSearch(term);
+                          closeAndRun(() => onOpenTask(task));
+                        }}
                       >
                         <span className="task-search-result-title">
                           <HighlightedText text={task.title} query={term} />
