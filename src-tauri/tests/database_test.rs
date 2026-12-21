@@ -1618,6 +1618,235 @@ fn deletes_default_list_reassigns_members_and_rejects_last_list() -> RepositoryR
     Ok(())
 }
 
+#[test]
+fn managed_image_attachment_previews_end_to_end() -> RepositoryResult<()> {
+    use base64::Engine as _;
+
+    /// 1x1 透明 PNG。
+    const PNG_1X1: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    let data_dir = attachment_test_data_dir("preview");
+    std::fs::create_dir_all(&data_dir)?;
+    let database_path = data_dir.join("torder.sqlite");
+    let database = Database::initialize(database_path.clone())?;
+    let task = TaskRepository::new(&database).create(task_input(
+        "预览任务",
+        1,
+        None,
+        Some("work"),
+        0,
+    ))?;
+
+    let repository = AttachmentRepository::new(&database);
+    let png_source = data_dir.join("tiny.png");
+    std::fs::write(&png_source, PNG_1X1)?;
+    let image = repository.create_managed(
+        &data_dir,
+        torder_lib::models::CreateAttachmentInput {
+            task_id: task.id.clone(),
+            source_path: png_source.display().to_string(),
+            display_name: None,
+        },
+    )?;
+    assert_eq!(image.kind, "managed");
+    assert_eq!(image.mime_type.as_deref(), Some("image/png"));
+
+    // 托管副本落盘时扩展名被剥离（<blob_id>.bin），预览必须靠 DB 里的 mime，
+    // 而不是路径后缀——这条断言就是防回退到"按文件名猜类型"。
+    let stored_path = repository.resolve_local_path(&data_dir, &image.id)?;
+    assert!(stored_path.to_string_lossy().ends_with(".bin"));
+    let data_url = torder_lib::attachment_preview::build_data_url(
+        &stored_path,
+        image.mime_type.as_deref().expect("image mime"),
+        torder_lib::attachment_preview::MAX_PREVIEW_BYTES,
+    )
+    .expect("image preview");
+    assert!(data_url.starts_with("data:image/png;base64,"));
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(data_url.trim_start_matches("data:image/png;base64,"))
+        .expect("decode preview");
+    assert_eq!(decoded, PNG_1X1);
+
+    // 非图片附件：命令层会拒绝，纯函数同样拒绝。
+    let pdf_source = data_dir.join("tiny.pdf");
+    std::fs::write(&pdf_source, b"%PDF-1.4")?;
+    let pdf = repository.create_managed(
+        &data_dir,
+        torder_lib::models::CreateAttachmentInput {
+            task_id: task.id.clone(),
+            source_path: pdf_source.display().to_string(),
+            display_name: None,
+        },
+    )?;
+    assert_eq!(pdf.mime_type.as_deref(), Some("application/pdf"));
+    let pdf_path = repository.resolve_local_path(&data_dir, &pdf.id)?;
+    let error = torder_lib::attachment_preview::build_data_url(
+        &pdf_path,
+        pdf.mime_type.as_deref().expect("pdf mime"),
+        torder_lib::attachment_preview::MAX_PREVIEW_BYTES,
+    )
+    .expect_err("pdf must be rejected");
+    assert!(error.contains("暂不支持"), "unexpected error: {error}");
+
+    drop(database);
+    cleanup_database_files(&database_path);
+    cleanup_dir(&data_dir);
+    Ok(())
+}
+
+#[test]
+fn list_reorder_persists_sort_order_and_listing_order() -> RepositoryResult<()> {
+    let database_path =
+        std::env::temp_dir().join(format!("torder-list-order-{}.sqlite", Uuid::new_v4()));
+    let database = Database::initialize(database_path.clone())?;
+    let repository = ListRepository::new(&database);
+
+    // 用与种子清单（0/1/2）不冲突的序号，创建三个自定义清单。
+    let first = repository.create(torder_lib::models::CreateListInput {
+        name: "甲清单".to_owned(),
+        color: None,
+        sort_order: Some(10),
+    })?;
+    let second = repository.create(torder_lib::models::CreateListInput {
+        name: "乙清单".to_owned(),
+        color: None,
+        sort_order: Some(20),
+    })?;
+    let third = repository.create(torder_lib::models::CreateListInput {
+        name: "丙清单".to_owned(),
+        color: None,
+        sort_order: Some(30),
+    })?;
+
+    // 模拟侧栏拖拽：把「丙」拖到最前，逐条写 sort_order（值可任意，顺序为准）。
+    for (list, sort_order) in [(&third, 10), (&second, 20), (&first, 30)] {
+        repository.update(torder_lib::models::UpdateListInput {
+            id: list.id.clone(),
+            name: list.name.clone(),
+            color: list.color.clone(),
+            sort_order,
+        })?;
+    }
+
+    let listed = repository.list()?;
+    let ours: Vec<(&str, i64)> = listed
+        .iter()
+        .filter(|list| [&first.id, &second.id, &third.id].contains(&&list.id))
+        .map(|list| (list.id.as_str(), list.sort_order))
+        .collect();
+    assert_eq!(
+        ours,
+        vec![
+            (third.id.as_str(), 10),
+            (second.id.as_str(), 20),
+            (first.id.as_str(), 30),
+        ]
+    );
+
+    drop(database);
+    cleanup_database_files(&database_path);
+    Ok(())
+}
+
+#[test]
+fn archived_status_round_trips_and_records_sync_payload() -> RepositoryResult<()> {
+    let database_path =
+        std::env::temp_dir().join(format!("torder-archived-{}.sqlite", Uuid::new_v4()));
+    let database = Database::initialize(database_path.clone())?;
+    let repository = TaskRepository::new(&database);
+    let task = repository.create(task_input("待归档的任务", 1, None, Some("work"), 0))?;
+
+    let archived = repository.update(UpdateTaskInput {
+        id: task.id.clone(),
+        title: task.title.clone(),
+        note: task.note.clone(),
+        status: "archived".to_owned(),
+        priority: task.priority,
+        list_id: task.list_id.clone(),
+        scheduled_date: task.scheduled_date.clone(),
+        due_at: task.due_at.clone(),
+        sort_order: task.sort_order,
+        remind_before: task.remind_before,
+        repeat_rule: task.repeat_rule.clone(),
+        subtasks: task.subtasks.clone(),
+        tags: task.tags.clone(),
+    })?;
+    assert_eq!(archived.status, "archived");
+    assert!(archived.completed_at.is_none());
+
+    // 视图口径：归档视图命中；常规「全部」排除；store 全量加载口径包含。
+    let archived_view = repository.query(TaskQueryInput {
+        scope_kind: "view".to_owned(),
+        scope_value: "archived".to_owned(),
+        query: None,
+        show_completed: false,
+        include_archived: None,
+    })?;
+    assert_eq!(archived_view.len(), 1);
+    assert_eq!(archived_view[0].id, task.id);
+    let all_view = repository.query(TaskQueryInput {
+        scope_kind: "view".to_owned(),
+        scope_value: "all".to_owned(),
+        query: None,
+        show_completed: true,
+        include_archived: None,
+    })?;
+    assert!(all_view.iter().all(|row| row.id != task.id));
+    let load_view = repository.query(TaskQueryInput {
+        scope_kind: "view".to_owned(),
+        scope_value: "all".to_owned(),
+        query: None,
+        show_completed: true,
+        include_archived: Some(true),
+    })?;
+    assert!(load_view.iter().any(|row| row.id == task.id));
+
+    // 同步载荷带 archived 状态（远端应用靠 validate.rs 的同一枚举放行）。
+    let connection = database.connect()?;
+    let payload_json: String = connection.query_row(
+        "SELECT payload_json FROM sync_changes WHERE entity = 'task' AND object_id = ?1 ORDER BY revision DESC LIMIT 1",
+        rusqlite::params![task.id],
+        |row| row.get(0),
+    )?;
+    let payload: serde_json::Value = serde_json::from_str(&payload_json)?;
+    assert_eq!(payload["status"], "archived");
+    drop(connection);
+
+    // 恢复回 todo 后再记录一条 upsert。
+    let restored = repository.update(UpdateTaskInput {
+        id: archived.id.clone(),
+        title: archived.title.clone(),
+        note: archived.note.clone(),
+        status: "todo".to_owned(),
+        priority: archived.priority,
+        list_id: archived.list_id.clone(),
+        scheduled_date: archived.scheduled_date.clone(),
+        due_at: archived.due_at.clone(),
+        sort_order: archived.sort_order,
+        remind_before: archived.remind_before,
+        repeat_rule: archived.repeat_rule.clone(),
+        subtasks: archived.subtasks.clone(),
+        tags: archived.tags.clone(),
+    })?;
+    assert_eq!(restored.status, "todo");
+    let changes: i64 = database.connect()?.query_row(
+        "SELECT COUNT(*) FROM sync_changes WHERE entity = 'task' AND object_id = ?1",
+        rusqlite::params![restored.id],
+        |row| row.get(0),
+    )?;
+    assert_eq!(changes, 3);
+
+    drop(database);
+    cleanup_database_files(&database_path);
+    Ok(())
+}
+
 fn query_input(
     scope_kind: &str,
     scope_value: &str,

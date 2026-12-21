@@ -1,6 +1,6 @@
 #[cfg(target_os = "windows")]
 mod acrylic;
-mod attachment_preview;
+pub mod attachment_preview;
 pub mod backup;
 pub mod commands;
 pub mod db;
