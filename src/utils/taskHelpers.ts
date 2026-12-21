@@ -357,7 +357,8 @@ const weekdayNumber: Record<string, number> = {
 
 /**
  * 自然语言快速添加解析：`#清单` `!高|!中|!低` `今天/明天/后天/周X/下周X`
- * `到周X`（截止词，跨天任务）`从X到Y` / `X开始`（显式起点）`HH:MM`。
+ * `下下周X` / `X号` / `X月X号` `到X`（截止词，跨天任务）
+ * `从X到Y` / `X开始`（显式起点）`HH:MM`。
  * 其余文本拼成标题；未识别的 token 一律保留，不打断输入。
  * 日期词与截止词占同一个槽位，先出现者生效（`到X` / `从X到Y` 生效时置
  * dueIsDeadline）。中文逗号/顿号/分号与空白都作分隔符便于口语式断句，
@@ -365,6 +366,20 @@ const weekdayNumber: Record<string, number> = {
  * 空白归一为单个空格）——`买牛奶，鸡蛋` 的逗号不会丢，`周报，今天开始`
  * 里被语法吃掉那半边的逗号才随 token 一起丢弃。
  */
+/**
+ * B-03 速记日期词（不含「从/到/开始」语法前缀）：
+ * 今天/明天/后天、周X/下周X/下下周X、X号/X日、X月X号。
+ * 月限定 1-12、日限定 1-31，越界写法（如 13月40号）不匹配、原样留在标题。
+ */
+const QUICK_ADD_DATE_WORD =
+  "(?:今天|明天|后天|(?:下?下?周|星期)周?[一二三四五六日天]|(?:1[0-2]|0?[1-9])月(?:3[01]|[12]\\d|0?[1-9])[号日]|(?:3[01]|[12]\\d|0?[1-9])[号日])";
+const QUICK_ADD_SPAN_PATTERN = new RegExp(
+  `^从(${QUICK_ADD_DATE_WORD})到(${QUICK_ADD_DATE_WORD})$`,
+);
+const QUICK_ADD_START_PATTERN = new RegExp(`^(${QUICK_ADD_DATE_WORD})开始$`);
+const QUICK_ADD_DEADLINE_PATTERN = new RegExp(`^到(${QUICK_ADD_DATE_WORD})$`);
+const QUICK_ADD_DATE_PATTERN = new RegExp(`^${QUICK_ADD_DATE_WORD}$`);
+
 export function parseQuickAddText(
   text: string,
   lists: TaskList[],
@@ -417,9 +432,7 @@ export function parseQuickAddText(
       }
     }
     // 「从X到Y」：一个 token 同时给出起点与截止，是最贴近口语的跨天写法
-    const spanMatch = token.match(
-      /^从(今天|明天|后天|(?:下?周|星期)[一二三四五六日天])到(今天|明天|后天|(?:下?周|星期)[一二三四五六日天])$/,
-    );
+    const spanMatch = token.match(QUICK_ADD_SPAN_PATTERN);
     if (spanMatch) {
       // 已有日期槽位时让位（首个日期词生效），但 token 仍然吞掉不进标题
       if (!dateToken && startDateKey === null) {
@@ -430,21 +443,16 @@ export function parseQuickAddText(
       continue;
     }
     // 「X开始」只声明起点，不改变截止语义
-    const startMatch = token.match(
-      /^(今天|明天|后天|(?:下?周|星期)[一二三四五六日天])开始$/,
-    );
+    const startMatch = token.match(QUICK_ADD_START_PATTERN);
     if (startMatch) {
       startDateKey ??= resolveQuickAddStartDate(startMatch[1]);
       continue;
     }
-    if (
-      /^(今天|明天|后天)$/.test(token) ||
-      /^(下?周|星期)[一二三四五六日天]$/.test(token)
-    ) {
+    if (QUICK_ADD_DATE_PATTERN.test(token)) {
       dateToken ??= token;
       continue;
     }
-    if (/^到(今天|明天|后天|(下?周|星期)[一二三四五六日天])$/.test(token)) {
+    if (QUICK_ADD_DEADLINE_PATTERN.test(token)) {
       // 「到X」截止词：吞掉不进标题；已有日期词时让位（首个日期词生效）
       const word = token.slice(1);
       if (!dateToken) {
@@ -505,18 +513,64 @@ function resolveQuickAddDate(dateToken: string): Date {
     date.setDate(date.getDate() + 1);
   } else if (dateToken === "后天") {
     date.setDate(date.getDate() + 2);
+  } else if (/^(?:1[0-2]|0?[1-9])月(?:3[01]|[12]\d|0?[1-9])[号日]$/.test(dateToken)) {
+    // 「X月X号」：按「下一个不早于今天的那一天」理解，今年已过顺延到明年；
+    // 当月不存在该日时收紧到月末（2月30号 → 2月末）。
+    const match = dateToken.match(/^(\d{1,2})月(\d{1,2})[号日]$/)!;
+    const month = Number(match[1]) - 1;
+    const day = Number(match[2]);
+    const year = today.getFullYear();
+    const target = new Date(
+      year,
+      month,
+      clampDayOfMonth(year, month, day),
+    );
+    if (target.getTime() < startOfLocalDay(today).getTime()) {
+      const nextYear = year + 1;
+      target.setFullYear(nextYear, month, clampDayOfMonth(nextYear, month, day));
+    }
+    date.setTime(target.getTime());
+  } else if (/^(?:3[01]|[12]\d|0?[1-9])[号日]$/.test(dateToken)) {
+    // 「X号」：当月已过顺延到下个月；当月不存在该日时收紧到月末。
+    const day = Number(dateToken.replace(/[号日]$/, ""));
+    const year = today.getFullYear();
+    const month = today.getMonth();
+    let target = new Date(year, month, clampDayOfMonth(year, month, day));
+    if (target.getTime() < startOfLocalDay(today).getTime()) {
+      const nextMonth = month + 1;
+      const nextYear = year + Math.floor(nextMonth / 12);
+      const normalizedMonth = nextMonth % 12;
+      target = new Date(
+        nextYear,
+        normalizedMonth,
+        clampDayOfMonth(nextYear, normalizedMonth, day),
+      );
+    }
+    date.setTime(target.getTime());
   } else {
-    const match = dateToken.match(/^(下?周|星期)([一二三四五六日天])$/);
+    const match = dateToken.match(
+      /^(下下周|下周|周|星期)周?([一二三四五六日天])$/,
+    );
     if (match) {
       const target = weekdayNumber[match[2]];
-      const isNextWeek = match[1] === "下周";
+      const weeks = match[1] === "下下周" ? 2 : match[1] === "下周" ? 1 : 0;
       let diff = target - (today.getDay() || 7);
-      if (isNextWeek) diff += 7;
-      else if (diff <= 0) diff += 7;
+      diff += weeks * 7;
+      if (weeks === 0 && diff <= 0) diff += 7;
       date.setDate(today.getDate() + diff);
     }
   }
   return date;
+}
+
+/** 目标月份不存在该日时收紧到当月最后一天（如 2月30号 → 2月末）。 */
+function clampDayOfMonth(year: number, month: number, day: number): number {
+  return Math.min(day, new Date(year, month + 1, 0).getDate());
+}
+
+/** 当天的本地零点（比较「是否已过」时忽略时刻）。 */
+function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
 /** 显式起点日期词 → YYYY-MM-DD（scheduledDate 只需要日期键，不含时刻）。 */

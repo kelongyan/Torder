@@ -146,6 +146,71 @@ describe("parseQuickAddText · 普通日期词回归", () => {
   });
 });
 
+describe("parseQuickAddText · 月日写法与下下周（B-03）", () => {
+  it("20号：当月未过取本月，默认 9:00", () => {
+    const parsed = parseQuickAddText("20号 交周报", lists);
+    expect(parsed.title).toBe("交周报");
+    expect(parsed.dueAt).toBe(new Date(2026, 8, 20, 9, 0).toISOString());
+  });
+
+  it("8号（今天）：保留今天，9:00 已过顺延 23:59", () => {
+    const parsed = parseQuickAddText("8号 收尾", lists);
+    expect(parsed.dueAt).toBe(new Date(2026, 8, 8, 23, 59).toISOString());
+  });
+
+  it("1号：当月已过顺延到下个月", () => {
+    const parsed = parseQuickAddText("1号 缴费", lists);
+    expect(parsed.dueAt).toBe(new Date(2026, 9, 1, 9, 0).toISOString());
+  });
+
+  it("11月20号：今年未过取今年", () => {
+    const parsed = parseQuickAddText("11月20号 生日", lists);
+    expect(parsed.dueAt).toBe(new Date(2026, 10, 20, 9, 0).toISOString());
+  });
+
+  it("9月1号：今年已过顺延到明年", () => {
+    const parsed = parseQuickAddText("9月1号 开学", lists);
+    expect(parsed.dueAt).toBe(new Date(2027, 8, 1, 9, 0).toISOString());
+  });
+
+  it("2月30号：不存在的日期收紧到月末", () => {
+    const parsed = parseQuickAddText("2月30号 边界", lists);
+    expect(parsed.dueAt).toBe(new Date(2027, 1, 28, 9, 0).toISOString());
+  });
+
+  it("下下周五：按两周后的周五解析", () => {
+    const parsed = parseQuickAddText("下下周五 复盘", lists);
+    expect(parsed.dueAt).toBe(new Date(2026, 8, 25, 9, 0).toISOString());
+  });
+
+  it("从10号到20号：起点 + 截止词一起解析", () => {
+    const parsed = parseQuickAddText("从10号到20号 冲刺", lists);
+    expect(parsed.title).toBe("冲刺");
+    expect(parsed.dueIsDeadline).toBe(true);
+    expect(parsed.startDateKey).toBe("2026-09-10");
+    expect(parsed.dueAt).toBe(new Date(2026, 8, 20, 9, 0).toISOString());
+  });
+
+  it("到下下周周一：带截止标记", () => {
+    const parsed = parseQuickAddText("到下下周周一 交付", lists);
+    expect(parsed.title).toBe("交付");
+    expect(parsed.dueIsDeadline).toBe(true);
+    expect(parsed.dueAt).toBe(new Date(2026, 8, 21, 9, 0).toISOString());
+  });
+
+  it("月日词可搭配时刻", () => {
+    const parsed = parseQuickAddText("20号 15:30 面试", lists);
+    expect(parsed.title).toBe("面试");
+    expect(parsed.dueAt).toBe(new Date(2026, 8, 20, 15, 30).toISOString());
+  });
+
+  it("非法写法不识别，原样保留在标题", () => {
+    const parsed = parseQuickAddText("13月40号 归档", lists);
+    expect(parsed.title).toBe("13月40号 归档");
+    expect(parsed.dueAt).toBeNull();
+  });
+});
+
 describe("resolveCreateTaskInput · 新建默认值", () => {
   const defaults = {
     defaultPriority: 2 as const,
