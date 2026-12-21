@@ -600,6 +600,107 @@ fn remote_task_payload_preserves_reminded_at() {
 }
 
 #[test]
+fn applies_remote_archived_task_status_round_trip() {
+    use crate::db::task_repository::TaskRepository;
+    use crate::models::TaskQueryInput;
+
+    let path = std::env::temp_dir().join(format!(
+        "torder-sync-archived-{}.sqlite",
+        uuid::Uuid::new_v4()
+    ));
+    let database = Database::initialize(path.clone()).unwrap();
+    let mut connection = database.connect().unwrap();
+
+    // 远端一条完整新建：status=archived 必须被 validate 放行并落库。
+    let batch = ChangeBatch {
+        protocol: PROTOCOL,
+        sequence: 1,
+        device_id: "remote-device".to_owned(),
+        created_at: "2026-12-21T06:00:00.000Z".to_owned(),
+        operations: vec![operation(
+            "create-archived",
+            "task",
+            "remote-archived",
+            json!({
+                "id": "remote-archived",
+                "title": "远端归档任务",
+                "status": "archived",
+                "priority": 1,
+                "listId": "work",
+                "sortOrder": 0,
+                "deletedAt": null
+            }),
+        )],
+    };
+    apply_batch(&mut connection, &batch).unwrap();
+    let status: String = connection
+        .query_row(
+            "SELECT status FROM tasks WHERE id = 'remote-archived'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "archived");
+
+    // 归档视图口径立即跟随远端状态：命中这条任务。
+    let repository = TaskRepository::new(&database);
+    let archived_view = repository
+        .query(TaskQueryInput {
+            scope_kind: "view".to_owned(),
+            scope_value: "archived".to_owned(),
+            query: None,
+            show_completed: false,
+            include_archived: None,
+        })
+        .unwrap();
+    assert_eq!(archived_view.len(), 1);
+    assert_eq!(archived_view[0].id, "remote-archived");
+
+    // 同一对象再来一条增量：远端把它恢复回 todo（部分载荷依赖本地基线）。
+    let restore_batch = ChangeBatch {
+        protocol: PROTOCOL,
+        sequence: 2,
+        device_id: "remote-device".to_owned(),
+        created_at: "2026-12-21T06:05:00.000Z".to_owned(),
+        operations: vec![ChangeOperation {
+            id: "restore".to_owned(),
+            entity: "task".to_owned(),
+            object_id: "remote-archived".to_owned(),
+            operation: "upsert".to_owned(),
+            base_revision: 1,
+            revision: 2,
+            changed_at: "2026-12-21T06:05:00.000Z".to_owned(),
+            payload: json!({ "id": "remote-archived", "status": "todo" }),
+        }],
+    };
+    apply_batch(&mut connection, &restore_batch).unwrap();
+    let status: String = connection
+        .query_row(
+            "SELECT status FROM tasks WHERE id = 'remote-archived'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(status, "todo");
+
+    // 恢复回 todo 后，归档视图不再命中。
+    let archived_view = repository
+        .query(TaskQueryInput {
+            scope_kind: "view".to_owned(),
+            scope_value: "archived".to_owned(),
+            query: None,
+            show_completed: false,
+            include_archived: None,
+        })
+        .unwrap();
+    assert!(archived_view.is_empty());
+
+    drop(connection);
+    drop(database);
+    cleanup_database(&path);
+}
+
+#[test]
 fn rejects_partial_remote_payload_without_local_base() {
     let path = std::env::temp_dir().join(format!(
         "torder-sync-partial-missing-base-{}.sqlite",
