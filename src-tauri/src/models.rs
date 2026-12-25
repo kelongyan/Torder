@@ -245,6 +245,14 @@ pub struct AttachmentDiagnostics {
     pub missing: i64,
 }
 
+/// C-03：手动孤儿清理结果。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentOrphanCleanupResult {
+    pub blobs_removed: i64,
+    pub bytes_removed: i64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskQueryInput {

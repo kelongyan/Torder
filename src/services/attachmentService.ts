@@ -1,6 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   Attachment,
+  AttachmentDiagnostics,
+  AttachmentOrphanCleanupResult,
   AttachmentPreview,
   AttachmentTransferStatus,
   CreateAttachmentInput,
@@ -12,6 +14,7 @@ import {
   addBrowserWebLinkAttachment,
   countBrowserTaskAttachments,
   deleteBrowserAttachment,
+  getBrowserAttachmentDiagnostics,
   getBrowserAttachmentTransferStatus,
   getBrowserAttachmentPreview,
   listBrowserTaskAttachments,
@@ -98,4 +101,22 @@ export function readAttachmentPreview(id: string): Promise<AttachmentPreview> {
     }
   }
   return invoke<AttachmentPreview>("read_attachment_preview", { id });
+}
+
+/** C-03：附件诊断计数（数据页维护行展示）。 */
+export function getAttachmentDiagnostics(): Promise<AttachmentDiagnostics> {
+  if (!isTauri()) {
+    return Promise.resolve(getBrowserAttachmentDiagnostics());
+  }
+  return invoke<AttachmentDiagnostics>("get_attachment_diagnostics");
+}
+
+/** C-03：手动清理孤儿附件 blob（不可逆，调用方需先经确认框）。 */
+export function cleanupOrphanAttachmentBlobs(): Promise<AttachmentOrphanCleanupResult> {
+  if (!isTauri()) {
+    return Promise.resolve({ blobsRemoved: 0, bytesRemoved: 0 });
+  }
+  return invoke<AttachmentOrphanCleanupResult>(
+    "cleanup_orphan_attachment_blobs",
+  );
 }

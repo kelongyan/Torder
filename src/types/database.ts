@@ -199,6 +199,24 @@ export interface AttachmentTransferStatus {
   missing: number;
 }
 
+/** C-03 附件诊断计数（与 Rust `AttachmentDiagnostics` 对齐）。 */
+export interface AttachmentDiagnostics {
+  managedCount: number;
+  managedBytes: number;
+  orphanCount: number;
+  orphanBytes: number;
+  pendingUpload: number;
+  pendingDownload: number;
+  failed: number;
+  missing: number;
+}
+
+/** C-03 手动孤儿清理结果。 */
+export interface AttachmentOrphanCleanupResult {
+  blobsRemoved: number;
+  bytesRemoved: number;
+}
+
 /** 本地数据库状态（与 Rust `DatabaseStatus` 对齐）。 */
 export interface DatabaseStatus {
   databasePath: string;

@@ -21,6 +21,41 @@ pub const ATTACHMENTS_DIR_NAME: &str = "attachments";
 pub const MAX_ATTACHMENT_FILE_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_TASK_ATTACHMENTS: i64 = 50;
 
+/// C-03 可配置上限的 clamp 边界（设置键为设备私有 raw KV，缺省回退常量）。
+pub const ATTACHMENT_MAX_FILE_BYTES_FLOOR: u64 = 1024 * 1024;
+pub const ATTACHMENT_MAX_FILE_BYTES_CEIL: u64 = 1024 * 1024 * 1024;
+pub const ATTACHMENT_MAX_PER_TASK_FLOOR: i64 = 1;
+pub const ATTACHMENT_MAX_PER_TASK_CEIL: i64 = 500;
+
+/// 单文件上限：设置键 `attachmentMaxFileBytes`（JSON 数字），越界/非法回退默认 100MB。
+pub fn parse_max_file_bytes(value: Option<String>) -> u64 {
+    value
+        .as_deref()
+        .and_then(|value| serde_json::from_str::<u64>(value).ok())
+        .filter(|limit| *limit > 0)
+        .map(|limit| {
+            limit.clamp(
+                ATTACHMENT_MAX_FILE_BYTES_FLOOR,
+                ATTACHMENT_MAX_FILE_BYTES_CEIL,
+            )
+        })
+        .unwrap_or(MAX_ATTACHMENT_FILE_BYTES)
+}
+
+/// 单任务附件数上限：设置键 `attachmentMaxPerTask`（JSON 数字），越界/非法回退默认 50。
+pub fn parse_max_per_task(value: Option<String>) -> i64 {
+    value
+        .as_deref()
+        .and_then(|value| serde_json::from_str::<i64>(value).ok())
+        .map(|limit| {
+            limit.clamp(
+                ATTACHMENT_MAX_PER_TASK_FLOOR,
+                ATTACHMENT_MAX_PER_TASK_CEIL,
+            )
+        })
+        .unwrap_or(MAX_TASK_ATTACHMENTS)
+}
+
 #[derive(Debug, Clone)]
 pub struct AttachmentBlobTransfer {
     pub id: String,
@@ -48,7 +83,9 @@ impl<'database> AttachmentRepository<'database> {
         let task_id = validate_id(&input.task_id)?;
         let source = canonical_file(&input.source_path)?;
         let metadata = fs::metadata(&source)?;
-        if metadata.len() > MAX_ATTACHMENT_FILE_BYTES {
+        let max_file_bytes =
+            parse_max_file_bytes(read_setting(self.database, "attachmentMaxFileBytes"));
+        if metadata.len() > max_file_bytes {
             return Err(RepositoryError::Validation("attachment file is too large"));
         }
         let original_name = source
@@ -87,9 +124,13 @@ impl<'database> AttachmentRepository<'database> {
         // 文件先落盘、事务后校验：校验失败时事务回滚，但磁盘文件不会自己消失，
         // 而它又没有对应的 attachment_blobs 行，孤儿清理（按行查询）永远扫不到它。
         // 这类“无主文件”会一直堆在 attachments/blobs 下，所以失败路径必须显式删掉。
-        if let Err(error) = ensure_task_exists(&transaction, &task_id)
-            .and_then(|()| ensure_attachment_capacity(&transaction, &task_id))
-        {
+        if let Err(error) = ensure_task_exists(&transaction, &task_id).and_then(|()| {
+            ensure_attachment_capacity(
+                &transaction,
+                &task_id,
+                parse_max_per_task(read_setting(self.database, "attachmentMaxPerTask")),
+            )
+        }) {
             drop(transaction);
             let _ = fs::remove_file(&target);
             return Err(error);
@@ -143,7 +184,11 @@ impl<'database> AttachmentRepository<'database> {
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction()?;
         ensure_task_exists(&transaction, &task_id)?;
-        ensure_attachment_capacity(&transaction, &task_id)?;
+        ensure_attachment_capacity(
+            &transaction,
+            &task_id,
+            parse_max_per_task(read_setting(self.database, "attachmentMaxPerTask")),
+        )?;
         transaction.execute(
             r#"
             INSERT INTO task_attachments (
@@ -175,7 +220,11 @@ impl<'database> AttachmentRepository<'database> {
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction()?;
         ensure_task_exists(&transaction, &task_id)?;
-        ensure_attachment_capacity(&transaction, &task_id)?;
+        ensure_attachment_capacity(
+            &transaction,
+            &task_id,
+            parse_max_per_task(read_setting(self.database, "attachmentMaxPerTask")),
+        )?;
         transaction.execute(
             r#"
             INSERT INTO task_attachments (
@@ -670,16 +719,33 @@ fn ensure_task_exists(
     Ok(())
 }
 
+/// 设备私有 raw 设置读取（C-03 附件上限等）：缺键/读失败统一回退 None。
+fn read_setting(database: &Database, key: &str) -> Option<String> {
+    database
+        .connect()
+        .ok()
+        .and_then(|connection| {
+            connection
+                .query_row(
+                    "SELECT value FROM settings WHERE key = ?1",
+                    params![key],
+                    |row| row.get::<_, String>(0),
+                )
+                .ok()
+        })
+}
+
 fn ensure_attachment_capacity(
     transaction: &rusqlite::Transaction<'_>,
     task_id: &str,
+    max_per_task: i64,
 ) -> RepositoryResult<()> {
     let count: i64 = transaction.query_row(
         "SELECT COUNT(*) FROM task_attachments WHERE task_id = ?1 AND deleted_at IS NULL",
         params![task_id],
         |row| row.get(0),
     )?;
-    if count >= MAX_TASK_ATTACHMENTS {
+    if count >= max_per_task {
         return Err(RepositoryError::Validation("too many task attachments"));
     }
     Ok(())
@@ -874,5 +940,36 @@ fn map_not_found<T>(
         Ok(value) => Ok(value),
         Err(rusqlite::Error::QueryReturnedNoRows) => Err(RepositoryError::NotFound(entity)),
         Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_max_file_bytes, parse_max_per_task, MAX_ATTACHMENT_FILE_BYTES};
+
+    #[test]
+    fn max_file_bytes_falls_back_to_default_and_clamps() {
+        assert_eq!(parse_max_file_bytes(None), MAX_ATTACHMENT_FILE_BYTES);
+        assert_eq!(parse_max_file_bytes(Some("not-json".to_owned())), MAX_ATTACHMENT_FILE_BYTES);
+        // 越界 clamp：低于 1MB 抬到下限，高于 1GB 压到上限。
+        assert_eq!(parse_max_file_bytes(Some("1024".to_owned())), 1024 * 1024);
+        assert_eq!(
+            parse_max_file_bytes(Some("999999999999".to_owned())),
+            1024 * 1024 * 1024
+        );
+        // 合法值原样生效（50MB）。
+        assert_eq!(
+            parse_max_file_bytes(Some((50 * 1024 * 1024).to_string())),
+            50 * 1024 * 1024
+        );
+    }
+
+    #[test]
+    fn max_per_task_falls_back_to_default_and_clamps() {
+        assert_eq!(parse_max_per_task(None), 50);
+        assert_eq!(parse_max_per_task(Some("null".to_owned())), 50);
+        assert_eq!(parse_max_per_task(Some("0".to_owned())), 1);
+        assert_eq!(parse_max_per_task(Some("99999".to_owned())), 500);
+        assert_eq!(parse_max_per_task(Some("100".to_owned())), 100);
     }
 }

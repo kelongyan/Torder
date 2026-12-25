@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Database, FileUp, History, RefreshCw } from "lucide-react";
+import { Database, FileUp, History, Paperclip, RefreshCw } from "lucide-react";
 import type {
+  AttachmentDiagnostics,
   CreateTaskInput,
   DatabaseStatus,
   RecurringRule,
@@ -18,6 +19,10 @@ import {
   type BackupImportPreview,
 } from "../../services/backupService";
 import { getDatabaseStatus } from "../../services/databaseService";
+import {
+  cleanupOrphanAttachmentBlobs,
+  getAttachmentDiagnostics,
+} from "../../services/attachmentService";
 import { toLocalDateKey } from "../../utils/taskDates";
 import { SettingsBackupSection } from "./SettingsBackupSection";
 import { SettingsDataRow } from "./SettingsDataRow";
@@ -76,6 +81,51 @@ export function SettingsDataSection({
       cancelled = true;
     };
   }, []);
+
+  // C-03：附件维护（诊断计数 + 孤儿清理）。加载失败降级为 null 文案。
+  const [attachmentDiagnostics, setAttachmentDiagnostics] =
+    useState<AttachmentDiagnostics | null>(null);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+
+  const refreshAttachmentDiagnostics = useCallback(() => {
+    void getAttachmentDiagnostics()
+      .then((diagnostics) => setAttachmentDiagnostics(diagnostics))
+      .catch(() => setAttachmentDiagnostics(null));
+  }, []);
+
+  useEffect(() => {
+    refreshAttachmentDiagnostics();
+  }, [refreshAttachmentDiagnostics]);
+
+  const handleCleanupOrphans = useCallback(async () => {
+    if (attachmentBusy) return;
+    const orphans = attachmentDiagnostics?.orphanCount ?? 0;
+    const bytes = attachmentDiagnostics?.orphanBytes ?? 0;
+    const confirmMessage =
+      orphans > 0
+        ? `将删除 ${orphans} 个无引用的附件文件（${formatBytes(bytes)}），删除后无法恢复。继续吗？`
+        : "没有可清理的孤儿附件。";
+    if (orphans === 0) {
+      onToast("没有可清理的孤儿附件", "info");
+      return;
+    }
+    if (!window.confirm(confirmMessage)) return;
+    setAttachmentBusy(true);
+    try {
+      const result = await cleanupOrphanAttachmentBlobs();
+      onToast(
+        result.blobsRemoved > 0
+          ? `已清理 ${result.blobsRemoved} 个孤儿附件（${formatBytes(result.bytesRemoved)}）`
+          : "没有可清理的孤儿附件",
+        "success",
+      );
+    } catch (error) {
+      onToast(`清理失败：${String(error)}`, "error");
+    } finally {
+      setAttachmentBusy(false);
+      refreshAttachmentDiagnostics();
+    }
+  }, [attachmentBusy, attachmentDiagnostics, onToast, refreshAttachmentDiagnostics]);
 
   const loadBackupOptions = useCallback(
     (showToast = false) => {
@@ -408,6 +458,29 @@ export function SettingsDataSection({
               : "—"}
           </span>
         </SettingsDataRow>
+        <SettingsDataRow icon={Paperclip} label="附件维护">
+          <span className="settings-row-value">
+            {attachmentDiagnostics
+              ? `${
+                  attachmentDiagnostics.orphanCount > 0
+                    ? `${attachmentDiagnostics.orphanCount} 个孤儿 · ${formatBytes(attachmentDiagnostics.orphanBytes)}`
+                    : "无孤儿附件"
+                } · 托管 ${attachmentDiagnostics.managedCount} 个（${formatBytes(
+                  attachmentDiagnostics.managedBytes,
+                )}）`
+              : "浏览器预览模式不提供附件诊断"}
+          </span>
+          {attachmentDiagnostics && (
+            <button
+              type="button"
+              className="settings-data-button"
+              disabled={attachmentBusy || attachmentDiagnostics.orphanCount === 0}
+              onClick={() => void handleCleanupOrphans()}
+            >
+              清理孤儿附件
+            </button>
+          )}
+        </SettingsDataRow>
       </section>
     </>
   );
@@ -666,4 +739,11 @@ function parseNullableNumber(value: string | undefined): number | null {
 
 function isTaskStatus(value: string | undefined): value is Task["status"] {
   return value === "todo" || value === "done" || value === "archived";
+}
+
+/** C-03：字节数的人类可读格式（KB/MB，一位小数以内）。 */
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

@@ -248,6 +248,8 @@ pub fn run() {
             commands::attachment::open_attachment,
             commands::attachment::reveal_attachment,
             commands::attachment::get_attachment_transfer_status,
+            commands::attachment::get_attachment_diagnostics,
+            commands::attachment::cleanup_orphan_attachment_blobs,
     commands::attachment::read_attachment_preview,
             commands::task::create_task,
             commands::task::get_task,

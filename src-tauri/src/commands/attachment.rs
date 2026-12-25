@@ -6,8 +6,8 @@ use tauri_plugin_opener::OpenerExt;
 use crate::db::attachment_repository::AttachmentRepository;
 use crate::db::Database;
 use crate::models::{
-    Attachment, AttachmentPreview, AttachmentTransferStatus, CreateAttachmentInput,
-    CreateWebLinkAttachmentInput,
+    Attachment, AttachmentDiagnostics, AttachmentOrphanCleanupResult, AttachmentPreview,
+    AttachmentTransferStatus, CreateAttachmentInput, CreateWebLinkAttachmentInput,
 };
 use crate::attachment_preview;
 
@@ -121,6 +121,36 @@ pub fn get_attachment_transfer_status(
     AttachmentRepository::new(&database)
         .transfer_status()
         .map_err(|error| error.to_string())
+}
+
+/// C-03：附件诊断计数（托管体积 / 孤儿 / 待同步四态），数据页维护行展示。
+#[tauri::command]
+pub fn get_attachment_diagnostics(
+    database: State<'_, Database>,
+) -> Result<AttachmentDiagnostics, String> {
+    AttachmentRepository::new(&database)
+        .diagnostics()
+        .map_err(|error| error.to_string())
+}
+
+/// C-03：手动清理孤儿附件 blob（与同步清理同口径：无引用且超过 30 天）。
+/// 返回清理的 blob 数与字节数；删除文件不可逆，前端需先经确认框。
+#[tauri::command]
+pub fn cleanup_orphan_attachment_blobs(
+    app: AppHandle,
+    database: State<'_, Database>,
+) -> Result<AttachmentOrphanCleanupResult, String> {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    let (blobs_removed, bytes_removed) = AttachmentRepository::new(&database)
+        .cleanup_orphan_blobs(&data_dir, 30)
+        .map_err(|error| error.to_string())?;
+    Ok(AttachmentOrphanCleanupResult {
+        blobs_removed,
+        bytes_removed,
+    })
 }
 
 /// B-07：图片附件应用内预览。只返回 `data:` URL，不暴露本机路径；

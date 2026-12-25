@@ -1,5 +1,6 @@
 import type {
   Attachment,
+  AttachmentDiagnostics,
   AttachmentPreview,
   AttachmentTransferStatus,
   CreateAttachmentInput,
@@ -108,6 +109,19 @@ export function getBrowserAttachmentTransferStatus(): AttachmentTransferStatus {
     },
     { pendingUpload: 0, pendingDownload: 0, failed: 0, missing: 0 },
   );
+}
+
+/** C-03：浏览器 mock 无真实 blob 文件，孤儿恒为 0，计数按内存数据推。 */
+export function getBrowserAttachmentDiagnostics(): AttachmentDiagnostics {
+  const live = browserAttachments.filter((attachment) => !attachment.deletedAt);
+  const managed = live.filter((attachment) => attachment.kind === "managed");
+  return {
+    managedCount: managed.length,
+    managedBytes: managed.reduce((sum, attachment) => sum + (attachment.sizeBytes ?? 0), 0),
+    orphanCount: 0,
+    orphanBytes: 0,
+    ...getBrowserAttachmentTransferStatus(),
+  };
 }
 
 function baseAttachment(taskId: string, timestamp: string): Attachment {
