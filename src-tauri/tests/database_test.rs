@@ -1847,6 +1847,105 @@ fn archived_status_round_trips_and_records_sync_payload() -> RepositoryResult<()
     Ok(())
 }
 
+/// C-04：批量命令单事务受理，逐条结果回传，失败 id 不阻断整批。
+#[test]
+fn bulk_operations_apply_in_one_transaction_and_report_failed_ids() -> RepositoryResult<()> {
+    let database_path =
+        std::env::temp_dir().join(format!("torder-bulk-{}.sqlite", Uuid::new_v4()));
+    let database = Database::initialize(database_path.clone())?;
+    let repository = TaskRepository::new(&database);
+
+    let a = repository.create(task_input("批量甲", 2, None, Some("work"), 0))?;
+    let b = repository.create(task_input("批量乙", 1, None, Some("personal"), 1))?;
+    let ghost_id = format!("missing-{}", Uuid::new_v4());
+
+    // 批量完成：命中 2 条 + 不存在 id 进 failed_ids。
+    let completed = repository.bulk_set_completed(
+        vec![a.id.clone(), ghost_id.clone(), b.id.clone()],
+        true,
+    )?;
+    assert_eq!(
+        completed
+            .updated
+            .iter()
+            .map(|task| task.id.as_str())
+            .collect::<Vec<_>>(),
+        vec![a.id.as_str(), b.id.as_str()],
+        "updated 保持请求顺序"
+    );
+    assert!(completed.updated.iter().all(|task| task.status == "done"));
+    assert_eq!(completed.failed_ids, vec![ghost_id.clone()]);
+
+    // 批量软删除 → 批量恢复 → 批量永久删除。
+    let deleted = repository.bulk_soft_delete(vec![a.id.clone(), b.id.clone()])?;
+    assert_eq!(deleted.updated.len(), 2);
+    assert!(deleted.failed_ids.is_empty());
+    let restored = repository.bulk_restore(vec![a.id.clone(), ghost_id.clone()])?;
+    assert_eq!(
+        restored
+            .updated
+            .iter()
+            .map(|task| task.id.as_str())
+            .collect::<Vec<_>>(),
+        vec![a.id.as_str()]
+    );
+    assert_eq!(restored.failed_ids, vec![ghost_id.clone()]);
+    let purged = repository.mark_purged(vec![b.id.clone(), ghost_id.clone()])?;
+    assert_eq!(purged, 1);
+
+    // 批量更新：合法行生效，非法行（空标题）进 failed_ids。
+    let valid = UpdateTaskInput {
+        id: a.id.clone(),
+        title: "批量甲（已改）".to_owned(),
+        note: None,
+        status: "todo".to_owned(),
+        priority: 2,
+        list_id: "work".to_owned(),
+        scheduled_date: None,
+        due_at: None,
+        sort_order: 0,
+        remind_before: None,
+        repeat_rule: None,
+        subtasks: Vec::new(),
+        tags: Vec::new(),
+    };
+    let invalid = UpdateTaskInput {
+        id: b.id.clone(),
+        title: "   ".to_owned(),
+        ..valid.clone()
+    };
+    let updated = repository.bulk_update(vec![valid.clone(), invalid])?;
+    assert_eq!(
+        updated
+            .updated
+            .iter()
+            .map(|task| task.id.as_str())
+            .collect::<Vec<_>>(),
+        vec![a.id.as_str()]
+    );
+    assert_eq!(updated.updated[0].title, "批量甲（已改）");
+    assert_eq!(updated.failed_ids, vec![b.id.clone()]);
+
+    // 每条命中行都写了同步变更（record_change 与业务行同一事务）。
+    let changes: i64 = database.connect()?.query_row(
+        "SELECT COUNT(*) FROM sync_changes WHERE entity = 'task' AND object_id = ?1",
+        rusqlite::params![a.id],
+        |row| row.get(0),
+    )?;
+    assert!(
+        changes >= 4,
+        "创建 + 完成 + 软删 + 恢复 + 更新各一条，至少 4 条同步变更，实际 {changes}"
+    );
+
+    // 空入参直接返回空结果，不碰数据库。
+    let empty = repository.bulk_set_completed(Vec::new(), true)?;
+    assert!(empty.updated.is_empty() && empty.failed_ids.is_empty());
+
+    drop(database);
+    cleanup_database_files(&database_path);
+    Ok(())
+}
+
 fn query_input(
     scope_kind: &str,
     scope_value: &str,

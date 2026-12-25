@@ -3,7 +3,7 @@ use tauri::State;
 use crate::db::recurring_repository::RecurringRuleRepository;
 use crate::db::task_repository::TaskRepository;
 use crate::db::Database;
-use crate::models::{CreateTaskInput, Task, TaskQueryInput, UpdateTaskInput};
+use crate::models::{BulkTaskResult, CreateTaskInput, Task, TaskQueryInput, UpdateTaskInput};
 
 #[tauri::command]
 pub fn create_task(database: State<'_, Database>, input: CreateTaskInput) -> Result<Task, String> {
@@ -115,5 +115,58 @@ pub fn empty_trash(database: State<'_, Database>) -> Result<i64, String> {
 pub fn cleanup_trash(database: State<'_, Database>, retention_days: i64) -> Result<i64, String> {
     TaskRepository::new(&database)
         .cleanup_trash(retention_days)
+        .map_err(|error| error.to_string())
+}
+
+// ===== C-04 批量命令：单事务受理 id 数组，逐条结果回传 =====
+
+#[tauri::command]
+pub fn bulk_update_tasks(
+    database: State<'_, Database>,
+    inputs: Vec<UpdateTaskInput>,
+) -> Result<BulkTaskResult, String> {
+    TaskRepository::new(&database)
+        .bulk_update(inputs)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn bulk_set_tasks_completed(
+    database: State<'_, Database>,
+    ids: Vec<String>,
+    completed: bool,
+) -> Result<BulkTaskResult, String> {
+    TaskRepository::new(&database)
+        .bulk_set_completed(ids, completed)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn bulk_soft_delete_tasks(
+    database: State<'_, Database>,
+    ids: Vec<String>,
+) -> Result<BulkTaskResult, String> {
+    TaskRepository::new(&database)
+        .bulk_soft_delete(ids)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn bulk_restore_tasks(
+    database: State<'_, Database>,
+    ids: Vec<String>,
+) -> Result<BulkTaskResult, String> {
+    TaskRepository::new(&database)
+        .bulk_restore(ids)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn bulk_permanent_delete_tasks(
+    database: State<'_, Database>,
+    ids: Vec<String>,
+) -> Result<i64, String> {
+    TaskRepository::new(&database)
+        .mark_purged(ids)
         .map_err(|error| error.to_string())
 }

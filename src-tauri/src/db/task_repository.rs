@@ -7,7 +7,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::error::{RepositoryError, RepositoryResult};
-use crate::models::{CreateTaskInput, Task, TaskQueryInput, TaskSubtask, UpdateTaskInput};
+use crate::models::{BulkTaskResult, CreateTaskInput, Task, TaskQueryInput, TaskSubtask, UpdateTaskInput};
 
 use super::{sync_repository, Database};
 
@@ -310,36 +310,8 @@ impl<'database> TaskRepository<'database> {
         let tags_json = serde_json::to_string(&tags)?;
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction()?;
-        let updated = transaction.execute(
-            r#"
-            UPDATE tasks
-            SET title = ?2,
-                note = ?3,
-                status = ?4,
-                priority = ?5,
-                list_id = ?6,
-                scheduled_date = ?7,
-                due_at = ?8,
-                completed_at = CASE
-                    WHEN ?4 = 'done' AND completed_at IS NULL
-                        THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                    WHEN ?4 != 'done' THEN NULL
-                    ELSE completed_at
-                END,
-                sort_order = ?9,
-                remind_before = ?10,
-                remind_at = ?11,
-                repeat_rule = ?12,
-                subtasks = ?13,
-                tags = ?14,
-                reminded_at = CASE
-                    WHEN ?8 IS NOT due_at OR ?10 IS NOT remind_before THEN NULL
-                    ELSE reminded_at
-                END,
-                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-            WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
-            "#,
-            params![
+        update_row(&transaction, &input.id, |statement| {
+            statement.execute(params![
                 input.id,
                 title,
                 input.note,
@@ -354,24 +326,8 @@ impl<'database> TaskRepository<'database> {
                 input.repeat_rule,
                 subtasks_json,
                 tags_json,
-            ],
-        )?;
-
-        if updated == 0 {
-            return Err(RepositoryError::NotFound("task"));
-        }
-        let changed_task = transaction.query_row(
-            &format!("{} WHERE id = ?1", select_tasks()),
-            params![input.id],
-            map_task,
-        )?;
-        sync_repository::record_change(
-            &transaction,
-            "task",
-            &input.id,
-            "upsert",
-            serde_json::to_value(changed_task)?,
-        )?;
+            ])
+        })?;
         transaction.commit()?;
 
         self.get(&input.id)
@@ -415,70 +371,15 @@ impl<'database> TaskRepository<'database> {
         let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction()?;
-        let deleted = transaction.execute(
-            r#"
-            UPDATE tasks
-            SET deleted_at = ?2,
-                updated_at = ?2
-            WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
-            "#,
-            params![id, now],
-        )?;
-
-        if deleted == 0 {
-            return Err(RepositoryError::NotFound("task"));
-        }
-        let changed_task = transaction.query_row(
-            &format!("{} WHERE id = ?1", select_tasks()),
-            params![id],
-            map_task,
-        )?;
-        sync_repository::record_change(
-            &transaction,
-            "task",
-            id,
-            "delete",
-            serde_json::to_value(changed_task)?,
-        )?;
+        soft_delete_row(&transaction, id, &now)?;
         transaction.commit()?;
-
         Ok(())
     }
-
     pub fn set_completed(&self, id: &str, completed: bool) -> RepositoryResult<Task> {
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction()?;
-        let status = if completed { "done" } else { "todo" };
-        let updated = transaction.execute(
-            r#"
-            UPDATE tasks
-            SET status = ?2,
-                completed_at = CASE
-                    WHEN ?2 = 'done' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                    ELSE NULL
-                END,
-                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-            WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
-            "#,
-            params![id, status],
-        )?;
-        if updated == 0 {
-            return Err(RepositoryError::NotFound("task"));
-        }
-        let changed_task = transaction.query_row(
-            &format!("{} WHERE id = ?1", select_tasks()),
-            params![id],
-            map_task,
-        )?;
-        sync_repository::record_change(
-            &transaction,
-            "task",
-            id,
-            "upsert",
-            serde_json::to_value(changed_task)?,
-        )?;
+        set_completed_row(&transaction, id, completed)?;
         transaction.commit()?;
-
         self.get(id)
     }
 
@@ -486,32 +387,8 @@ impl<'database> TaskRepository<'database> {
     pub fn restore(&self, id: &str) -> RepositoryResult<Task> {
         let mut connection = self.database.connect()?;
         let transaction = connection.transaction()?;
-        let updated = transaction.execute(
-            r#"
-            UPDATE tasks
-            SET deleted_at = NULL,
-                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-            WHERE id = ?1 AND deleted_at IS NOT NULL AND purged_at IS NULL
-            "#,
-            params![id],
-        )?;
-        if updated == 0 {
-            return Err(RepositoryError::NotFound("task"));
-        }
-        let changed_task = transaction.query_row(
-            &format!("{} WHERE id = ?1", select_tasks()),
-            params![id],
-            map_task,
-        )?;
-        sync_repository::record_change(
-            &transaction,
-            "task",
-            id,
-            "upsert",
-            serde_json::to_value(changed_task)?,
-        )?;
+        restore_row(&transaction, id)?;
         transaction.commit()?;
-
         self.get(id)
     }
 
@@ -598,7 +475,7 @@ impl<'database> TaskRepository<'database> {
         }
     }
 
-    fn mark_purged(&self, ids: Vec<String>) -> RepositoryResult<i64> {
+    pub fn mark_purged(&self, ids: Vec<String>) -> RepositoryResult<i64> {
         if ids.is_empty() {
             return Ok(0);
         }
@@ -638,6 +515,262 @@ impl<'database> TaskRepository<'database> {
         transaction.commit()?;
         Ok(count)
     }
+
+    /// C-04 批量更新：单事务逐条复用 `update` 行级逻辑。
+    /// 参数校验/NotFound 进 `failed_ids` 继续，意外 DB 错误整体 Err 回滚。
+    pub fn bulk_update(&self, inputs: Vec<UpdateTaskInput>) -> RepositoryResult<BulkTaskResult> {
+        if inputs.is_empty() {
+            return Ok(BulkTaskResult::default());
+        }
+        let mut connection = self.database.connect()?;
+        let transaction = connection.transaction()?;
+        let mut result = BulkTaskResult::default();
+        for input in inputs {
+            // 校验放在闭包外：失败只计入 failed_ids，不终止整批。
+            let prepared = prepare_update_row(&input);
+            match prepared {
+                Err(_) => result.failed_ids.push(input.id),
+                Ok((title, scheduled_date, remind_at, subtasks_json, tags_json)) => {
+                    match update_row(&transaction, &input.id, |statement| {
+                        statement.execute(params![
+                            input.id,
+                            title,
+                            input.note,
+                            input.status,
+                            input.priority,
+                            input.list_id,
+                            scheduled_date,
+                            input.due_at,
+                            input.sort_order,
+                            input.remind_before,
+                            remind_at,
+                            input.repeat_rule,
+                            subtasks_json,
+                            tags_json,
+                        ])
+                    }) {
+                        Ok(task) => result.updated.push(task),
+                        Err(RepositoryError::Validation(_) | RepositoryError::NotFound(_)) => {
+                            result.failed_ids.push(input.id)
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
+        }
+        transaction.commit()?;
+        Ok(result)
+    }
+
+    /// C-04 批量完成/取消完成。
+    pub fn bulk_set_completed(
+        &self,
+        ids: Vec<String>,
+        completed: bool,
+    ) -> RepositoryResult<BulkTaskResult> {
+        if ids.is_empty() {
+            return Ok(BulkTaskResult::default());
+        }
+        let mut connection = self.database.connect()?;
+        let transaction = connection.transaction()?;
+        let mut result = BulkTaskResult::default();
+        for id in ids {
+            match set_completed_row(&transaction, &id, completed) {
+                Ok(task) => result.updated.push(task),
+                Err(RepositoryError::Validation(_) | RepositoryError::NotFound(_)) => {
+                    result.failed_ids.push(id)
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        transaction.commit()?;
+        Ok(result)
+    }
+
+    /// C-04 批量软删除（进回收站）。
+    pub fn bulk_soft_delete(&self, ids: Vec<String>) -> RepositoryResult<BulkTaskResult> {
+        let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        if ids.is_empty() {
+            return Ok(BulkTaskResult::default());
+        }
+        let mut connection = self.database.connect()?;
+        let transaction = connection.transaction()?;
+        let mut result = BulkTaskResult::default();
+        for id in ids {
+            match soft_delete_row(&transaction, &id, &now) {
+                Ok(task) => result.updated.push(task),
+                Err(RepositoryError::Validation(_) | RepositoryError::NotFound(_)) => {
+                    result.failed_ids.push(id)
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        transaction.commit()?;
+        Ok(result)
+    }
+
+    /// C-04 批量从回收站恢复。
+    pub fn bulk_restore(&self, ids: Vec<String>) -> RepositoryResult<BulkTaskResult> {
+        if ids.is_empty() {
+            return Ok(BulkTaskResult::default());
+        }
+        let mut connection = self.database.connect()?;
+        let transaction = connection.transaction()?;
+        let mut result = BulkTaskResult::default();
+        for id in ids {
+            match restore_row(&transaction, &id) {
+                Ok(task) => result.updated.push(task),
+                Err(RepositoryError::Validation(_) | RepositoryError::NotFound(_)) => {
+                    result.failed_ids.push(id)
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        transaction.commit()?;
+        Ok(result)
+    }
+}
+
+/// `update` 的参数预检 + 派生值准备，供单条与批量两条路径共用。
+/// 返回 (title, scheduled_date, remind_at, subtasks_json, tags_json)。
+type PreparedUpdate = (String, Option<String>, Option<String>, String, String);
+
+fn prepare_update_row(input: &UpdateTaskInput) -> RepositoryResult<PreparedUpdate> {
+    let title = validate_title(&input.title)?;
+    validate_status(&input.status)?;
+    validate_priority(input.priority)?;
+    let scheduled_date = normalize_scheduled_date(input.scheduled_date.clone())?;
+    let remind_at = compute_remind_at(input.due_at.as_deref(), input.remind_before);
+    let subtasks = normalize_subtasks(input.subtasks.clone())?;
+    let subtasks_json = serde_json::to_string(&subtasks)?;
+    let tags = normalize_tags(input.tags.clone());
+    let tags_json = serde_json::to_string(&tags)?;
+    Ok((title, scheduled_date, remind_at, subtasks_json, tags_json))
+}
+
+/// 行级更新：执行 UPDATE，命中后写同步变更并返回行内读出的最新状态。
+/// `updated == 0`（任务不存在或已被删除/清理）返回 NotFound。
+fn update_row<F>(transaction: &rusqlite::Transaction<'_>, id: &str, execute: F) -> RepositoryResult<Task>
+where
+    F: FnOnce(&mut rusqlite::Statement<'_>) -> rusqlite::Result<usize>,
+{
+    let mut statement = transaction.prepare(
+        r#"
+        UPDATE tasks
+        SET title = ?2,
+            note = ?3,
+            status = ?4,
+            priority = ?5,
+            list_id = ?6,
+            scheduled_date = ?7,
+            due_at = ?8,
+            completed_at = CASE
+                WHEN ?4 = 'done' AND completed_at IS NULL
+                    THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                WHEN ?4 != 'done' THEN NULL
+                ELSE completed_at
+            END,
+            sort_order = ?9,
+            remind_before = ?10,
+            remind_at = ?11,
+            repeat_rule = ?12,
+            subtasks = ?13,
+            tags = ?14,
+            reminded_at = CASE
+                WHEN ?8 IS NOT due_at OR ?10 IS NOT remind_before THEN NULL
+                ELSE reminded_at
+            END,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
+        "#,
+    )?;
+    let updated = execute(&mut statement)?;
+    drop(statement);
+    finish_row_upsert(transaction, id, updated)
+}
+
+/// 行级完成/取消完成。
+fn set_completed_row(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &str,
+    completed: bool,
+) -> RepositoryResult<Task> {
+    let status = if completed { "done" } else { "todo" };
+    let updated = transaction.execute(
+        r#"
+        UPDATE tasks
+        SET status = ?2,
+            completed_at = CASE
+                WHEN ?2 = 'done' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                ELSE NULL
+            END,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
+        "#,
+        params![id, status],
+    )?;
+    finish_row_upsert(transaction, id, updated)
+}
+
+/// 行级软删除（进回收站）。
+fn soft_delete_row(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &str,
+    now: &str,
+) -> RepositoryResult<Task> {
+    let deleted = transaction.execute(
+        r#"
+        UPDATE tasks
+        SET deleted_at = ?2,
+            updated_at = ?2
+        WHERE id = ?1 AND deleted_at IS NULL AND purged_at IS NULL
+        "#,
+        params![id, now],
+    )?;
+    if deleted == 0 {
+        return Err(RepositoryError::NotFound("task"));
+    }
+    let changed_task = transaction.query_row(
+        &format!("{} WHERE id = ?1", select_tasks()),
+        params![id],
+        map_task,
+    )?;
+    let payload = serde_json::to_value(&changed_task)?;
+    sync_repository::record_change(transaction, "task", id, "delete", payload)?;
+    Ok(changed_task)
+}
+
+/// 行级恢复（清空删除时间戳）。
+fn restore_row(transaction: &rusqlite::Transaction<'_>, id: &str) -> RepositoryResult<Task> {
+    let updated = transaction.execute(
+        r#"
+        UPDATE tasks
+        SET deleted_at = NULL,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE id = ?1 AND deleted_at IS NOT NULL AND purged_at IS NULL
+        "#,
+        params![id],
+    )?;
+    finish_row_upsert(transaction, id, updated)
+}
+
+/// upsert 型行级写入的收尾：命中检查 → 行内重读 → record_change。
+fn finish_row_upsert(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &str,
+    updated: usize,
+) -> RepositoryResult<Task> {
+    if updated == 0 {
+        return Err(RepositoryError::NotFound("task"));
+    }
+    let changed_task = transaction.query_row(
+        &format!("{} WHERE id = ?1", select_tasks()),
+        params![id],
+        map_task,
+    )?;
+    let payload = serde_json::to_value(&changed_task)?;
+    sync_repository::record_change(transaction, "task", id, "upsert", payload)?;
+    Ok(changed_task)
 }
 
 fn push_view_scope(

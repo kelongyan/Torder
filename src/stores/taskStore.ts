@@ -2,6 +2,11 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { countTaskAttachments } from "../services/attachmentService";
 import {
+  bulkPermanentDeleteTasks,
+  bulkRestoreTasks,
+  bulkSetTasksCompleted,
+  bulkSoftDeleteTasks,
+  bulkUpdateTasks,
   createTask,
   deleteTask,
   emptyTrash,
@@ -25,7 +30,7 @@ import {
   deriveTasks,
   isDeletedScope,
   runOptimistic,
-  runOptimisticBatch,
+  runOptimisticBulk,
 } from "./optimistic";
 import type {
   CreateTaskInput,
@@ -424,10 +429,9 @@ export const useTaskStore = create<TaskState>()(
 
       batchComplete: async () => {
         const selectedIds = get().batchSelectedIds;
-        await runOptimisticBatch(
+        await runOptimisticBulk(
           get,
           set,
-          selectedIds,
           (state) => {
             let allTasks = state.allTasks;
             for (const id of selectedIds) {
@@ -440,13 +444,10 @@ export const useTaskStore = create<TaskState>()(
             }
             return { allTasks, batchSelectedIds: [], batchMode: false };
           },
-          () =>
-            Promise.allSettled(
-              selectedIds.map((id) => setTaskCompleted(id, true)),
-            ),
-          (state, fulfilled) => {
+          () => bulkSetTasksCompleted(selectedIds, true),
+          (state, updated) => {
             let allTasks = state.allTasks;
-            for (const task of fulfilled) allTasks = upsertTask(allTasks, task);
+            for (const task of updated) allTasks = upsertTask(allTasks, task);
             return { allTasks };
           },
         );
@@ -454,10 +455,9 @@ export const useTaskStore = create<TaskState>()(
 
       batchDelete: async () => {
         const selectedIds = get().batchSelectedIds;
-        await runOptimisticBatch(
+        await runOptimisticBulk(
           get,
           set,
-          selectedIds,
           (state) => {
             const nowIso = new Date().toISOString();
             const moved = state.allTasks.filter((task) =>
@@ -476,17 +476,26 @@ export const useTaskStore = create<TaskState>()(
               batchMode: false,
             };
           },
-          () => Promise.allSettled(selectedIds.map((id) => deleteTask(id))),
-          () => ({}),
+          () => bulkSoftDeleteTasks(selectedIds),
+          // 软删除行带服务端时间戳，回填回收站列表。
+          (state, updated) => {
+            const landed = updated.filter((task) => task.deletedAt);
+            return {
+              trashTasks: [...landed, ...state.trashTasks].filter(
+                // 快照还原失败的行也会出现在 trashTasks，按 id 去重。
+                (task, index, all) =>
+                  all.findIndex((item) => item.id === task.id) === index,
+              ),
+            };
+          },
         );
       },
 
       batchRestore: async () => {
         const selectedIds = get().batchSelectedIds;
-        await runOptimisticBatch(
+        await runOptimisticBulk(
           get,
           set,
-          selectedIds,
           (state) => {
             const nowIso = new Date().toISOString();
             const moved = state.trashTasks.filter((task) =>
@@ -505,10 +514,10 @@ export const useTaskStore = create<TaskState>()(
               batchMode: false,
             };
           },
-          () => Promise.allSettled(selectedIds.map((id) => restoreTask(id))),
-          (state, fulfilled) => {
+          () => bulkRestoreTasks(selectedIds),
+          (state, updated) => {
             let allTasks = state.allTasks;
-            for (const task of fulfilled) allTasks = upsertTask(allTasks, task);
+            for (const task of updated) allTasks = upsertTask(allTasks, task);
             return { allTasks };
           },
         );
@@ -516,10 +525,10 @@ export const useTaskStore = create<TaskState>()(
 
       batchPermanentDelete: async () => {
         const selectedIds = get().batchSelectedIds;
-        await runOptimisticBatch(
+        // 永久删除是单事务 tombstone 写入；前端只移除本地行，无行级对账。
+        await runOptimisticBulk(
           get,
           set,
-          selectedIds,
           (state) => ({
             trashTasks: state.trashTasks.filter(
               (task) => !selectedIds.includes(task.id),
@@ -529,9 +538,10 @@ export const useTaskStore = create<TaskState>()(
             batchMode: false,
           }),
           () =>
-            Promise.allSettled(
-              selectedIds.map((id) => permanentDeleteTask(id)),
-            ),
+            bulkPermanentDeleteTasks(selectedIds).then(() => ({
+              updated: [] as Task[],
+              failedIds: [],
+            })),
           () => ({}),
         );
       },
@@ -543,10 +553,9 @@ export const useTaskStore = create<TaskState>()(
           if (!selectedIds.includes(task.id)) continue;
           inputs.push(buildUpdateInput(task, patch));
         }
-        await runOptimisticBatch(
+        await runOptimisticBulk(
           get,
           set,
-          inputs.map((input) => input.id),
           (state) => {
             let allTasks = state.allTasks;
             for (const input of inputs) {
@@ -559,10 +568,10 @@ export const useTaskStore = create<TaskState>()(
             }
             return { allTasks, batchSelectedIds: [], batchMode: false };
           },
-          () => Promise.allSettled(inputs.map((input) => updateTask(input))),
-          (state, fulfilled) => {
+          () => bulkUpdateTasks(inputs),
+          (state, updated) => {
             let allTasks = state.allTasks;
-            for (const task of fulfilled) allTasks = upsertTask(allTasks, task);
+            for (const task of updated) allTasks = upsertTask(allTasks, task);
             return { allTasks };
           },
         );

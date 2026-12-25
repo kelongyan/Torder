@@ -105,6 +105,14 @@ pub struct RecurringGenerationResult {
     pub generated_count: usize,
 }
 
+/// C-04 批量任务写操作结果：成功行（服务端最终状态）+ 失败 id。
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkTaskResult {
+    pub updated: Vec<Task>,
+    pub failed_ids: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateTaskInput {
@@ -121,7 +129,7 @@ pub struct CreateTaskInput {
     pub tags: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateTaskInput {
     pub id: String,

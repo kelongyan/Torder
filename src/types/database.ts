@@ -97,6 +97,12 @@ export interface UpdateTaskInput {
   tags: string[];
 }
 
+/** C-04 批量任务写操作结果：成功行（服务端最终状态）+ 失败 id。 */
+export interface BulkTaskResult {
+  updated: Task[];
+  failedIds: string[];
+}
+
 export interface TaskLink {
   id: string;
   sourceTaskId: string;

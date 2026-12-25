@@ -180,6 +180,61 @@ export async function runOptimisticBatch<T>(
   }
 }
 
+/**
+ * C-04 批量乐观更新（单事务版）：与 runOptimisticBatch 同构，但 commit 是
+ * 一次批量 IPC，返回 `{ updated, failedIds }`。成功行按服务端返回值对账，
+ * failedIds 从快照还原；整体异常（IPC 层错误）回滚整批快照。
+ */
+export async function runOptimisticBulk<T extends Task>(
+  get: () => TaskState,
+  set: SetState,
+  apply: (state: TaskState) => Partial<TaskState>,
+  commit: () => Promise<{ updated: T[]; failedIds: string[] }>,
+  reconcile: (state: TaskState, updated: T[]) => Partial<TaskState>,
+): Promise<void> {
+  const snapshot = takeSnapshot(get());
+  try {
+    set((state) => {
+      const patch = apply(state);
+      return {
+        ...patch,
+        error: null,
+        tasks: deriveTasks({ ...state, ...patch }),
+      };
+    });
+    const { updated, failedIds } = await commit();
+    set((state) => {
+      const reconcilePatch = reconcile(state, updated);
+      const reconciled = { ...state, ...reconcilePatch };
+      const restorePatch =
+        failedIds.length > 0
+          ? restoreFailedRows(reconciled, snapshot, failedIds)
+          : {};
+      const merged = { ...reconciled, ...restorePatch };
+      return {
+        ...reconcilePatch,
+        ...restorePatch,
+        error: null,
+        tasks: deriveTasks(merged),
+      };
+    });
+  } catch (error) {
+    if (get().error === null) {
+      set((state) => ({
+        ...snapshot,
+        error: normalizeError(error),
+        tasks: deriveTasks({ ...state, ...snapshot }),
+      }));
+    }
+    throw error;
+  } finally {
+    notifyTasksChanged("main", {
+      previousTasks: snapshot.allTasks,
+      currentTasks: get().allTasks,
+    });
+  }
+}
+
 /** 把失败 id 的行恢复为快照原值，并放回它原本所在的数组。 */
 function restoreFailedRows(
   state: Pick<TaskState, "allTasks" | "trashTasks">,

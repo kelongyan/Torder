@@ -1,5 +1,10 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { CreateTaskInput, Task, UpdateTaskInput } from "../types/database";
+import type {
+  BulkTaskResult,
+  CreateTaskInput,
+  Task,
+  UpdateTaskInput,
+} from "../types/database";
 import {
   addBrowserTask,
   findBrowserTask,
@@ -148,6 +153,103 @@ export function setTaskCompleted(
   }
 
   return invoke<Task>("set_task_completed", { id, completed });
+}
+
+// ===== C-04 批量命令：浏览器 mock 逐条复用单任务语义，Tauri 走单事务批量命令 =====
+
+export function bulkSetTasksCompleted(
+  ids: string[],
+  completed: boolean,
+): Promise<BulkTaskResult> {
+  if (!isTauri()) {
+    return Promise.allSettled(
+      ids.map((id) => setTaskCompleted(id, completed)),
+    ).then((settled) => {
+      const updated = settled
+        .filter(
+          (result): result is PromiseFulfilledResult<Task> =>
+            result.status === "fulfilled",
+        )
+        .map((result) => result.value);
+      const failedIds = ids.filter(
+        (_, index) => settled[index].status === "rejected",
+      );
+      return { updated, failedIds };
+    });
+  }
+
+  return invoke<BulkTaskResult>("bulk_set_tasks_completed", { ids, completed });
+}
+
+export function bulkSoftDeleteTasks(ids: string[]): Promise<BulkTaskResult> {
+  if (!isTauri()) {
+    return Promise.allSettled(ids.map((id) => deleteTask(id))).then(
+      (settled) => ({
+        updated: [],
+        failedIds: settled
+          .map((result, index) =>
+            result.status === "rejected" ? ids[index] : null,
+          )
+          .filter((id): id is string => id !== null),
+      }),
+    );
+  }
+
+  return invoke<BulkTaskResult>("bulk_soft_delete_tasks", { ids });
+}
+
+export function bulkRestoreTasks(ids: string[]): Promise<BulkTaskResult> {
+  if (!isTauri()) {
+    return Promise.allSettled(ids.map((id) => restoreTask(id))).then(
+      (settled) => ({
+        updated: settled
+          .filter(
+            (result): result is PromiseFulfilledResult<Task> =>
+              result.status === "fulfilled",
+          )
+          .map((result) => result.value),
+        failedIds: ids.filter(
+          (_, index) => settled[index].status === "rejected",
+        ),
+      }),
+    );
+  }
+
+  return invoke<BulkTaskResult>("bulk_restore_tasks", { ids });
+}
+
+export function bulkPermanentDeleteTasks(ids: string[]): Promise<number> {
+  if (!isTauri()) {
+    return Promise.allSettled(
+      ids.map((id) => permanentDeleteTask(id)),
+    ).then((settled) => settled.filter((r) => r.status === "fulfilled").length);
+  }
+
+  return invoke<number>("bulk_permanent_delete_tasks", { ids });
+}
+
+export function bulkUpdateTasks(
+  inputs: UpdateTaskInput[],
+): Promise<BulkTaskResult> {
+  if (!isTauri()) {
+    return Promise.allSettled(
+      inputs.map((input) => updateTask(input)),
+    ).then((settled) => ({
+      updated: settled
+        .filter(
+          (result): result is PromiseFulfilledResult<Task> =>
+            result.status === "fulfilled",
+        )
+        .map((result) => result.value),
+      failedIds: inputs
+        .filter(
+          (_, index) => settled[index].status === "rejected",
+        )
+        .map((input) => input.id),
+    }));
+  }
+
+  return invoke<BulkTaskResult>("bulk_update_tasks", { inputs });
 }
 
 export function completeTaskAndEndRecurringSeries(id: string): Promise<Task> {
