@@ -116,6 +116,20 @@ export function useSyncLifecycle({
       if (!force && Date.now() - lastAttemptAt < MIN_SYNC_INTERVAL_MS) {
         return Promise.resolve();
       }
+      return startSync();
+    }
+
+    // C-02 挂机周期同步：跳过可见性检查（主窗最小化时 WebView 是 hidden，
+    // 不跳过则最小化挂机永不同步），保留 5 分钟门槛与 single-flight。
+    function triggerSyncPeriodic() {
+      if (disposed) return Promise.resolve();
+      if (Date.now() - lastAttemptAt < MIN_SYNC_INTERVAL_MS) {
+        return Promise.resolve();
+      }
+      return startSync();
+    }
+
+    function startSync() {
       if (!running) {
         running = performSync()
           .catch((error) => {
@@ -152,6 +166,12 @@ export function useSyncLifecycle({
     document.addEventListener("visibilitychange", handleForeground);
     window.addEventListener("focus", handleForeground);
     const startupTimer = window.setTimeout(() => void triggerSync(), 3_000);
+    // C-02：挂机期间按最小间隔周期同步；轮询本身受 5 分钟门槛节流，
+    // 前台触发（focus/visibility/network）会先行同步并刷新 lastAttemptAt。
+    const periodicTimer = window.setInterval(
+      () => void triggerSyncPeriodic(),
+      MIN_SYNC_INTERVAL_MS,
+    );
     void getSyncStatus()
       .then(onStatusChange)
       .catch(() => undefined);
@@ -164,6 +184,7 @@ export function useSyncLifecycle({
       window.removeEventListener("online", handleNetworkRecovery);
       connection?.removeEventListener("change", handleNetworkRecovery);
       window.clearTimeout(startupTimer);
+      window.clearInterval(periodicTimer);
       window.clearTimeout(retryTimer);
     };
   }, [
