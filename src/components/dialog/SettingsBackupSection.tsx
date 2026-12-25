@@ -138,10 +138,10 @@ export function SettingsBackupSection({
             立即备份
           </button>
         </SettingsDataRow>
-        <SettingsDataRow icon={Clock} label="启动时自动备份">
+        <SettingsDataRow icon={Clock} label="每日自动备份">
           <ToggleSwitch
             checked={autoBackup}
-            label="启动时自动备份"
+            label="每日自动备份"
             disabled={busy}
             onChange={(next) => void handleAutoBackupToggle(next)}
           />

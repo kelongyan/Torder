@@ -214,6 +214,8 @@ pub fn run() {
             #[cfg(desktop)]
             std::thread::spawn(move || run_startup_backup_if_enabled(backup_handle));
             run_trash_cleanup_if_configured(app.handle().clone());
+            // C-01：每日维护轮询器——长驻应用跨天后仍会补当日备份与回收站清理。
+            runtime::maintenance::start_maintenance_poller(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

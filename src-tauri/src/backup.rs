@@ -27,7 +27,7 @@ use crate::models::{
     TaskList, UpdateTaskInput, UpsertSettingInput,
 };
 
-const BACKUP_DIR_NAME: &str = "backups";
+pub const BACKUP_DIR_NAME: &str = "backups";
 const DB_FILE_NAME: &str = "torder.sqlite";
 const BACKUP_MANIFEST_NAME: &str = "manifest.json";
 const BACKUP_PACKAGE_FORMAT: &str = "torder-backup-package";
@@ -222,6 +222,30 @@ fn prune_backup_files(backup_dir: &Path, retention: i64) -> RepositoryResult<()>
         }
     }
     Ok(())
+}
+
+/// 最近一次备份文件内嵌的日期（`torder-backup-%Y%m%d-*`）。
+/// 目录不存在或没有任何备份时返回 None。每日维护轮询器用它判断
+/// 当天是否已有备份（手动备份当天也算数）。
+pub fn latest_backup_date(backup_dir: &Path) -> Option<String> {
+    let mut latest: Option<String> = None;
+    let entries = fs::read_dir(backup_dir).ok()?;
+    for entry in entries.filter_map(|entry| entry.ok()) {
+        let name = entry.file_name();
+        let name = name.to_str()?;
+        if !name.starts_with("torder-backup-") {
+            continue;
+        }
+        // 文件名格式 torder-backup-%Y%m%d-%H%M%S.(zip|sqlite)，日期固定 8 位。
+        let date = name.get("torder-backup-".len().."torder-backup-".len() + 8)?;
+        if !date.chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if latest.as_deref().map_or(true, |known| date > known) {
+            latest = Some(date.to_owned());
+        }
+    }
+    latest
 }
 
 /// 导出完整备份包到用户选定路径（迁移场景：可存到任意磁盘位置/网盘）。
@@ -1731,6 +1755,28 @@ mod tests {
 
         let remaining = fs::read_dir(&dir).unwrap().count();
         assert_eq!(remaining, 3);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn latest_backup_date_picks_newest_and_ignores_other_files() {
+        let dir = std::env::temp_dir().join(format!("torder-latest-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        // 空目录 → None
+        assert_eq!(latest_backup_date(&dir), None);
+
+        touch(&dir.join("torder-backup-20261224-080000.zip"));
+        touch(&dir.join("torder-backup-20261225-090000.zip"));
+        // 安全快照与无关文件不参与
+        touch(&dir.join("torder-prerestore-20261226-000000.sqlite"));
+        touch(&dir.join("unrelated.zip"));
+
+        assert_eq!(
+            latest_backup_date(&dir),
+            Some("20261225".to_owned()),
+            "应取最新备份文件的日期，忽略安全快照"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
