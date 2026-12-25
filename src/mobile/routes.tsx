@@ -2,7 +2,7 @@
  * mobile/routes.tsx — 移动端路由表（镜像 `设计稿/phone/js/app.js`）
  * tab 非空 = 主 Tab 根页（底部导航可见）；tab=null = 次级页（隐藏导航）。
  * M-B 实装：/new、/task/:id/edit（表单页）、/task/:id（设计稿详情页）、
- *          /search（全库搜索）、/recurring（规则列表）；/focus /review 占位至 M-C。
+ *          /search（全库搜索）、/recurring（规则列表）、/focus /review（focusReview.tsx）。
  */
 import type { JSX } from "react";
 import type { MobileRoute } from "./router";
