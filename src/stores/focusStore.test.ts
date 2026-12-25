@@ -26,6 +26,17 @@ const dndWrites = vi.hoisted(() => {
   return writes;
 });
 
+/** C-05：专注会话写入捕获。 */
+const sessionWrites = vi.hoisted(() => {
+  const sessions: Array<{
+    startedAt: string;
+    endedAt: string;
+    durationSec: number;
+    focusTaskId: string | null;
+  }> = [];
+  return sessions;
+});
+
 /** 最近一次 KV 写入（lib 目标不含 Array.at，用索引取尾）。 */
 function lastWrite(): { key: string; value: unknown } | undefined {
   return dndWrites[dndWrites.length - 1];
@@ -39,6 +50,19 @@ vi.mock("../services/settingsService", () => ({
       updatedAt: "",
     });
   }),
+}));
+
+vi.mock("../services/focusSessionService", () => ({
+  createFocusSession: vi.fn((input: {
+    startedAt: string;
+    endedAt: string;
+    durationSec: number;
+    focusTaskId: string | null;
+  }) => {
+    sessionWrites.push(input);
+    return Promise.resolve(null);
+  }),
+  listFocusSessions: vi.fn(() => Promise.resolve([])),
 }));
 
 const NOW = new Date("2026-09-03T04:00:00.000Z").getTime();
@@ -181,6 +205,40 @@ describe("计时状态机", () => {
     expect(useFocusStore.getState().lastCompletedAt).toBe(
       NOW + 25 * 60_000 + 500,
     );
+  });
+
+  it("C-05：到期完成写一条专注会话，重复 tick 不重复记录", () => {
+    sessionWrites.length = 0;
+    useFocusStore.getState().setFocusTask("task-9");
+    useFocusStore.getState().start();
+    advance(25 * 60_000 + 500);
+    useFocusStore.getState().tick();
+    expect(sessionWrites).toHaveLength(1);
+    expect(sessionWrites[0].durationSec).toBe(25 * 60);
+    expect(sessionWrites[0].focusTaskId).toBe("task-9");
+    expect(new Date(sessionWrites[0].startedAt).getTime()).toBe(NOW);
+    expect(new Date(sessionWrites[0].endedAt).getTime()).toBe(
+      NOW + 25 * 60_000 + 500,
+    );
+
+    // 幂等：重复 tick 不再写第二条
+    advance(1_000);
+    useFocusStore.getState().tick();
+    expect(sessionWrites).toHaveLength(1);
+  });
+
+  it("C-05：缺 startedAt（异常状态）不写会话", () => {
+    sessionWrites.length = 0;
+    useFocusStore.setState({ startedAt: null });
+    useFocusStore.setState({
+      mode: "running",
+      endAt: NOW + 1000,
+      focusTaskId: "task-1",
+    });
+    advance(2_000);
+    useFocusStore.getState().tick();
+    expect(useFocusStore.getState().mode).toBe("idle");
+    expect(sessionWrites).toHaveLength(0);
   });
 
   it("pause 冻结剩余；resume 按剩余续跑", () => {

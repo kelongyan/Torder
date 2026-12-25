@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { createFocusSession } from "../services/focusSessionService";
 import { upsertSetting } from "../services/settingsService";
 
 /**
@@ -179,6 +180,27 @@ export function setFocusDndEnabled(enabled: boolean): void {
   writeDndUntil(enabled ? new Date(state.endAt) : new Date());
 }
 
+/**
+ * C-05：完成一轮专注时落库（设备私有，不进同步）。
+ * 只在 tick 的幂等完成分支调用（每轮仅一次）；startedAt 缺失（异常状态）
+ * 或 durationSec 非法时不记录。写入失败静默——统计缺失好过打断完成流程。
+ */
+function recordSession(completed: FocusState, endedAtMs: number): void {
+  if (typeof completed.startedAt !== "number" || completed.startedAt <= 0) {
+    return;
+  }
+  const durationSec = clampSeconds(completed.durationSec);
+  if (durationSec <= 0) return;
+  void createFocusSession({
+    startedAt: new Date(completed.startedAt).toISOString(),
+    endedAt: new Date(endedAtMs).toISOString(),
+    durationSec,
+    focusTaskId: completed.focusTaskId,
+  }).catch(() => {
+    // 统计写入失败不影响计时与通知主链路。
+  });
+}
+
 /** 启动续算：running 且已过期 → 归 idle（一期不跨进程补发通知）。 */
 export function hydrateFocus(
   saved: Partial<PersistedFocus>,
@@ -355,6 +377,7 @@ export const useFocusStore = create<FocusState>()((set, get) => ({
       persist(next);
       set(next);
       syncDnd("idle", null);
+      recordSession(state, now);
       return;
     }
     if (state.now !== now) set({ now });

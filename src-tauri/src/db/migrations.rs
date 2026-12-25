@@ -568,6 +568,28 @@ const MIGRATIONS: &[Migration] = &[
         DELETE FROM settings WHERE key = 'notificationSound';
         "#,
     },
+    Migration {
+        version: 19,
+        name: "add_focus_sessions",
+        // C-05 专注会话落库（设备私有，不进同步）：完成后按轮记录，
+        // UNIQUE(started_at) 防主窗/时钟双窗口竞态重复写入同一轮。
+        sql: r#"
+        CREATE TABLE focus_sessions (
+            id TEXT PRIMARY KEY,
+            started_at TEXT NOT NULL,
+            ended_at TEXT NOT NULL,
+            duration_sec INTEGER NOT NULL CHECK (duration_sec > 0),
+            focus_task_id TEXT,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+
+        CREATE UNIQUE INDEX idx_focus_sessions_started_at
+            ON focus_sessions(started_at);
+
+        CREATE INDEX idx_focus_sessions_ended_at
+            ON focus_sessions(ended_at);
+        "#,
+    },
 ];
 
 /// 当前代码内置的最高 schema 版本，供备份校验与导出元数据复用。

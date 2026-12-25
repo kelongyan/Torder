@@ -1,6 +1,7 @@
 pub mod attachment_repository;
 pub mod calendar_event_repository;
 pub mod database;
+pub mod focus_session_repository;
 pub mod list_repository;
 pub mod migrations;
 pub mod recurring_repository;

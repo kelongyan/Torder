@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { BarChart3 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BarChart3, Timer } from "lucide-react";
 import { DialogShell } from "./DialogShell";
 import { TaskActivityTrend, type TaskActivityDay } from "./TaskActivityTrend";
 import type { PresencePhase } from "../../hooks/usePresence";
@@ -7,6 +7,8 @@ import { priorityCopy } from "../../constants/taskConfig";
 import { DEFAULT_LIST_COLOR } from "../../constants/listConfig";
 import { toLocalDateKey } from "../../utils/taskDates";
 import { localDateKey } from "../../services/taskQuery";
+import { listFocusSessions } from "../../services/focusSessionService";
+import { focusSummary, type FocusSummary } from "../../utils/focusStats";
 import type { RecurringRule, Task, TaskList } from "../../types/database";
 
 export function StatsDialog({
@@ -26,6 +28,21 @@ export function StatsDialog({
     () => buildStats(tasks, lists, recurringRules),
     [lists, recurringRules, tasks],
   );
+  // C-05：专注统计（设备私有数据），打开时拉一次最近 30 天，前端聚合 7 天窗口。
+  const [focus, setFocus] = useState<FocusSummary | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void listFocusSessions(30)
+      .then((sessions) => {
+        if (!cancelled) setFocus(focusSummary(sessions, localDateKey(new Date())));
+      })
+      .catch(() => {
+        if (!cancelled) setFocus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const taskCounts = [
     { label: "总任务", value: stats.total },
     { label: "待办", value: stats.todo },
@@ -80,6 +97,52 @@ export function StatsDialog({
         </section>
 
         <TaskActivityTrend title="最近 7 天" days={stats.trend} />
+
+        <section className="stats-focus" aria-label="专注统计">
+          <h3 className="stats-focus-title">
+            <Timer size={16} aria-hidden="true" />
+            专注（最近 7 天）
+          </h3>
+          {focus ? (
+            <>
+              <p className="stats-focus-summary">
+                {focus.sessions > 0
+                  ? `共 ${focus.sessions} 轮 · ${focus.minutes} 分钟`
+                  : "最近 7 天还没有完成的专注"}
+              </p>
+              {focus.sessions > 0 && (
+                <ul className="stats-focus-days">
+                  {focus.days.map((day) => (
+                    <li key={day.dateKey} title={`${day.dateKey} · ${day.minutes} 分钟`}>
+                      <span
+                        className="stats-focus-bar"
+                        aria-hidden="true"
+                        style={{
+                          height: `${Math.min(
+                            100,
+                            (day.minutes /
+                              Math.max(
+                                1,
+                                ...focus.days.map((item) => item.minutes),
+                              )) *
+                              100,
+                          )}%`,
+                        }}
+                      />
+                      <span className="stats-focus-label">
+                        {day.dateKey === localDateKey(new Date())
+                          ? "今天"
+                          : day.dateKey.slice(5).replace("-", "/")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <p className="insight-empty">专注统计加载中…</p>
+          )}
+        </section>
 
         <div className="stats-breakdown">
           <section aria-label="优先级分布">

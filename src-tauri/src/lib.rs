@@ -228,6 +228,8 @@ pub fn run() {
             commands::app::launch_installer_and_exit,
             commands::database::get_database_status,
             commands::focus::notify_focus_finished,
+            commands::focus::create_focus_session,
+            commands::focus::list_focus_sessions,
             commands::backup::backup_database,
             commands::backup::export_tasks,
             commands::backup::list_backups,

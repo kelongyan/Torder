@@ -416,6 +416,27 @@ pub struct CreateCalendarEventInput {
     pub note: Option<String>,
 }
 
+/// C-05 专注会话（设备私有，不进同步）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusSession {
+    pub id: String,
+    pub started_at: String,
+    pub ended_at: String,
+    pub duration_sec: i64,
+    pub focus_task_id: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateFocusSessionInput {
+    pub started_at: String,
+    pub ended_at: String,
+    pub duration_sec: i64,
+    pub focus_task_id: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCalendarEventInput {

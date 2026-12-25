@@ -306,3 +306,20 @@ export interface UpdateCalendarEventInput {
   endDate: string;
   note: string | null;
 }
+
+/** C-05 专注会话（设备私有，不进同步）。 */
+export interface FocusSession {
+  id: string;
+  startedAt: string;
+  endedAt: string;
+  durationSec: number;
+  focusTaskId: string | null;
+  createdAt: string;
+}
+
+export interface CreateFocusSessionInput {
+  startedAt: string;
+  endedAt: string;
+  durationSec: number;
+  focusTaskId: string | null;
+}
