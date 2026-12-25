@@ -1,14 +1,14 @@
 {
-  "version": "2.8.31",
-  "notes": "Windows v2.8.31：任务列表新增批量选择与批量编辑，可一次修改清单、优先级、截止时间和提醒；循环规则页新增「补齐到期实例」，可手动生成已到期的循环任务；设置新增本地数据库信息，同步的设备与维护面板新增待上传变更明细与附件同步状态；清理历史版本遗留的无效设置项。本次包含一次自动数据库迁移。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.31/Torder_2.8.31_x64-setup.exe",
-  "sha256": "af30cef07c37714851f8455124dd2bbb84f7af49b8d31705e670ad4509ed8fca",
+  "version": "2.8.32",
+  "notes": "Windows v2.8.32：新增任务归档、手动排序（可拖到今天/明天改期）、右侧抽屉式任务编辑、清单拖拽排序；速记支持「20号」「下下周三」等日期写法；搜索弹窗记录最近搜索；图片附件应用内预览；便签新增尺寸管理、时钟新增整点报时、迷你窗显示今日进度；每日自动备份与回收站清理、挂机期间自动同步、批量操作提速、统计新增专注（最近 7 天）、设置新增附件维护与孤儿清理。本次包含一次自动数据库迁移。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.32/Torder_2.8.32_x64-setup.exe",
+  "sha256": "1db92c057008edcc936cf529f609dbfea8b1b02bc76af4aa73316c91215799bc",
   "platforms": {
     "windows": {
-      "version": "2.8.31",
-      "notes": "Windows v2.8.31：任务列表新增批量选择与批量编辑，可一次修改清单、优先级、截止时间和提醒；循环规则页新增「补齐到期实例」，可手动生成已到期的循环任务；设置新增本地数据库信息，同步的设备与维护面板新增待上传变更明细与附件同步状态；清理历史版本遗留的无效设置项。本次包含一次自动数据库迁移。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.31/Torder_2.8.31_x64-setup.exe",
-      "sha256": "af30cef07c37714851f8455124dd2bbb84f7af49b8d31705e670ad4509ed8fca"
+      "version": "2.8.32",
+      "notes": "Windows v2.8.32：新增任务归档、手动排序（可拖到今天/明天改期）、右侧抽屉式任务编辑、清单拖拽排序；速记支持「20号」「下下周三」等日期写法；搜索弹窗记录最近搜索；图片附件应用内预览；便签新增尺寸管理、时钟新增整点报时、迷你窗显示今日进度；每日自动备份与回收站清理、挂机期间自动同步、批量操作提速、统计新增专注（最近 7 天）、设置新增附件维护与孤儿清理。本次包含一次自动数据库迁移。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.32/Torder_2.8.32_x64-setup.exe",
+      "sha256": "1db92c057008edcc936cf529f609dbfea8b1b02bc76af4aa73316c91215799bc"
     },
     "android": {
       "version": "2.8.20",
