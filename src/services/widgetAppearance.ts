@@ -205,11 +205,13 @@ export interface FrostGlassParams {
 }
 
 /**
- * frost 冰蓝双层标定纯函数（与方案 02 §4.3 一致）：
- * s ∈ [0.15, 1] → t ∈ [0, 1]，w = 0.18 - 0.14t，alphaNative = 0.52 + 0.32t，
- * alphaCss = 1 - w/(1 - alphaNative)（约 0.625 → 0.750）。
- * 冰蓝 tint #A8DDFC (168,221,252) + 薄膜 #C4EAFD (196,234,253) 合成浅天青蓝（50% 档约 #A9D9F8），
- * 比纯白 frost 更接近参考图的天青色调，且在纯黑壁纸下各级文字对比度仍 ≥ 4.8。
+ * frost 冰蓝双层标定纯函数（2026-12-26 UI 精修重标定，参考 GlassToDo 渐变玻璃）：
+ * s ∈ [0.15, 1] → t ∈ [0, 1]，w = 0.20 - 0.14t，alphaNative = 0.50 + 0.30t，
+ * alphaCss = 1 - w/(1 - alphaNative)（约 0.600 → 0.700）。
+ * 冰蓝 tint #A8DDFC (168,221,252) + 薄膜 #C4EAFD (196,234,253) 合成浅天青蓝，
+ * 比纯白 frost 更接近参考图的天青色调；精修后整段更通透（透过率 +0.02，
+ * 50% 档 0.122 → 0.142），纯黑壁纸最透端的最严墨色（高优红）对比度约 4.6，
+ * 全区间 ≥ 4.5 由 widgetAppearance.test.ts 锁定。
  * 原生层只接收最终 nativeAlpha 换算字节并套 tint RGB，不在 Rust 重复曲线公式。
  */
 export function computeFrostGlassParams(
@@ -222,8 +224,8 @@ export function computeFrostGlassParams(
     DEFAULT_NOTE_GLASS_OPACITY,
   );
   const t = (s - MIN_NOTE_GLASS_OPACITY) / (1 - MIN_NOTE_GLASS_OPACITY);
-  const wallpaperTransmission = 0.18 - 0.14 * t;
-  const alphaNative = 0.52 + 0.32 * t;
+  const wallpaperTransmission = 0.2 - 0.14 * t;
+  const alphaNative = 0.5 + 0.3 * t;
   const alphaCss = 1 - wallpaperTransmission / (1 - alphaNative);
   return { alphaNative, alphaCss, wallpaperTransmission };
 }

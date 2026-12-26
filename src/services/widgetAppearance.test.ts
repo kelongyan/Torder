@@ -152,9 +152,9 @@ describe("frost 冰蓝双层标定与对比度", () => {
 
   it("默认 50% 档的原生 alpha 与 CSS alpha 符合标定曲线", () => {
     const p = computeFrostGlassParams(0.5);
-    expect(p.alphaNative).toBeCloseTo(0.652, 3);
-    expect(p.alphaCss).toBeCloseTo(0.6486, 3);
-    expect(p.wallpaperTransmission).toBeCloseTo(0.122, 3);
+    expect(p.alphaNative).toBeCloseTo(0.6235, 3);
+    expect(p.alphaCss).toBeCloseTo(0.6218, 3);
+    expect(p.wallpaperTransmission).toBeCloseTo(0.1424, 3);
   });
 
   it("在 6 种黑白蓝深浅壁纸下，正文/次级/高优红/强调蓝全滑杆区间对比度 ≥ 4.5", () => {

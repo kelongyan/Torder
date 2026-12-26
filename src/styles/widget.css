@@ -33,9 +33,9 @@ html.widget-entry body {
 
 html.widget-entry {
   --note-fs: 14px;
-  --note-fs-title: calc(var(--note-fs) * 1.36);
+  --note-fs-title: calc(var(--note-fs) * 1.46);
   --note-fs-tab: calc(var(--note-fs) * 0.93);
-  --note-fs-group: calc(var(--note-fs) * 1.02);
+  --note-fs-group: calc(var(--note-fs) * 1.08);
   --note-fs-meta: calc(var(--note-fs) * 0.82);
   --note-fs-empty: calc(var(--note-fs) * 0.93);
   --note-lh-item: calc(var(--note-fs) * 1.5);
@@ -51,6 +51,8 @@ html.widget-entry {
   --note-title: #2f5d8a;
   --note-muted: #4d6b87;
   --note-subtle: #5f7d99;
+  --note-signature-ink: #7d9ab5;
+  --note-group-ink: #234869;
   --note-check: #1f7a64;
   --note-high: #b02318;
   --note-strong: #234869;
@@ -97,6 +99,8 @@ html.widget-entry[data-note-theme="glass"][data-theme="light"] {
   --note-title: #ffffff;
   --note-muted: #dce6f0;
   --note-subtle: #b8c8d8;
+  --note-signature-ink: #c9d8e8;
+  --note-group-ink: #ffffff;
   --note-check: #4cc38a;
   --note-high: #ff8a80;
   --note-strong: #58a6ff;
@@ -127,29 +131,31 @@ html.widget-entry[data-note-theme="glass"][data-theme="light"] {
     inset 0 -1px 0 rgba(0, 0, 0, 0.22);
 }
 
-/* frost 冰蓝磨砂：原生冰蓝 tint 主承载 + CSS 匀色薄膜 */
+/* frost 冰蓝磨砂：原生冰蓝 tint 主承载 + CSS 渐变薄膜（上近白 → 下饱和冰蓝） */
 html.widget-entry[data-note-theme="frost"],
 html.widget-entry[data-note-theme="frost"][data-theme="dark"],
 html.widget-entry[data-note-theme="frost"][data-theme="light"] {
-  --note-bg-start: rgba(198, 235, 253, var(--note-glass-css-alpha));
-  --note-bg-mid: rgba(196, 234, 253, var(--note-glass-css-alpha));
-  --note-bg-end: rgba(196, 234, 253, var(--note-glass-css-alpha));
+  --note-bg-start: rgba(228, 245, 255, var(--note-glass-css-alpha));
+  --note-bg-mid: rgba(199, 234, 253, var(--note-glass-css-alpha));
+  --note-bg-end: rgba(166, 212, 242, var(--note-glass-css-alpha));
   --note-text: #22374b;
   --note-title: #22374b;
   --note-muted: #2b455a;
   --note-subtle: #3d5b73;
+  --note-signature-ink: #6b8ba3;
+  --note-group-ink: #1c3145;
   --note-check: #166b5a;
   --note-high: #861a1a;
   --note-strong: #134570;
   --note-ink: 34, 55, 75;
   --note-texture-1: transparent;
   --note-texture-2: transparent;
-  --note-sheen: rgba(255, 255, 255, 0.1);
-  --note-track-bg: rgba(var(--note-ink), 0.075);
-  --note-pill-active-bg: rgba(250, 253, 255, 0.92);
+  --note-sheen: rgba(255, 255, 255, 0.16);
+  --note-track-bg: rgba(var(--note-ink), 0.045);
+  --note-pill-active-bg: rgba(250, 253, 255, 0.96);
   --note-tab-hover: rgba(255, 255, 255, 0.24);
-  --note-composer-bg: rgba(235, 249, 255, 0.34);
-  --note-composer-focus-bg: rgba(240, 250, 255, 0.48);
+  --note-composer-bg: rgba(235, 249, 255, 0.42);
+  --note-composer-focus-bg: rgba(240, 250, 255, 0.56);
   --note-pill-btn-bg: rgba(var(--note-ink), 0.07);
   --note-row-hover: rgba(var(--note-ink), 0.055);
   --note-row-active: rgba(var(--note-ink), 0.09);
@@ -161,13 +167,13 @@ html.widget-entry[data-note-theme="frost"][data-theme="light"] {
   --note-card-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.72),
     inset 0 0 0 1px rgba(232, 248, 255, 0.55),
-    inset 0 -1px 0 rgba(105, 175, 220, 0.18);
+    inset 0 -1px 0 rgba(105, 175, 220, 0.26);
 }
 
 html.widget-entry[data-note-theme="frost"] .widget-shell::before {
   background:
-    linear-gradient(180deg, var(--note-sheen) 0%, rgba(255, 255, 255, 0) 72px),
-    linear-gradient(180deg, var(--note-bg-start) 0%, var(--note-bg-mid) 50%, var(--note-bg-end) 100%);
+    linear-gradient(180deg, var(--note-sheen) 0%, rgba(255, 255, 255, 0) 90px),
+    linear-gradient(180deg, var(--note-bg-start) 0%, var(--note-bg-mid) 46%, var(--note-bg-end) 100%);
 }
 
 html.widget-entry[data-note-material="glass"] .widget-stage {
@@ -370,8 +376,8 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  min-height: 42px;
-  padding: 10px 14px 2px;
+  min-height: 46px;
+  padding: 12px 14px 2px;
   flex-shrink: 0;
   user-select: none;
 }
@@ -402,8 +408,8 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
   font-size: var(--note-fs-title);
   font-weight: 400;
   line-height: 1.3;
-  letter-spacing: 0.04em;
-  color: var(--note-title);
+  letter-spacing: 0.06em;
+  color: var(--note-signature-ink);
   text-align: center;
 }
 
@@ -460,7 +466,7 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
 
 .widget-tabs-wrap {
   flex-shrink: 0;
-  padding: 6px 16px 8px;
+  padding: 6px 16px 10px;
   user-select: none;
 }
 
@@ -468,9 +474,9 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
-  height: 36px;
-  padding: 3px;
-  border-radius: 12px;
+  height: 34px;
+  padding: 2px;
+  border-radius: 999px;
   background: var(--note-track-bg);
 }
 
@@ -479,7 +485,7 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
   height: 30px;
   padding: 0 4px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 999px;
   background: transparent;
   color: var(--note-muted);
   font-family: var(--font-note);
@@ -502,9 +508,7 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
 .widget-tab.is-active {
   background: var(--note-pill-active-bg);
   color: var(--note-text);
-  box-shadow:
-    0 1px 3px rgba(30, 70, 110, 0.08),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+  box-shadow: 0 2px 8px rgba(30, 70, 110, 0.14);
 }
 
 html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
@@ -556,7 +560,7 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
 }
 
 .widget-group { flex-shrink: 0; }
-.widget-group + .widget-group { margin-top: 16px; }
+.widget-group + .widget-group { margin-top: 18px; }
 
 .widget-group-heading {
   margin: 0;
@@ -570,13 +574,13 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
   align-items: center;
   gap: 6px;
   width: calc(100% - 4px);
-  height: 26px;
+  height: 28px;
   margin: 0 2px;
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--note-title);
+  color: var(--note-group-ink);
   font-family: var(--font-note);
   text-align: left;
   cursor: pointer;
@@ -591,8 +595,8 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
 }
 
 .widget-group-chevron {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
   color: var(--note-muted);
   transition: transform 0.14s ease;
@@ -603,8 +607,8 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
 }
 
 .widget-group-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   flex-shrink: 0;
   border-radius: 50%;
 }
@@ -618,8 +622,8 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
   font-size: var(--note-fs-group);
   font-weight: 400;
   line-height: 1.4;
-  letter-spacing: 0.01em;
-  color: var(--note-title);
+  letter-spacing: 0.025em;
+  color: var(--note-group-ink);
 }
 
 .widget-group-count {
@@ -640,7 +644,7 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
 .widget-group-items {
   display: flex;
   flex-direction: column;
-  padding-top: 2px;
+  padding-top: 4px;
 }
 
 /* === 任务行 === */
@@ -649,13 +653,13 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: calc(100% - 14px);
-  min-height: 36px;
+  min-height: 31px;
   margin: 0 7px;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   color: var(--note-text);
   font-family: var(--font-note);
   font-size: var(--note-fs);
@@ -679,15 +683,15 @@ html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
 
 .widget-item-checkbox {
   position: relative;
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
   margin: 0;
   padding: 0;
-  border: 1.5px solid rgba(var(--note-ink), 0.34);
-  border-radius: 4.5px;
+  border: 1.5px solid rgba(var(--note-ink), 0.42);
+  border-radius: 6px;
   background: rgba(255, 255, 255, 0.16);
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
@@ -711,8 +715,8 @@ html.widget-entry[data-note-theme="glass"] .widget-item-checkbox {
   border-color: var(--note-check);
 }
 .widget-item-checkbox svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   stroke: var(--note-check);
   stroke-width: 2.8;
 }
@@ -836,7 +840,7 @@ html.widget-entry[data-note-theme="glass"] .widget-item-checkbox {
   border-radius: 6px;
   background: transparent;
   color: var(--note-muted);
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: pointer;
   transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
 }
@@ -878,7 +882,7 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
 .widget-empty {
   display: block;
   margin: 0;
-  padding: 24px 12px 18px;
+  padding: 28px 12px 20px;
   text-align: center;
   font-size: var(--note-fs-empty);
   font-weight: 400;
@@ -924,10 +928,10 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: 38px;
   margin: 0;
-  padding: 5px 6px 5px 12px;
-  border-radius: 14px;
+  padding: 4px 5px 4px 12px;
+  border-radius: 999px;
   background: var(--note-composer-bg);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.36),
@@ -947,7 +951,7 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
 .widget-composer-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 30px;
+  height: 26px;
   border: 0;
   background: transparent;
   outline: none;
@@ -971,10 +975,10 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
   align-items: center;
   gap: 4px;
   max-width: 100px;
-  height: 30px;
+  height: 28px;
   padding: 0 7px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 999px;
   background: var(--note-pill-btn-bg);
   color: var(--note-text);
   font-family: var(--font-note);
@@ -1083,13 +1087,13 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
 
 .widget-composer-submit {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: 999px;
   background: var(--note-submit-bg);
   color: var(--note-submit-fg);
   cursor: pointer;
@@ -1171,7 +1175,7 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
 }
 
 .widget-grip-bar {
-  width: 56px;
+  width: 48px;
   height: 3px;
   border-radius: 999px;
   background: rgba(var(--note-ink), 0.2);

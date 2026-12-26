@@ -67,8 +67,8 @@ describe("便签原生冰蓝玻璃调用去重与材质保持", () => {
     };
     expect(firstArgs.enabled).toBe(true);
     expect(firstArgs.light).toBe(true);
-    expect(firstArgs.nativeAlpha).toBeCloseTo(0.652, 3);
-    expect(Number(root.vars.get("--note-glass-css-alpha"))).toBeCloseTo(0.6486, 3);
+    expect(firstArgs.nativeAlpha).toBeCloseTo(0.6235, 3);
+    expect(Number(root.vars.get("--note-glass-css-alpha"))).toBeCloseTo(0.6218, 3);
     expect(root.classList.contains("note-glass-suspended")).toBe(false);
 
     // 几何落盘等广播重放同一外观：不应再次重建 Acrylic 模糊层。
