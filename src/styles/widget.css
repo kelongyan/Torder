@@ -40,6 +40,10 @@ html.widget-entry {
   --note-fs-empty: calc(var(--note-fs) * 0.93);
   --note-lh-item: calc(var(--note-fs) * 1.5);
   --note-radius: 20px;
+  /* 物理发丝线宽（1 设备像素）：默认 1px，WidgetApp 启动与 DPI 变化时按
+     当前显示器写入 1/dpr 的折算值。固定 1px 在 125%/150% 缩放下会被摊成
+     1.5/2 设备像素的半透明糊线，纸面四周描边一律用它保证边缘锐利。 */
+  --note-px: 1px;
   --note-opacity: 1;
   --note-glass-css-alpha: 0.565;
 
@@ -84,7 +88,7 @@ html.widget-entry {
   --note-scroll-thumb: rgba(var(--note-ink), 0.24);
   --note-card-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.52),
-    inset 0 0 0 1px rgba(var(--note-ink), 0.08),
+    inset 0 0 0 var(--note-px) rgba(var(--note-ink), 0.08),
     inset 0 -22px 30px -22px rgba(var(--note-ink), 0.14);
 }
 
@@ -127,7 +131,7 @@ html.widget-entry[data-note-theme="glass"][data-theme="light"] {
   --note-option-hover: rgba(255, 255, 255, 0.1);
   --note-card-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 0 0 var(--note-px) rgba(255, 255, 255, 0.12),
     inset 0 -1px 0 rgba(0, 0, 0, 0.22);
 }
 
@@ -166,7 +170,7 @@ html.widget-entry[data-note-theme="frost"][data-theme="light"] {
   --note-menu-bg: #e6f4fd;
   --note-card-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    inset 0 0 0 1px rgba(232, 248, 255, 0.55),
+    inset 0 0 0 var(--note-px) rgba(232, 248, 255, 0.55),
     inset 0 -1px 0 rgba(105, 175, 220, 0.26);
 }
 

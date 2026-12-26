@@ -113,6 +113,14 @@ const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** 物理发丝线宽（1/dpr 设备像素）：写入 --note-px，描边在分数缩放下保持锐利。 */
+function applyHairlinePx(dpr: number): void {
+  document.documentElement.style.setProperty(
+    "--note-px",
+    `${(1 / Math.max(dpr, 0.1)).toFixed(3)}px`,
+  );
+}
+
 function readInitialCollapsed(): string[] {
   const raw = readWidgetLocalPref(WIDGET_COLLAPSED_LISTS_STORAGE_KEY);
   if (!raw) return [];
@@ -319,6 +327,15 @@ export function WidgetApp() {
     let disposeTheme: (() => void) | null = null;
     // 签名标题字面（Ariana Violeta）按需加载，避免首帧后字形闪换。
     loadSignatureFont();
+    // 物理发丝线宽：描边用 1 设备像素（1/dpr），分数缩放下不再摊成半透明糊线。
+    if (isTauri()) {
+      getCurrentWindow()
+        .scaleFactor()
+        .then((scale) => applyHairlinePx(scale || 1))
+        .catch(() => undefined);
+    } else {
+      applyHairlinePx(window.devicePixelRatio || 1);
+    }
     void (async () => {
       const settings = await loadAppSettings();
       if (cancelled) return;
@@ -636,7 +653,8 @@ export function WidgetApp() {
     };
     const initialTimer = setTimeout(() => void reconcile(), 1500);
     void win
-      .onScaleChanged(() => {
+      .onScaleChanged((event) => {
+        applyHairlinePx(event.payload.scaleFactor || 1);
         if (scaleTimer) clearTimeout(scaleTimer);
         scaleTimer = setTimeout(() => void reconcile(), 300);
       })

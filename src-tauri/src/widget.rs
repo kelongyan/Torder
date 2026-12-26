@@ -461,8 +461,13 @@ fn apply_widget_region(window: &WebviewWindow, applied: &Cell<Option<(i32, i32, 
     use widget_lock_ffi::*;
     let hwnd = hwnd.0 as isize;
     unsafe {
-        // GDI 排除右下轮廓，宽高各加一以保留窗口的最后一行和一列像素。
-        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+        // 裁切弧相对纸面 CSS 圆弧同心外扩 1 物理像素（矩形四边各 ±1、直径 +2，
+        // 圆心不变）：GDI region 无抗锯齿，硬切线必须落在纸面 AA 渐变边缘
+        // 外侧的全透明区，否则会逐像素切进半透明弧线，四角留下锯齿并露出
+        // 原生背板。外扩后纸面抗锯齿边完整保留、与 Acrylic 背板自然衔接，
+        // 硬切线穿过 alpha=0 像素不可见。宽高两端各多留 1 幻影列/行，与旧
+        // 「+1 保留末行末列」口径一致（窗外区域无像素，无副作用）。
+        let region = CreateRoundRectRgn(-1, -1, width + 2, height + 2, diameter + 2, diameter + 2);
         if region == 0 {
             eprintln!("widget: CreateRoundRectRgn failed");
         } else {
