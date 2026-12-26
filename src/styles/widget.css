@@ -956,6 +956,32 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
   gap: 0;
 }
 
+/* 收起态默认整颗隐身（含胶囊玻璃底，只留纯净纸面），悬浮便签任意处
+   或键盘聚焦时与加号一起浮现：60ms 延迟 + 回弹缩放（防扫过闪烁），
+   移出立即淡出。 */
+.widget-composer-bar.is-collapsed {
+  background: transparent;
+  box-shadow: none;
+  transition:
+    width 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.widget-stage:hover .widget-composer-bar.is-collapsed,
+.widget-composer-bar.is-collapsed:focus-within {
+  background: var(--note-composer-bg);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.36),
+    0 2px 8px rgba(30, 80, 120, 0.04);
+  transition:
+    width 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
+    background-color 0.2s ease 0.06s,
+    box-shadow 0.2s ease 0.06s;
+}
+
 /* 收起态加号默认隐身（命中区域一并关闭），悬浮便签任意处或键盘聚焦时
    浮现：出现带 60ms 延迟 + 回弹缩放（防扫过闪烁），移出立即淡出。 */
 .widget-composer-bar.is-collapsed .widget-composer-submit {
