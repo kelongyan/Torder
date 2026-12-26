@@ -11,7 +11,7 @@
  *    用 flex column 防止子项 margin 折叠漏算组间距。
  * 5. position:fixed 浮层祖先不得常驻 transform/filter/will-change。
  * 6. 拖拽：.widget-stage 为 "deep"（锁定时 "false"），列表 / Tab / Composer / 浮层根节点显式
- *    "false"；拖动由标题栏空白与底部短横条区承担。
+ *    "false"；拖动由标题栏空白承担。
  * 7. 本文件豁免 check:design；不在 :root 裸写 --note-*（避免污染主窗/设置面板）。
  */
 
@@ -919,7 +919,7 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
 .widget-composer {
   position: relative;
   flex-shrink: 0;
-  padding: 8px 14px 4px;
+  padding: 8px 14px 12px;
   background: transparent;
   user-select: none;
 }
@@ -1227,29 +1227,6 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
 
 .widget-composer-hint-action:hover { background: var(--note-btn-hover); }
 
-/* === 底部短横条（兼作未锁定时的拖拽把手） === */
-
-.widget-grip-wrap {
-  flex-shrink: 0;
-  height: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.widget-grip-bar {
-  width: 48px;
-  height: 3px;
-  border-radius: 999px;
-  background: rgba(var(--note-ink), 0.2);
-  pointer-events: none;
-}
-
-html.widget-entry[data-note-theme="frost"] .widget-grip-bar {
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0 0 1px rgba(var(--note-ink), 0.08);
-}
-
 /* === 循环任务结束提示 === */
 
 .widget-series-prompt {
@@ -1449,7 +1426,7 @@ html.widget-entry[data-note-theme="frost"] .widget-grip-bar {
   }
   .widget-item-trailing { gap: 3px; }
   .widget-item-until { display: none; }
-  .widget-composer { padding: 6px 10px 3px; }
+  .widget-composer { padding: 6px 10px 10px; }
   .widget-composer-bar {
     padding-left: 9px;
     gap: 4px;

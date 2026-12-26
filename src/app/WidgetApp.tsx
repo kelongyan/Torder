@@ -712,8 +712,7 @@ export function WidgetApp() {
         offsetH(".widget-tabs-wrap") +
         inner.offsetHeight +
         offsetH(".widget-series-prompt") +
-        offsetH(".widget-composer") +
-        offsetH(".widget-grip-wrap");
+        offsetH(".widget-composer");
       setNaturalHeight((prev) => (Math.abs(prev - next) < 1 ? prev : next));
       setScrollable(inner.offsetHeight > list.clientHeight + 1);
     };
@@ -723,7 +722,7 @@ export function WidgetApp() {
     observer.observe(list);
     shell
       .querySelectorAll<HTMLElement>(
-        ".widget-header, .widget-tabs-wrap, .widget-composer, .widget-grip-wrap, .widget-series-prompt",
+        ".widget-header, .widget-tabs-wrap, .widget-composer, .widget-series-prompt",
       )
       .forEach((el) => observer.observe(el));
     return () => observer.disconnect();
@@ -1278,9 +1277,6 @@ export function WidgetApp() {
           onGoView={handleGoView}
           onCloseItemMenu={() => setItemMenu(null)}
         />
-        <div className="widget-grip-wrap" aria-hidden="true">
-          <span className="widget-grip-bar" />
-        </div>
       </div>
 
       {itemMenu && itemMenuTask && (
