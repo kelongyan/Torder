@@ -6,7 +6,7 @@
  *    严禁在 .widget-stage 再画一层底色（双层半透明叠加会吃掉通透感）。
  * 2. 禁用 backdrop-filter：透明 WebView 在 hide/show 与重绘时会丢帧或渲染空白。
  * 3. 纸面铺满窗口：不留透明外边距画外阴影（Release 白合成 + 缩放手柄内缩坑）；
- *    圆角靠 --note-radius 与 widget.rs 的 WIDGET_CORNER_RADIUS（28px）+ SetWindowRgn 同步裁切。
+ *    圆角靠 --note-radius 与 widget.rs 的 WIDGET_CORNER_RADIUS（20px）+ SetWindowRgn 同步裁切。
  * 4. 高度实测：.widget-list-inner 只随内容自然高度，不写 min-height:100% / flex:1 撑满；
  *    用 flex column 防止子项 margin 折叠漏算组间距。
  * 5. position:fixed 浮层祖先不得常驻 transform/filter/will-change。
@@ -39,7 +39,7 @@ html.widget-entry {
   --note-fs-meta: calc(var(--note-fs) * 0.82);
   --note-fs-empty: calc(var(--note-fs) * 0.93);
   --note-lh-item: calc(var(--note-fs) * 1.5);
-  --note-radius: 28px;
+  --note-radius: 20px;
   --note-opacity: 1;
   --note-glass-css-alpha: 0.565;
 
@@ -289,8 +289,8 @@ html.widget-entry:not([data-note-material="glass"]) .widget-stage {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-bottom-right-radius: var(--note-radius);
   background: linear-gradient(315deg, rgba(var(--note-ink), 0.16) 0%, rgba(var(--note-ink), 0.06) 38%, transparent 62%);
   pointer-events: none;

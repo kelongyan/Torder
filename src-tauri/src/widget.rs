@@ -31,7 +31,7 @@ const WIDGET_MIN_HEIGHT: f64 = 320.0;
 const WIDGET_MAX_HEIGHT: f64 = 560.0;
 // 与 widget.css 的 --note-radius 保持一致（逻辑像素）。
 #[cfg(target_os = "windows")]
-const WIDGET_CORNER_RADIUS: f64 = 28.0;
+const WIDGET_CORNER_RADIUS: f64 = 20.0;
 const EDGE_MARGIN: f64 = 24.0;
 const TASKBAR_MARGIN: f64 = 64.0;
 
@@ -901,6 +901,6 @@ mod tests {
         let clamped = resolve_size(Some(9999.0), Some(9999.0));
         assert_eq!(clamped.width, WIDGET_MAX_WIDTH);
         assert_eq!(clamped.height, WIDGET_MAX_HEIGHT);
-        assert_eq!(WIDGET_CORNER_RADIUS, 28.0);
+        assert_eq!(WIDGET_CORNER_RADIUS, 20.0);
     }
 }
