@@ -93,7 +93,7 @@ export interface WidgetAppearance {
   noteHideDone: boolean;
   /** 双击条目就地编辑标题（行为字段：交互开关，防误触可在设置关闭） */
   noteDblEdit: boolean;
-  /** 签名/顶部居中标题自定义文案（空串 = 默认「今序」/日期标题），最多 24 字 */
+  /** 签名/顶部居中标题自定义文案（空串 = 默认「Cherish Now」/日期标题），最多 24 字 */
   noteSignature: string;
   /** 启动时打开的默认分段 Tab（设备私有、不同步、仅启动读取一次） */
   noteDefaultTab: WidgetTabPreference;

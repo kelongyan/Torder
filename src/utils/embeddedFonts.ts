@@ -3,6 +3,7 @@ import gothicSupplementUrl from "../assets/fonts/GothicSC-Supplement.woff2";
 import smileyUrl from "../assets/fonts/SmileySans-Oblique.woff2";
 import wenkaiUrl from "../assets/fonts/LXGWWenKai-Regular.woff2";
 import moonKaiUrl from "../assets/fonts/MoonStarsKaiHW-Bold.woff2";
+import arianaUrl from "../assets/fonts/ArianaVioleta-Regular.woff2";
 
 // 本机补充字库也会进本机构建，但干净的 checkout 可以独立构建。
 const localFontUrls = import.meta.glob<string>("../assets/fonts/local/*.woff2", {
@@ -53,6 +54,17 @@ const fonts = {
 const gothicSupplement = {
   family: "Torder Gothic SC Supplement",
   url: gothicSupplementUrl,
+  weight: "400",
+};
+
+/**
+ * 签名标题专用艺术字面（不进字体选择器）：仅拉丁字形，供便签顶部
+ * 默认英文签名「Cherish Now」使用；用户自定义中文签名经 CSS 回退链
+ * 落到霞鹜文楷，正文 noteFont 选择逻辑不受影响。
+ */
+const signatureFont = {
+  family: "Torder Ariana Violeta",
+  url: arianaUrl,
   weight: "400",
 };
 
@@ -116,6 +128,7 @@ export function registerEmbeddedFonts(): void {
   for (const { value } of embeddedFontOptions) {
     for (const asset of fontAssetsFor(value)) getEmbeddedFontFace(asset);
   }
+  getEmbeddedFontFace(signatureFont);
 }
 
 export async function loadUiFont(font: UiFontPreference): Promise<void> {
@@ -123,6 +136,11 @@ export async function loadUiFont(font: UiFontPreference): Promise<void> {
   await Promise.all(
     fontAssetsFor(font).map((asset) => getEmbeddedFontFace(asset).load()),
   );
+}
+
+/** 便签签名标题字面按需加载（widget 窗口首帧前调用）。 */
+export function loadSignatureFont(): void {
+  void getEmbeddedFontFace(signatureFont).load().catch(() => undefined);
 }
 
 const UI_FONT_CACHE_KEY = "torder.app-font-cache";

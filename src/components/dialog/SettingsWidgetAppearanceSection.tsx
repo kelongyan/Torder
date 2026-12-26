@@ -323,7 +323,7 @@ export function SettingsWidgetAppearanceSection({
             className="settings-text-input"
             maxLength={24}
             value={signatureDraft}
-            placeholder="今序"
+            placeholder="Cherish Now"
             aria-label="便签签名标题"
             disabled={busy}
             onChange={(event) => setSignatureDraft(event.target.value)}

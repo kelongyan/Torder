@@ -1,0 +1,15 @@
+Ariana Violeta (Regular)
+
+Source: https://www.fontspace.com/ariana-violeta-font-f34433
+Author: starinkbrush (Fenny Wiryani), 2019
+License: Freeware — free for personal & commercial use; do not resell or
+redistribute the font file itself (author confirmed commercial use on
+dafont, 2021-06-10: "Yes you can, do not resell or share my font files").
+Original download: https://www.dafont.com/ariana-violeta.font
+
+Coverage: 66 glyphs, Latin only (A-Z, a-z, 0-9). No CJK glyphs — used
+exclusively for the widget signature headline (default "Cherish Now");
+Chinese text falls back to the next family in the CSS stack.
+
+Converted from the original TTF (30,316 bytes) to WOFF2 (14,792 bytes)
+with wawoff2; glyph coverage and font name unchanged.

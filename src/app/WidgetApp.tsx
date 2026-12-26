@@ -75,6 +75,7 @@ import {
   formatWeekdayLabel,
 } from "../utils/widgetView";
 import { applyThemePreference } from "../utils/theme";
+import { loadSignatureFont } from "../utils/embeddedFonts";
 import {
   ENABLE_AUTO_HEIGHT_RAF,
   clampWidgetHeight,
@@ -316,6 +317,8 @@ export function WidgetApp() {
   useEffect(() => {
     let cancelled = false;
     let disposeTheme: (() => void) | null = null;
+    // 签名标题字面（Ariana Violeta）按需加载，避免首帧后字形闪换。
+    loadSignatureFont();
     void (async () => {
       const settings = await loadAppSettings();
       if (cancelled) return;
@@ -1144,7 +1147,7 @@ export function WidgetApp() {
     signature.trim() ||
     (activeTab === "today"
       ? formatDateHeadline(displayedDateKey, todayKey)
-      : "今序");
+      : "Cherish Now");
   const titleHint =
     activeTab === "today"
       ? `${formatWeekdayLabel(displayedDateKey)} · ${displayedDateKey}`
