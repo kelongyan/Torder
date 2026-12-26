@@ -16,6 +16,7 @@ export function WidgetListPicker({
   overrideLabel,
   showDots,
   disabled = false,
+  collapsed = false,
   externalMenuOpen,
   onChange,
   onOpenChange,
@@ -26,6 +27,8 @@ export function WidgetListPicker({
   overrideLabel?: string | null;
   showDots: boolean;
   disabled?: boolean;
+  /** 速记条收起态：触发钮视觉隐藏（宽度归零随展开动画浮现）。 */
+  collapsed?: boolean;
   externalMenuOpen: boolean;
   onChange: (listId: string) => void;
   onOpenChange?: (open: boolean) => void;
@@ -180,12 +183,14 @@ export function WidgetListPicker({
       <button
         ref={triggerRef}
         type="button"
-        className={`widget-list-picker-trigger ${activeOpen ? "is-open" : ""} ${overrideLabel ? "has-override" : ""}`.trim()}
+        className={`widget-list-picker-trigger ${activeOpen ? "is-open" : ""} ${overrideLabel ? "has-override" : ""} ${collapsed ? "is-collapsed" : ""}`.trim()}
         aria-haspopup="listbox"
         aria-expanded={activeOpen}
         aria-controls={activeOpen ? `${baseId}-listbox` : undefined}
         aria-activedescendant={activeOpen ? optionId(highlight) : undefined}
         aria-label={`选择清单，当前 ${activeLabel}`}
+        aria-hidden={collapsed || undefined}
+        tabIndex={collapsed ? -1 : 0}
         title={overrideLabel ? `文本已指定清单：${overrideLabel}` : `添加到：${activeLabel}`}
         disabled={disabled || lists.length === 0}
         onMouseDown={(event) => event.preventDefault()}

@@ -47,13 +47,28 @@ export function WidgetComposer({
 }) {
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  // 速记条收起/展开：默认收起只显示加号，点击加号展开输入区（从右至左动画）。
+  const [expanded, setExpanded] = useState(false);
   const [selectedListId, setSelectedListId] = useState<string>(() => {
     return readWidgetLocalPref(WIDGET_QUICK_ADD_LIST_STORAGE_KEY) ?? "";
   });
   const [hint, setHint] = useState<ComposerHint | null>(null);
   const [hoverHint, setHoverHint] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const barRef = useRef<HTMLFormElement | null>(null);
   const hintTimer = useRef<number | null>(null);
+
+  // 展开后点击便签其他区域自动收起（输入非空时保留草稿不收）。
+  useEffect(() => {
+    if (!expanded) return;
+    function onPointerDown(event: MouseEvent) {
+      if (barRef.current && !barRef.current.contains(event.target as Node)) {
+        if (!title.trim()) setExpanded(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [expanded, title]);
 
   const effectiveSelected = useMemo(() => {
     if (selectedListId && lists.some((l) => l.id === selectedListId && !l.deletedAt)) {
@@ -130,6 +145,22 @@ export function WidgetComposer({
     }
   }
 
+  // 收起时加号即展开入口；展开后按原提交语义工作。
+  function handleSubmitClick() {
+    if (!expanded) {
+      setExpanded(true);
+      // 等 flex 动画把输入框铺出来再聚焦，避免焦点被打断。
+      window.setTimeout(() => inputRef.current?.focus(), 180);
+      return;
+    }
+    if (title.trim()) {
+      void submit();
+    } else {
+      // 展开但空文本：再点加号收起。
+      setExpanded(false);
+    }
+  }
+
   return (
     <div className="widget-composer" data-tauri-drag-region="false">
       {hint && (
@@ -156,21 +187,29 @@ export function WidgetComposer({
         </div>
       )}
       <form
-        className="widget-composer-bar"
+        ref={barRef}
+        className={`widget-composer-bar${expanded ? "" : " is-collapsed"}`}
         onSubmit={(event) => {
           event.preventDefault();
+          if (!expanded) {
+            event.preventDefault();
+            handleSubmitClick();
+            return;
+          }
           void submit();
         }}
       >
         <input
           ref={inputRef}
-          className="widget-composer-input"
+          className={`widget-composer-input${expanded ? "" : " is-collapsed"}`}
           type="text"
           name="widget-composer"
           autoComplete="off"
           value={title}
           placeholder="添加待办…"
           aria-label="快速添加任务"
+          aria-hidden={!expanded}
+          tabIndex={expanded ? 0 : -1}
           disabled={busy}
           onChange={(event) => setTitle(event.target.value)}
           onKeyDown={(event) => {
@@ -185,7 +224,7 @@ export function WidgetComposer({
             } else if (event.key === "Escape") {
               event.preventDefault();
               if (title) setTitle("");
-              else inputRef.current?.blur();
+              else setExpanded(false);
             }
           }}
         />
@@ -194,7 +233,8 @@ export function WidgetComposer({
           value={effectiveSelected}
           overrideLabel={textListPreview}
           showDots={noteDots}
-          disabled={busy}
+          disabled={busy || !expanded}
+          collapsed={!expanded}
           externalMenuOpen={externalMenuOpen}
           onChange={(id) => {
             setSelectedListId(id);
@@ -207,10 +247,11 @@ export function WidgetComposer({
         />
         <button
           type="submit"
-          className="widget-composer-submit"
-          aria-label="添加任务"
-          disabled={busy || !title.trim()}
+          className={`widget-composer-submit${expanded && title.trim() ? "" : " is-idle"}`}
+          aria-label={expanded ? "添加任务" : "新建待办"}
+          disabled={busy}
           onMouseDown={(event) => event.preventDefault()}
+          onClick={handleSubmitClick}
         >
           <Plus aria-hidden="true" />
         </button>

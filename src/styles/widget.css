@@ -34,7 +34,7 @@ html.widget-entry body {
 html.widget-entry {
   --note-fs: 14px;
   --note-fs-title: calc(var(--note-fs) * 1.46);
-  --note-fs-tab: calc(var(--note-fs) * 0.93);
+  --note-fs-tab: calc(var(--note-fs) * 0.89);
   --note-fs-group: calc(var(--note-fs) * 1.08);
   --note-fs-meta: calc(var(--note-fs) * 0.82);
   --note-fs-empty: calc(var(--note-fs) * 0.93);
@@ -466,7 +466,7 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
 
 .widget-tabs-wrap {
   flex-shrink: 0;
-  padding: 6px 16px 10px;
+  padding: 4px 16px 8px;
   user-select: none;
 }
 
@@ -474,7 +474,7 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
-  height: 34px;
+  height: 30px;
   padding: 2px;
   border-radius: 999px;
   background: var(--note-track-bg);
@@ -482,7 +482,7 @@ html.widget-entry:not([data-note-material="glass"]) .widget-header {
 
 .widget-tab {
   min-width: 0;
-  height: 30px;
+  height: 26px;
   padding: 0 4px;
   border: 0;
   border-radius: 999px;
@@ -927,16 +927,41 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
 .widget-composer-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 38px;
+  gap: 5px;
+  width: 100%;
+  min-height: 34px;
   margin: 0;
-  padding: 4px 5px 4px 12px;
+  padding: 4px 4px 4px 11px;
   border-radius: 999px;
+  overflow: hidden;
   background: var(--note-composer-bg);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.36),
     0 2px 8px rgba(30, 80, 120, 0.04);
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    width 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+/* 收起态：整条胶囊收缩为右侧一个小圆钮（只剩加号），
+   展开时左缘从右至左生长回满宽。 */
+.widget-composer-bar.is-collapsed {
+  width: 34px;
+  margin-left: auto;
+  padding: 4px;
+  gap: 0;
+}
+
+.widget-composer-bar.is-collapsed .widget-composer-submit {
+  background: transparent;
+  color: var(--note-muted);
+}
+
+.widget-composer-bar.is-collapsed .widget-composer-submit:hover {
+  background: var(--note-btn-hover);
+  color: var(--note-text);
 }
 
 html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
@@ -951,7 +976,7 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
 .widget-composer-input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 26px;
+  height: 24px;
   border: 0;
   background: transparent;
   outline: none;
@@ -959,6 +984,24 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
   font-size: var(--note-fs);
   color: var(--note-text);
   caret-color: var(--note-strong);
+}
+
+/* 收起态：输入框宽度归零隐藏，只留清单钮与加号；展开时从右至左生长。
+   flex-basis 过渡驱动宽度动画，opacity 同步淡入，文字不换行防抖动。 */
+.widget-composer-input.is-collapsed {
+  flex: 0 0 0%;
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.widget-composer-input {
+  transition:
+    flex-basis 0.22s ease-out,
+    flex-grow 0.22s ease-out,
+    opacity 0.18s ease-out;
 }
 
 .widget-composer-input::placeholder { color: var(--note-subtle); }
@@ -975,8 +1018,8 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
   align-items: center;
   gap: 4px;
   max-width: 100px;
-  height: 28px;
-  padding: 0 7px;
+  height: 26px;
+  padding: 0 6px;
   border: 0;
   border-radius: 999px;
   background: var(--note-pill-btn-bg);
@@ -984,7 +1027,18 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
   font-family: var(--font-note);
   font-size: 12px;
   cursor: pointer;
-  transition: background-color 0.14s ease;
+  transition: background-color 0.14s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+/* 收起态：清单钮同步隐藏（与输入框一起从右至左浮现） */
+.widget-list-picker-trigger.is-collapsed {
+  opacity: 0;
+  transform: translateX(6px);
+  pointer-events: none;
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 .widget-list-picker-trigger:hover,
@@ -1087,8 +1141,8 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
 
 .widget-composer-submit {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   place-items: center;
   padding: 0;
@@ -1101,12 +1155,21 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
 }
 
 .widget-composer-submit svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   stroke-width: 2.2;
 }
 
-.widget-composer-submit:hover:not(:disabled) { transform: scale(1.04); }
+.widget-composer-submit:hover:not(:disabled) { transform: scale(1.06); }
+
+/* 收起态（默认）：只显示加号；禁用态改为弱化底色而非消失 */
+.widget-composer-submit.is-idle {
+  background: var(--note-pill-btn-bg);
+  color: var(--note-text);
+}
+.widget-composer-submit.is-idle:hover:not(:disabled) {
+  background: var(--note-btn-hover);
+}
 
 .widget-composer-submit:disabled {
   background: rgba(var(--note-ink), 0.08);
