@@ -3,6 +3,7 @@ import { DEFAULT_LIST_COLOR, defaultListColors } from "../constants/listConfig";
 import type { TaskList } from "../types/database";
 import { reassignBrowserTasksFromList } from "./browserTaskMock";
 import { reassignBrowserRulesFromList } from "./recurringService";
+import { notifyListsChanged } from "./listChangeNotifier";
 
 export interface CreateListInput {
   name: string;
@@ -56,10 +57,12 @@ export async function createList(input: CreateListInput): Promise<TaskList> {
       deletedAt: null,
     };
     listsSnapshot = [...listsSnapshot, list].sort(compareLists);
+    notifyListsChanged();
     return Promise.resolve({ ...list });
   }
   return invoke<TaskList>("create_list", { input }).then((list) => {
     upsertListsSnapshot(list);
+    notifyListsChanged();
     return list;
   });
 }
@@ -80,10 +83,12 @@ export async function updateList(input: UpdateListInput): Promise<TaskList> {
     listsSnapshot = listsSnapshot
       .map((list, listIndex) => (listIndex === index ? next : list))
       .sort(compareLists);
+    notifyListsChanged();
     return Promise.resolve({ ...next });
   }
   return invoke<TaskList>("update_list", { input }).then((list) => {
     upsertListsSnapshot(list);
+    notifyListsChanged();
     return list;
   });
 }
@@ -102,10 +107,12 @@ export function deleteList(id: string): Promise<void> {
     reassignBrowserTasksFromList(id, target.id);
     reassignBrowserRulesFromList(id, target.id);
     listsSnapshot = listsSnapshot.filter((item) => item.id !== id);
+    notifyListsChanged();
     return Promise.resolve();
   }
   return invoke<void>("delete_list", { id }).then(() => {
     listsSnapshot = listsSnapshot.filter((item) => item.id !== id);
+    notifyListsChanged();
   });
 }
 

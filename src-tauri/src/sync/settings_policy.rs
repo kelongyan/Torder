@@ -66,6 +66,7 @@ pub const SYNCED_OBJECT_FIELDS: &[(&str, &[&str])] = &[
             "noteDots",
             "noteHideDone",
             "noteDblEdit",
+            "noteSignature",
         ],
     ),
     // hourlyChime 属扬声器/设备行为，新增字段默认不同步。
@@ -179,6 +180,7 @@ mod tests {
             "noteTheme": "glass",
             "noteFont": "微软雅黑",
             "noteDots": false,
+            "noteDefaultTab": "done",
         });
         let projected = project_for_sync("widget", &local).unwrap();
         let object = projected.as_object().unwrap();
@@ -193,6 +195,42 @@ mod tests {
                 "{excluded} 不该出现在同步载荷里"
             );
         }
+        assert!(
+            !object.contains_key("noteDefaultTab"),
+            "启动默认 Tab 是设备私有习惯，不同步"
+        );
+    }
+
+    #[test]
+    fn widget_signature_syncs_but_default_tab_stays_local() {
+        let local = json!({
+            "noteTheme": "frost",
+            "noteSignature": "Ethan's GlassToDo",
+            "noteDefaultTab": "today",
+        });
+        let projected = project_for_sync("widget", &local).unwrap();
+        assert_eq!(
+            projected.get("noteSignature").unwrap(),
+            &json!("Ethan's GlassToDo")
+        );
+        assert!(!projected.as_object().unwrap().contains_key("noteDefaultTab"));
+
+        let remote = json!({
+            "noteSignature": "远端签名",
+            "noteDefaultTab": "done",
+        });
+        let merged = merge_remote_into_local("widget", Some(&local), &remote).unwrap();
+        assert_eq!(merged.get("noteSignature").unwrap(), &json!("远端签名"));
+        assert_eq!(merged.get("noteDefaultTab").unwrap(), &json!("today"));
+    }
+
+    #[test]
+    fn merge_ignores_remote_widget_private_tab_preference() {
+        let local = json!({ "noteDefaultTab": "today", "noteTheme": "sky" });
+        let remote = json!({ "noteDefaultTab": "done", "noteTheme": "frost" });
+        let merged = merge_remote_into_local("widget", Some(&local), &remote).unwrap();
+        assert_eq!(merged.get("noteDefaultTab").unwrap(), &json!("today"));
+        assert_eq!(merged.get("noteTheme").unwrap(), &json!("frost"));
     }
 
     /// 合并远端时，本地几何必须原样保留——只吃白名单字段。

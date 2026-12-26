@@ -11,7 +11,7 @@ use crate::db::settings_repository::SettingsRepository;
 use crate::db::Database;
 
 pub const WIDGET_LABEL: &str = "widget";
-// 竖版便签尺寸区间：宽 240–480（默认 280）/ 高 320–560（默认 360）。
+// 竖版便签尺寸区间：宽 240–560（默认 360）/ 高 320–560（默认 480）。
 // 与 `src/services/widgetLayout.ts` 的常量保持口径一致，改这里要同步改那边。
 // MIN 320 用于保证任何内容量下都是竖版矩形。
 //
@@ -21,17 +21,17 @@ pub const WIDGET_LABEL: &str = "widget";
 //
 // min/max 交给窗口自身声明（而不是只在前端夹取）：拖拽过程中前端没有介入机会，
 // 必须让 OS 在拖动时就把尺寸限在区间内；这同时也约束了 Aero Snap 能吸成多大。
-const WIDGET_DEFAULT_WIDTH: f64 = 280.0;
+const WIDGET_DEFAULT_WIDTH: f64 = 360.0;
 const WIDGET_MIN_WIDTH: f64 = 240.0;
-const WIDGET_MAX_WIDTH: f64 = 480.0;
+const WIDGET_MAX_WIDTH: f64 = 560.0;
 /// 初始高度占位。auto 模式下前端 `WidgetApp` 会按实测内容高度重设到
 /// `[WIDGET_MIN_HEIGHT, MAX]` 之间；这里只给一个中等默认值。
-const WIDGET_DEFAULT_HEIGHT: f64 = 360.0;
+const WIDGET_DEFAULT_HEIGHT: f64 = 480.0;
 const WIDGET_MIN_HEIGHT: f64 = 320.0;
 const WIDGET_MAX_HEIGHT: f64 = 560.0;
 // 与 widget.css 的 --note-radius 保持一致（逻辑像素）。
 #[cfg(target_os = "windows")]
-const WIDGET_CORNER_RADIUS: f64 = 20.0;
+const WIDGET_CORNER_RADIUS: f64 = 28.0;
 const EDGE_MARGIN: f64 = 24.0;
 const TASKBAR_MARGIN: f64 = 64.0;
 
@@ -74,14 +74,23 @@ pub fn patch_widget_settings(
     app: &AppHandle,
     patch: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let database = app.state::<Database>();
+    let mut connection = database
+        .connect()
+        .map_err(|error| error.to_string())?;
+    patch_widget_settings_on_connection(&mut connection, patch)
+}
+
+fn patch_widget_settings_on_connection(
+    connection: &mut rusqlite::Connection,
+    patch: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
     use rusqlite::{params, OptionalExtension, TransactionBehavior};
 
     let patch_map = patch
         .as_object()
         .ok_or_else(|| "widget settings patch must be a JSON object".to_string())?;
 
-    let database = app.state::<Database>();
-    let mut connection = database.connect().map_err(|error| error.to_string())?;
     // IMMEDIATE：先拿写锁再读取，保证并发 patch 在这里完全串行
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -100,6 +109,10 @@ pub fn patch_widget_settings(
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
         .filter(serde_json::Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));
+    // 仅当同步白名单投影真正变化时才记录 settings 同步变更：否则每次拖动/缩放写
+    // x/y/w/h（或私有字段）都会把未变化的外观 JSON 以新 revision 推入同步队列。
+    let before_sync =
+        crate::sync::settings_policy::project_for_sync("widget", &value);
     let merged = value
         .as_object_mut()
         .expect("value is checked to be an object above");
@@ -121,8 +134,16 @@ pub fn patch_widget_settings(
     // 便签设置走自己的事务（不经 SettingsRepository::upsert），同步变更记录
     // 要在这里单独补——漏了它便签外观改动永远同步不到别的设备。记录的是
     // 裁剪后的值（只含外观字段），几何与开关不会上云。
-    crate::db::settings_repository::record_settings_change(&transaction, "widget", &value)
+    let after_sync =
+        crate::sync::settings_policy::project_for_sync("widget", &value);
+    if after_sync != before_sync {
+        crate::db::settings_repository::record_settings_change(
+            &transaction,
+            "widget",
+            &value,
+        )
         .map_err(|error| error.to_string())?;
+    }
     transaction.commit().map_err(|error| error.to_string())?;
     Ok(value)
 }
@@ -284,8 +305,10 @@ unsafe extern "system" fn widget_frame_proc(
     const WM_PARENTNOTIFY: u32 = 0x0210;
     const WM_LBUTTONDOWN: u16 = 0x0201;
     const WM_NCLBUTTONDOWN: u32 = 0x00A1;
+    const WM_NCLBUTTONUP: u32 = 0x00A2;
     const HTCAPTION: usize = 2;
     const WM_MOVING: u32 = 0x0216;
+    const WM_SIZING: u32 = 0x0214;
     const WM_EXITSIZEMOVE: u32 = 0x0232;
     const WM_DPICHANGED: u32 = 0x02E0;
     match message {
@@ -301,18 +324,22 @@ unsafe extern "system" fn widget_frame_proc(
             let y = (lparam >> 16) as i16 as i32;
             PRESS.set(Some((x, y, std::time::Instant::now())));
         }
-        WM_NCLBUTTONDOWN if wparam == HTCAPTION => {
+        WM_NCLBUTTONDOWN => {
             // 交互控件也会触发 PARENTNOTIFY，只有 Tauri 认定的拖动才消费最近一次按下。
             let anchor = PRESS.take().and_then(|(x, y, time)| {
                 (time.elapsed() < std::time::Duration::from_secs(1)).then_some((x, y))
             });
-            DRAG_ANCHOR.set(anchor);
+            DRAG_ANCHOR.set(if wparam == HTCAPTION { anchor } else { None });
             let result = DefSubclassProc(hwnd, message, wparam, lparam);
             // DefSubclassProc 同步跑完系统移动循环。鼠标抖动、Esc 取消或未收到
             // WM_EXITSIZEMOVE 时也必须退出轻量材质，避免透明窗停在拖动用的透明渐变。
+            // 非 HTCAPTION（8 向边框缩放）走系统 sizing 循环，同样在此兜底恢复。
             crate::acrylic::set_moving(hwnd, false);
             DRAG_ANCHOR.set(None);
             return result;
+        }
+        WM_NCLBUTTONUP => {
+            crate::acrylic::set_moving(hwnd, false);
         }
         WM_MOVING => {
             crate::acrylic::set_moving(hwnd, true);
@@ -333,6 +360,10 @@ unsafe extern "system" fn widget_frame_proc(
         }
         // 跨 DPI 时由系统接管新尺寸和抓取位置，旧物理像素偏移已失效。
         WM_DPICHANGED => DRAG_ANCHOR.set(None),
+        WM_SIZING => {
+            // 8 向缩放进入同色 tint 轻量态，避免 Acrylic 逐帧重算掉帧。
+            crate::acrylic::set_moving(hwnd, true);
+        }
         WM_EXITSIZEMOVE => {
             DRAG_ANCHOR.set(None);
             crate::acrylic::set_moving(hwnd, false);
@@ -599,13 +630,18 @@ unsafe fn apply_widget_locked(hwnd: isize, locked: bool) -> Result<(), String> {
     const WS_MAXIMIZEBOX: isize = 0x0001_0000;
     const WS_MINIMIZEBOX: isize = 0x0002_0000;
     const WS_SYSMENU: isize = 0x0008_0000;
+    const WS_THICKFRAME: isize = 0x0004_0000;
 
     // ToggleDesktop 按系统菜单筛选。锁定只调整这三位，保留窗口的缩放样式。
+    // 注意：不能改调 tao set_resizable（前端也不再调 setResizable），tao 会重写整组
+    // GWL_STYLE 把 WS_SYSMENU 加回来；这里用 FFI 精准只维护 WS_THICKFRAME。
     const MINIMIZE_MASK: isize = WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
     let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     let mut next_style = style & !MINIMIZE_MASK;
     if !locked {
-        next_style |= WS_SYSMENU | WS_MINIMIZEBOX;
+        next_style |= WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME;
+    } else {
+        next_style &= !WS_THICKFRAME;
     }
     if next_style != style {
         SetWindowLongPtrW(hwnd, GWL_STYLE, next_style);
@@ -774,4 +810,97 @@ fn resolve_position(
         left + width - size.width - EDGE_MARGIN,
         top + height - size.height - TASKBAR_MARGIN,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static SEQ: AtomicU32 = AtomicU32::new(0);
+
+    fn temp_db() -> (std::path::PathBuf, Database) {
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let path: PathBuf = std::env::temp_dir().join(format!(
+            "torder-widget-settings-{}-{}.db",
+            std::process::id(),
+            seq
+        ));
+        let db = Database::initialize(path.clone()).expect("init temp db");
+        (path, db)
+    }
+
+    fn cleanup(path: &PathBuf) {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(PathBuf::from(format!(
+                "{}{}",
+                path.display(),
+                suffix
+            )));
+        }
+    }
+
+    fn settings_change_count(db: &Database) -> i64 {
+        db.connect()
+            .expect("connect")
+            .query_row(
+                "SELECT COUNT(*) FROM sync_changes WHERE entity = 'settings' AND object_id = 'widget'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count sync_changes")
+    }
+
+    #[test]
+    fn private_geometry_patch_does_not_create_sync_changes() {
+        let (path, db) = temp_db();
+        let mut conn = db.connect().expect("connect");
+
+        patch_widget_settings_on_connection(&mut conn, &json!({ "noteTheme": "frost" }))
+            .expect("patch appearance");
+        assert_eq!(settings_change_count(&db), 1);
+
+        // 写几何与私有字段：本地 settings 落库，但不同步上云、不新增 revision。
+        patch_widget_settings_on_connection(
+            &mut conn,
+            &json!({ "x": 100, "y": 200, "w": 360, "anchorDate": "2026-12-26", "locked": true }),
+        )
+        .expect("patch private fields");
+        assert_eq!(settings_change_count(&db), 1);
+
+        let stored: String = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'widget'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("read stored widget json");
+        let value: serde_json::Value =
+            serde_json::from_str(&stored).expect("valid json");
+        assert_eq!(value["x"], json!(100));
+        assert_eq!(value["anchorDate"], json!("2026-12-26"));
+
+        // 再次改外观：正常记录一条新的同步变更。
+        patch_widget_settings_on_connection(
+            &mut conn,
+            &json!({ "noteGlassOpacity": 0.65 }),
+        )
+        .expect("patch opacity");
+        assert_eq!(settings_change_count(&db), 2);
+        drop(conn);
+        cleanup(&path);
+    }
+
+    #[test]
+    fn default_widget_size_matches_frontend_contract() {
+        let size = resolve_size(None, None);
+        assert_eq!(size.width, 360.0);
+        assert_eq!(size.height, 480.0);
+        let clamped = resolve_size(Some(9999.0), Some(9999.0));
+        assert_eq!(clamped.width, WIDGET_MAX_WIDTH);
+        assert_eq!(clamped.height, WIDGET_MAX_HEIGHT);
+        assert_eq!(WIDGET_CORNER_RADIUS, 28.0);
+    }
 }

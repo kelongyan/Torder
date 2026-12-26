@@ -58,7 +58,7 @@ const gothicSupplement = {
 
 export type EmbeddedFontId = keyof typeof fonts;
 export type UiFontPreference = EmbeddedFontId | "default";
-export const defaultNoteFont: EmbeddedFontId = "lxgw-wenkai";
+export const defaultNoteFont: EmbeddedFontId = "gen-shin-gothic";
 
 export const embeddedFontOptions = (Object.keys(fonts) as EmbeddedFontId[])
   .filter((id) => Boolean(fonts[id].url))

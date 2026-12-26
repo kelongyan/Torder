@@ -6,8 +6,10 @@
 //! 透明窗大概率不渲染。SWCA 的 `ACCENT_ENABLE_ACRYLICBLURBEHIND`
 //! （Win10 1809+，覆盖全部 Win11）真正尊重 GradientColor 的 alpha 通道，
 //! 旋钮全程可调。已知代价：Win10 v1903+ / Win11 拖动/改变窗口大小时会逐帧
-//! 重算模糊并掉帧。手动移动时暂用同色透明渐变，退出系统移动循环后恢复 Acrylic。
-//! 自动高度动画由前端 `setWidgetGlassSuppressed` 管理。
+//! 重算模糊并掉帧。手动移动与 8 向缩放（WM_MOVING / WM_SIZING）期间切到同色
+//! `ACCENT_ENABLE_TRANSPARENTGRADIENT` 轻量态：保留同一 GradientColor 冰蓝/深色 tint
+//! 与 alpha（不变色、不切不透明实色纸面），仅暂停逐帧模糊重算，退出系统尺寸/移动
+//! 循环（WM_EXITSIZEMOVE）后恢复 Acrylic。
 //!
 //! 实现范式照搬 window-vibrancy 0.6 `windows.rs`：`SetWindowCompositionAttribute`
 //! 是未公开 API（不在公开头文件/导入库中），从 user32.dll 动态解析。

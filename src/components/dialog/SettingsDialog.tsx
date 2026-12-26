@@ -57,7 +57,7 @@ const settingsPanels = [
     title: "外观",
     description: "应用主题、强调色与字体",
     icon: Palette,
-    keywords: "主题 深色 浅色 强调色 颜色 便签",
+    keywords: "主题 深色 浅色 强调色 颜色 便签 冰蓝 磨砂 玻璃 签名 速记 分组 清单 启动视图",
   },
   {
     id: "defaults",

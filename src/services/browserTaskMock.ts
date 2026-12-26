@@ -169,6 +169,36 @@ function createBrowserTasks(): Task[] {
       dueAt: makeDate(-3, 18, 0),
       completedAt: makeDate(-2, 18, 0),
     }),
+    browserTask("preview-glass-todo", "GlassToDo 桌面便签体验打磨", {
+      note: "无日期常驻项目：带子任务进度示例",
+      priority: 1,
+      listId: "work",
+      subtasks: [
+        { id: "sub-1", title: "冰蓝 Acrylic 配色", completed: false, createdAt: new Date().toISOString(), completedAt: null, sortOrder: 0 },
+        { id: "sub-2", title: "四段分段切换", completed: false, createdAt: new Date().toISOString(), completedAt: null, sortOrder: 1 },
+        { id: "sub-3", title: "按清单分组折叠", completed: false, createdAt: new Date().toISOString(), completedAt: null, sortOrder: 2 },
+        { id: "sub-4", title: "底部常驻速记", completed: false, createdAt: new Date().toISOString(), completedAt: null, sortOrder: 3 },
+        { id: "sub-5", title: "Release 实机回归", completed: false, createdAt: new Date().toISOString(), completedAt: null, sortOrder: 4 },
+      ],
+    }),
+    browserTask("preview-cocktail", "制作一杯鸡尾酒 🍸", {
+      priority: 0,
+      listId: "personal",
+      scheduledDate: null,
+      dueAt: null,
+    }),
+    browserTask("preview-book", "看一本新书", {
+      priority: 1,
+      listId: "personal",
+      scheduledDate: null,
+      dueAt: null,
+    }),
+    browserTask("preview-ai-flow", "学习 AI 工作流", {
+      priority: 1,
+      listId: "study",
+      scheduledDate: null,
+      dueAt: null,
+    }),
   ];
 }
 

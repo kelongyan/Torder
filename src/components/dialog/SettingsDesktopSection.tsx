@@ -27,8 +27,9 @@ import { ToggleSwitch } from "../common/ToggleSwitch";
 
 const WIDGET_WIDTH_PRESETS = [
   { value: WIDGET_MIN_WIDTH, label: "240" },
-  { value: WIDGET_DEFAULT_WIDTH, label: "280" },
+  { value: 280, label: "280" },
   { value: 360, label: "360" },
+  { value: 420, label: "420" },
 ];
 
 /** 桌面专属（浏览器模式/移动端不渲染）：开机自启动 + 桌面小窗 + 桌面时钟。

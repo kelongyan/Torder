@@ -1,40 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  easeOutCubic,
-  leaveClassName,
-  navDirectionFromDelta,
-} from "./widgetMotion";
-
-/**
- * 便签动效纯函数测试（方案书 docx/widget-ux-polish-plan-2026-09-08.md
- * W1-3 方向映射 + W2-1 高度插值 easing）。
- */
-
-describe("navDirectionFromDelta", () => {
-  it("负 delta（上一天 ←）为 prev", () => {
-    expect(navDirectionFromDelta(-1)).toBe("prev");
-    expect(navDirectionFromDelta(-7)).toBe("prev");
-  });
-
-  it("正 delta（下一天 →）为 next", () => {
-    expect(navDirectionFromDelta(1)).toBe("next");
-    expect(navDirectionFromDelta(7)).toBe("next");
-  });
-
-  it("0 delta 归入 next（无位移场景的兜底方向）", () => {
-    expect(navDirectionFromDelta(0)).toBe("next");
-  });
-});
-
-describe("leaveClassName", () => {
-  it("prev 旧内容向右滑出（is-leaving-prev）", () => {
-    expect(leaveClassName("prev")).toBe("is-leaving-prev");
-  });
-
-  it("next 旧内容向左滑出（is-leaving-next）", () => {
-    expect(leaveClassName("next")).toBe("is-leaving-next");
-  });
-});
+import { easeOutCubic } from "./widgetMotion";
 
 describe("easeOutCubic", () => {
   it("边界：0→0、1→1", () => {

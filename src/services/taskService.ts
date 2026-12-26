@@ -22,6 +22,10 @@ import {
   taskPlanDateKey,
 } from "./taskQuery";
 import {
+  queryWidgetTasksFromList,
+  type WidgetTabId,
+} from "../utils/widgetView";
+import {
   predictCompletedTask,
   predictCreatedTask,
   predictDeletedTask,
@@ -303,6 +307,41 @@ export function queryTasksForDate(
   return invoke<Task[]>("query_tasks_for_date", {
     dateKey,
     includeCompleted,
+  });
+}
+
+export type { WidgetTabId } from "../utils/widgetView";
+
+export interface WidgetTaskBatch {
+  tasks: Task[];
+  hasMore: boolean;
+}
+
+/**
+ * 桌面便签四段查询（todo / today / done / important）双模式入口。
+ * Tauri 走 `query_widget_tasks`（Rust `query_for_widget_tab`），浏览器 mock 走
+ * `queryWidgetTasksFromList`，两端由共享 `widget-task-vectors.json` 锁定。
+ */
+export function queryWidgetTasks(
+  tab: WidgetTabId,
+  dateKey: string,
+  limit = 200,
+): Promise<WidgetTaskBatch> {
+  if (!isTauri()) {
+    return Promise.resolve(
+      queryWidgetTasksFromList(
+        getBrowserTasksSnapshot(),
+        tab,
+        dateKey,
+        limit,
+        new Date(),
+      ),
+    );
+  }
+  return invoke<WidgetTaskBatch>("query_widget_tasks", {
+    tab,
+    dateKey,
+    limit,
   });
 }
 

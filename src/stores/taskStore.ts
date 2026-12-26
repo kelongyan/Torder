@@ -18,6 +18,7 @@ import {
   updateTask,
 } from "../services/taskService";
 import { normalizeError } from "../utils/normalizeError";
+import { buildUpdateTaskInput as buildUpdateInput } from "../utils/taskUpdate";
 import {
   predictCompletedTask,
   predictCreatedTask,
@@ -716,28 +717,6 @@ function toggleValue<T>(list: T[], value: T): T[] {
   return list.includes(value)
     ? list.filter((item) => item !== value)
     : [...list, value];
-}
-
-function buildUpdateInput(
-  task: Task,
-  patch: Partial<Omit<UpdateTaskInput, "id">> = {},
-): UpdateTaskInput {
-  return {
-    id: task.id,
-    title: task.title,
-    note: task.note,
-    status: task.status,
-    priority: task.priority,
-    listId: task.listId,
-    scheduledDate: task.scheduledDate,
-    dueAt: task.dueAt,
-    sortOrder: task.sortOrder,
-    remindBefore: task.remindBefore,
-    repeatRule: task.repeatRule,
-    subtasks: task.subtasks,
-    tags: task.tags,
-    ...patch,
-  };
 }
 
 function upsertTask(tasks: Task[], next: Task): Task[] {

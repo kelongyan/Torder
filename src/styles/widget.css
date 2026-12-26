@@ -1,506 +1,190 @@
-/* 桌面小窗（便签式常驻窗口）。
-   v4 视觉：竖版矩形（宽 280，高 320–560 由内容实测决定）——
-   日期升格为大标题、星期与进度退到第二行、条目最多换行 2 行、
-   单图钉贴顶边、右下角纸角卷影、行细格线。
-   关键约束：
-   - 避免使用 backdrop-filter（透明 WebView 窗口下合成在 hidden/show 切换、
-     setState 触发的重绘时容易丢帧或渲染成"空白"），
-     便签观感由实色渐变 + 纸纹理 radial-gradient + 投影承担。
-   - Windows Release 环境可能把透明像素合成为白色，因此便签纸本体必须
-     覆盖窗口的每一个像素，不能预留透明外边距（旋转 / 探出纸边的图钉、
-     列表上下渐隐 mask 由此放弃）。
-   - 窗口高度是实测出来的：`WidgetApp` 取
-   `list.offsetTop + listInner.offsetHeight + shell padding-bottom`。
-     所以 `.widget-list-inner` 必须保持"内容决定高度"（不能写 min-height:100%
-     之类撑满父级），否则高度只会单调增长、永不收缩。
-   - 便签主题独立于主窗主题（永远黄色便签，不跟主窗暗/亮切换）。
-   - 拖拽：region 挂在最外层 .widget-stage 且值为 "deep"（Tauri 2.11 起裸属性
-     只对「元素本身被直接点中」生效，而 .widget-shell 是全窗口覆盖，stage 永远
-     拿不到 mousedown）。"deep" = 子树任意处按下都能拖，BUTTON/INPUT 等可交互
-     元素自动排除；三处显式 "false" 例外：任务条目行（行尾空白的职责是双击改标题
-     / 右键出菜单，不是拖窗口）、可滚动状态的列表（否则抓细滚动条会拖窗口而不是
-     滚动）、以及条目右键菜单容器（见文件末尾 .widget-menu）。 */
-
-/* === 便签纸主题 token（不放入 tokens.css，独立作用域） ===
-   --note-ink 是墨色 RGB 三元组，所有 rgba(α) 字面量统一从这里派生，
-   别再写裸 rgba(43,58,77,…)。--note-opacity / --font-note 运行时被
-   widgetAppearance 以 inline style 覆盖（0.3–1 / 按所选字体族）。
-
-   2026-09-08 老大定稿：纸色只保留海蓝（sky）并作为默认，其余配色全部移除
-   ——海蓝 token 即下方 :root 默认值。 */
-
-:root,
-:root[data-theme="dark"],
-:root[data-theme="light"] {
-  --note-bg-start: #e8f1fa;
-  --note-bg-mid: #dce9f7;
-  --note-bg-end: #cfe0f2;
-  --note-text: #2b3a4d;
-  --note-title: #2f5d8a;
-  --note-muted: #5f7d99;
-  --note-check: #1f8a70;
-  --note-high: #c0392b;
-  --note-ink: 43, 58, 77;
-  /* 确认按钮 hover 的实色（墨色加深一档） */
-  --note-strong: #234869;
-  /* 纸面纹理与顶部高光 */
-  --note-texture-1: rgba(255, 255, 255, 0.32);
-  --note-texture-2: rgba(255, 255, 255, 0.26);
-  --note-sheen: rgba(255, 255, 255, 0.45);
-  --note-rule: rgba(var(--note-ink), 0.1);
-  /* 纸面不透明度：只作用于背景伪层（.widget-shell::before/::after），
-     正文不参与淡出；默认 1 = 与迁移前逐像素一致 */
-  --note-opacity: 1;
-  /* 纸面圆角，与 widget.rs 中原生窗口的裁切半径同步。 */
-  --note-radius: 20px;
-  /* 字号基准：设置面已移除，widgetAppearance 锁死 14px inline 注入（此处为同值兜底）。
-     派生比值按 14px 基准的历史像素值折算（16/11/12/10 → 1.15/0.8/0.86/0.72），
-     改历史字号先改这里的比值 */
-  --note-fs: 14px;
-  --note-fs-title: calc(var(--note-fs) * 1.15);
-  --note-fs-meta: calc(var(--note-fs) * 0.8);
-  --note-fs-empty: calc(var(--note-fs) * 0.86);
-  --note-fs-chip: calc(var(--note-fs) * 0.72);
-  /* 条目行高（≈22px@14）：复选框/色点的对齐 margin 由它派生，别写死像素 */
-  --note-lh-item: calc(var(--note-fs) * 1.57);
-  /* 与 embeddedFonts 的便签默认值一致，设置加载后由外观偏好覆盖。 */
-  --font-note: "Torder LXGW WenKai", var(--font-ui-fallback);
-  --note-pin-1: #ff8a4c;
-  --note-pin-2: #f56b1f;
-  --note-pin-3: #c44a0e;
-  /* 条目右键菜单（2026-09-15）：浮在纸面上方，用比纸底更亮的一档表达"浮起"，
-     与纸面同族但不共用渐变（渐变半透明无法承载菜单文字的可读性） */
-  --note-menu-bg: #eef5fc;
-  --note-menu-shadow:
-    0 8px 20px rgba(var(--note-ink), 0.18),
-    0 1px 0 rgba(255, 255, 255, 0.6);
-  --note-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.52),
-    inset 0 0 0 1px rgba(var(--note-ink), 0.075),
-    inset 0 -22px 30px -22px rgba(var(--note-ink), 0.14);
-}
-
-/* === 主题说明（2026-09-08 收敛） ===
-   纸色只保留海蓝：token 全部在 :root 默认段，不再需要
-   [data-note-theme="<id>"] 主题块；运行时写入的 data-note-theme="sky"
-   属性保留（广播/缓存链路不变），无 CSS 块命中时自然落默认值。
-   定色原则：正文对纸底对比度 ≥ 7:1；--note-high（红笔）单独校准；
-   图钉保持橙色系不随主题变（品牌锚点）。
-
-   2026-09-09 老大定稿：新增磨砂（glass）主题——见下方玻璃形态块。 */
-
-/* === 磨砂主题透明样式（深色通透 Acrylic 磨砂） ===
-   DWM Acrylic 路线：Rust `set_widget_glass` 在 widget 窗口后面开深色 Acrylic
-   模糊（tint = RGB(18, 22, 28)，tint alpha = noteGlassOpacity × 120）。
-   本块提供深色通透毛玻璃视觉：
-   - 双选择器保证特异性：[data-note-theme="glass"], :root[data-note-theme="glass"]
-   - 外层 .widget-stage 背景透明，消除双层叠加造成的泛白浑浊
-   - 亮色高对比文本 + 柔和文本阴影，在任意桌面壁纸上皆清晰可见
-   - 隐藏图钉与纸张卷角伪层，顶部 padding 收拢，呈现极简通透玻璃卡片
-   - 微光边框 inset 1px 白微透 + 柔和外阴影，还原现代 Fluent 质感 */
-/* === 磨砂主题透明样式（极简通透深色 Acrylic 磨砂） ===
-   DWM Acrylic 路线：Rust `set_widget_glass` 在 widget 窗口后面开启通透 Acrylic
-   模糊（tint_alpha 标定至 0–120 轻薄遮罩，唤醒 DWM 毛玻璃同时不遮死壁纸）。
-   本块提供轻盈晶莹的毛玻璃质感：
-   - 背景色遮罩仅取 glass-alpha 的 35%（~0.17 深度），透光率高达 65%~75%，
-     壁纸色彩与线条清晰映出，彻底根除发闷、发黑、像塑料厚板的问题
-   - 外层 .widget-stage 背景全透明，严防多层半透明叠加把透明度吃光
-   - inset 1px 微光边框 + 顶部 1px 晶体倒角高光，还原 Windows 11 Fluent 灵魂质感
-   - 亮白高对比文字与增强阴影，在浅/深色壁纸上均清晰悬浮 */
-[data-note-theme="glass"],
-:root[data-note-theme="glass"] {
-  --note-glass-tint-alpha: calc(var(--note-glass-alpha, 0.5) * 0.35);
-  --note-bg-start: rgba(18, 24, 32, var(--note-glass-tint-alpha));
-  --note-bg-mid: rgba(14, 18, 26, var(--note-glass-tint-alpha));
-  --note-bg-end: rgba(10, 14, 20, var(--note-glass-tint-alpha));
-  --note-text: #f0f6fc;
-  --note-title: #ffffff;
-  --note-muted: rgba(240, 246, 252, 0.72);
-  --note-ink: 240, 246, 252;
-  --note-check: #3fb950;
-  --note-high: #ff7b72;
-  --note-strong: #58a6ff;
-  --note-rule: rgba(255, 255, 255, 0.08);
-  --note-texture-1: transparent;
-  --note-texture-2: transparent;
-  --note-sheen: rgba(255, 255, 255, 0.07);
-  --note-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.16),
-    inset 1px 0 0 rgba(255, 255, 255, 0.05),
-    inset -1px 0 0 rgba(0, 0, 0, 0.16),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-    inset 0 -26px 38px -30px rgba(0, 0, 0, 0.4);
-  /* 菜单底：玻璃主题是深色卡片，浮层再用浅底会像贴了张白纸——
-     改为比卡片更亮一档的深色，边框靠 --note-ink 的浅色派生 */
-  --note-menu-bg: rgba(30, 38, 50, 0.96);
-  --note-menu-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.5),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-
-/* === 浅色磨砂（frost，2026-11-02） ===
-   与 glass 共用 Acrylic 结构与交互规则，仅换浅色纸面 + 深墨字。
-   CSS 纸面 alpha 用 0.32 + 0.48×滑杆，保证 15% 下限时仍有足够底色承载
-   深色文字（浅色玻璃若过透，深字压在深色壁纸上会失去对比度）；Rust 侧
-   tint 单独抬到 20–150，不共用深色主题的 0–120。 */
-[data-note-theme="frost"],
-:root[data-note-theme="frost"] {
-  --note-glass-tint-alpha: calc(0.32 + var(--note-glass-alpha, 0.5) * 0.48);
-  --note-bg-start: rgba(248, 250, 252, var(--note-glass-tint-alpha));
-  --note-bg-mid: rgba(244, 247, 251, var(--note-glass-tint-alpha));
-  --note-bg-end: rgba(238, 243, 249, var(--note-glass-tint-alpha));
-  --note-text: #1f2937;
-  --note-title: #1e4f7a;
-  --note-muted: rgba(31, 41, 55, 0.72);
-  --note-ink: 31, 41, 55;
-  --note-check: #17705b;
-  --note-high: #b42318;
-  --note-strong: #1e4f7a;
-  --note-rule: rgba(31, 41, 55, 0.12);
-  --note-texture-1: rgba(255, 255, 255, 0.45);
-  --note-texture-2: rgba(255, 255, 255, 0.35);
-  --note-sheen: rgba(255, 255, 255, 0.42);
-  --note-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.5),
-    inset 0 0 0 1px rgba(31, 41, 55, 0.08),
-    inset 0 -22px 34px -26px rgba(15, 23, 42, 0.12);
-  /* 浅色菜单底：比纸面更实一档，避免深字压在半透明浮层上 */
-  --note-menu-bg: rgba(250, 252, 255, 0.97);
-  --note-menu-shadow:
-    0 12px 32px rgba(15, 23, 42, 0.2),
-    inset 0 0 0 1px rgba(15, 23, 42, 0.12);
-}
-
-/* 消除 stage 双层半透明叠加，全权由 shell::before 承载单层玻璃背景。
-   glass / frost 共用结构，故按 material 标记命中。 */
-:root[data-note-material="glass"] .widget-stage {
-  background: transparent !important;
-}
-
-/* 隐藏拟物便签纸元素（图钉、卷角），收拢顶部留白为现代玻璃卡片 */
-:root[data-note-material="glass"] .widget-pin-top {
-  display: none;
-}
-
-:root[data-note-material="glass"] .widget-shell {
-  padding-top: 16px;
-}
-
-:root[data-note-material="glass"] .widget-shell::after {
-  display: none;
-}
-
-/* 深色玻璃的顶部冷光：只给 glass，不叠加到 frost 的纸感纹理。 */
-:root[data-note-theme="glass"] .widget-shell::before {
-  background:
-    radial-gradient(
-      120% 78% at 18% 0%,
-      rgba(255, 255, 255, 0.09) 0%,
-      transparent 58%
-    ),
-    linear-gradient(
-      180deg,
-      var(--note-bg-start) 0%,
-      var(--note-bg-mid) 52%,
-      var(--note-bg-end) 100%
-    );
-}
-
-/* 自动高度动画逐帧设置窗口大小，期间由实色纸面承担视觉。 */
-:root[data-note-material="glass"].note-glass-suspended {
-  --note-glass-tint-alpha: 0.9;
-  --note-bg-start: rgba(18, 24, 32, 0.9);
-  --note-bg-mid: rgba(14, 18, 26, 0.9);
-  --note-bg-end: rgba(10, 14, 20, 0.9);
-  --note-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    0 6px 18px rgba(0, 0, 0, 0.28);
-}
-
-:root[data-note-material="glass"].note-glass-suspended[data-note-theme="frost"] {
-  --note-glass-tint-alpha: 0.96;
-  --note-bg-start: rgba(248, 250, 252, 0.96);
-  --note-bg-mid: rgba(244, 247, 251, 0.96);
-  --note-bg-end: rgba(238, 243, 249, 0.96);
-  --note-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.45),
-    inset 0 0 0 1px rgba(31, 41, 55, 0.08),
-    0 6px 18px rgba(15, 23, 42, 0.16);
-}
-
-/* 文字与标题阴影增强，防桌面壁纸亮色干扰 */
-:root[data-note-theme="glass"] .widget-title,
-:root[data-note-theme="glass"] .widget-item-title,
-:root[data-note-theme="glass"] .widget-item-edit-input {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
-}
-
-:root[data-note-theme="glass"] .widget-meta {
-  color: rgba(240, 246, 252, 0.84);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-  opacity: 1;
-}
-
-:root[data-note-theme="glass"] .widget-empty {
-  color: rgba(255, 255, 255, 0.85);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
-  opacity: 1;
-}
-
-/* 标题栏底部分割线 */
-:root[data-note-theme="glass"] .widget-titlebar {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-/* 按钮交互 */
-:root[data-note-theme="glass"] .widget-date-nav:hover,
-:root[data-note-theme="glass"] .widget-control:hover,
-:root[data-note-theme="glass"] .widget-close-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-}
-
-:root[data-note-theme="glass"] .widget-date-today-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.25);
-  color: rgba(255, 255, 255, 0.9);
-}
-
-:root[data-note-theme="glass"] .widget-date-today-btn:hover {
-  border-color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-}
-
-/* 任务行交互与复选框 */
-:root[data-note-theme="glass"] .widget-item:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-
-:root[data-note-theme="glass"] .widget-item:active {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-:root[data-note-theme="glass"] .widget-item-checkbox {
-  border-color: rgba(255, 255, 255, 0.45);
-}
-
-:root[data-note-theme="glass"] .widget-item-checkbox:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.9);
-}
-
-:root[data-note-theme="glass"] .widget-item-checkbox.checked {
-  background: rgba(63, 185, 80, 0.2);
-  border-color: #3fb950;
-}
-
-:root[data-note-theme="glass"] .widget-item-checkbox.checked svg {
-  stroke: #3fb950;
-}
-
-/* 快速添加栏适配深色玻璃 */
-:root[data-note-theme="glass"] .widget-quick-add-inner {
-  border-color: rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.055);
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-inner:focus-within {
-  border-color: rgba(255, 255, 255, 0.36);
-  background: rgba(255, 255, 255, 0.09);
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-mark {
-  color: rgba(255, 255, 255, 0.82);
-  background: rgba(255, 255, 255, 0.08);
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-input {
-  color: #ffffff;
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-confirm {
-  background: rgba(255, 255, 255, 0.9);
-  color: #12161c;
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-confirm:disabled {
-  background: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.35);
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-confirm:not(:disabled):hover {
-  background: #ffffff;
-  color: #12161c;
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-cancel {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-:root[data-note-theme="glass"] .widget-quick-add-cancel:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-}
-
-/* 滚动条与拖拽热区 */
-:root[data-note-theme="glass"] .widget-list {
-  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
-}
-
-:root[data-note-theme="glass"] .widget-list::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.25);
-}
-
-:root[data-note-theme="glass"] .widget-resize-handle:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-/* === 浅色磨砂交互配色（frost，2026-11-02） ===
-   glass 的白色高光/白色文字规则在浅色纸面上不可用；这里逐项换成
-   深墨派生色。字号/布局不复制，仍由 material 结构块统一承载。 */
-:root[data-note-theme="frost"] .widget-title,
-:root[data-note-theme="frost"] .widget-item-title,
-:root[data-note-theme="frost"] .widget-item-edit-input {
-  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.8);
-}
-
-:root[data-note-theme="frost"] .widget-meta {
-  color: rgba(31, 41, 55, 0.78);
-  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.65);
-  opacity: 1;
-}
-
-:root[data-note-theme="frost"] .widget-empty {
-  color: rgba(31, 41, 55, 0.78);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.7);
-  opacity: 1;
-}
-
-:root[data-note-theme="frost"] .widget-titlebar {
-  border-bottom: 1px solid rgba(31, 41, 55, 0.12);
-}
-
-:root[data-note-theme="frost"] .widget-date-nav:hover,
-:root[data-note-theme="frost"] .widget-control:hover,
-:root[data-note-theme="frost"] .widget-close-btn:hover {
-  background: rgba(31, 41, 55, 0.08);
-  color: #1f2937;
-}
-
-:root[data-note-theme="frost"] .widget-date-today-btn {
-  background: rgba(31, 41, 55, 0.06);
-  border-color: rgba(31, 41, 55, 0.22);
-  color: rgba(31, 41, 55, 0.9);
-}
-
-:root[data-note-theme="frost"] .widget-date-today-btn:hover {
-  border-color: #1f2937;
-  background: rgba(31, 41, 55, 0.08);
-  color: #1f2937;
-}
-
-:root[data-note-theme="frost"] .widget-item:hover {
-  background: rgba(31, 41, 55, 0.05);
-}
-
-:root[data-note-theme="frost"] .widget-item:active {
-  background: rgba(31, 41, 55, 0.09);
-}
-
-:root[data-note-theme="frost"] .widget-item-checkbox {
-  border-color: rgba(31, 41, 55, 0.35);
-}
-
-:root[data-note-theme="frost"] .widget-item-checkbox:hover:not(:disabled) {
-  border-color: rgba(31, 41, 55, 0.75);
-}
-
-:root[data-note-theme="frost"] .widget-item-checkbox.checked {
-  background: rgba(23, 112, 91, 0.14);
-  border-color: #17705b;
-}
-
-:root[data-note-theme="frost"] .widget-item-checkbox.checked svg {
-  stroke: #17705b;
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-inner {
-  border-color: rgba(31, 41, 55, 0.14);
-  background: rgba(31, 41, 55, 0.045);
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-inner:focus-within {
-  border-color: rgba(31, 41, 55, 0.38);
-  background: rgba(31, 41, 55, 0.07);
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-mark {
-  color: rgba(31, 41, 55, 0.8);
-  background: rgba(31, 41, 55, 0.06);
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-input {
-  color: #1f2937;
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-input::placeholder {
-  color: rgba(31, 41, 55, 0.45);
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-confirm {
-  background: rgba(31, 41, 55, 0.9);
-  color: #f8fafc;
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-confirm:disabled {
-  background: rgba(31, 41, 55, 0.1);
-  color: rgba(31, 41, 55, 0.35);
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-confirm:not(:disabled):hover {
-  background: #111827;
-  color: #ffffff;
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-cancel {
-  color: rgba(31, 41, 55, 0.65);
-}
-
-:root[data-note-theme="frost"] .widget-quick-add-cancel:hover {
-  background: rgba(31, 41, 55, 0.08);
-  color: #1f2937;
-}
-
-:root[data-note-theme="frost"] .widget-list {
-  scrollbar-color: rgba(31, 41, 55, 0.25) transparent;
-}
-
-:root[data-note-theme="frost"] .widget-list::-webkit-scrollbar-thumb {
-  background: rgba(31, 41, 55, 0.25);
-}
-
-:root[data-note-theme="frost"] .widget-resize-handle:hover {
-  background: rgba(31, 41, 55, 0.08);
-}
-
-/* === 透明窗（让桌面"墙"透过来，便签贴在墙上的视觉效果） === */
+/* 桌面便签独立样式系统（2026-12-26 冰蓝磨砂重构）。
+ *
+ * 关键物理与历史约束（改前必读）：
+ * 1. 透明链：main.tsx 给 <html> 挂 .widget-entry，清除 body 的 --wallpaper 与 min-width:320px；
+ *    原生 SWCA Acrylic 背板在窗口最底层，CSS 只做极薄匀色膜（--note-glass-css-alpha），
+ *    严禁在 .widget-stage 再画一层底色（双层半透明叠加会吃掉通透感）。
+ * 2. 禁用 backdrop-filter：透明 WebView 在 hide/show 与重绘时会丢帧或渲染空白。
+ * 3. 纸面铺满窗口：不留透明外边距画外阴影（Release 白合成 + 缩放手柄内缩坑）；
+ *    圆角靠 --note-radius 与 widget.rs 的 WIDGET_CORNER_RADIUS（28px）+ SetWindowRgn 同步裁切。
+ * 4. 高度实测：.widget-list-inner 只随内容自然高度，不写 min-height:100% / flex:1 撑满；
+ *    用 flex column 防止子项 margin 折叠漏算组间距。
+ * 5. position:fixed 浮层祖先不得常驻 transform/filter/will-change。
+ * 6. 拖拽：.widget-stage 为 "deep"（锁定时 "false"），列表 / Tab / Composer / 浮层根节点显式
+ *    "false"；拖动由标题栏空白与底部短横条区承担。
+ * 7. 本文件豁免 check:design；不在 :root 裸写 --note-*（避免污染主窗/设置面板）。
+ */
 
 html.widget-entry,
 html.widget-entry body,
 html.widget-entry #root {
   background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
 }
 
 html.widget-entry body {
   transition: none;
 }
 
-/* 外层 stage 撑满 WebView（见顶部约束：不能留透明边距）。 */
+/* === 主题 token === */
+
+html.widget-entry {
+  --note-fs: 14px;
+  --note-fs-title: calc(var(--note-fs) * 1.36);
+  --note-fs-tab: calc(var(--note-fs) * 0.93);
+  --note-fs-group: calc(var(--note-fs) * 1.02);
+  --note-fs-meta: calc(var(--note-fs) * 0.82);
+  --note-fs-empty: calc(var(--note-fs) * 0.93);
+  --note-lh-item: calc(var(--note-fs) * 1.5);
+  --note-radius: 28px;
+  --note-opacity: 1;
+  --note-glass-css-alpha: 0.565;
+
+  /* sky 海蓝纸面 */
+  --note-bg-start: #e8f1fa;
+  --note-bg-mid: #dce9f7;
+  --note-bg-end: #cfe0f2;
+  --note-text: #2b3a4d;
+  --note-title: #2f5d8a;
+  --note-muted: #4d6b87;
+  --note-subtle: #5f7d99;
+  --note-check: #1f7a64;
+  --note-high: #b02318;
+  --note-strong: #234869;
+  --note-ink: 43, 58, 77;
+  --note-sheen: rgba(255, 255, 255, 0.4);
+  --note-texture-1: rgba(255, 255, 255, 0.28);
+  --note-texture-2: rgba(255, 255, 255, 0.2);
+  --note-pin-1: #ff8a4c;
+  --note-pin-2: #f56b1f;
+  --note-pin-3: #c44a0e;
+
+  --note-track-bg: rgba(var(--note-ink), 0.065);
+  --note-pill-active-bg: #f8fbff;
+  --note-tab-hover: rgba(255, 255, 255, 0.35);
+  --note-composer-bg: rgba(255, 255, 255, 0.52);
+  --note-composer-focus-bg: rgba(255, 255, 255, 0.72);
+  --note-pill-btn-bg: rgba(var(--note-ink), 0.065);
+  --note-row-hover: rgba(var(--note-ink), 0.05);
+  --note-row-active: rgba(var(--note-ink), 0.09);
+  --note-btn-hover: rgba(var(--note-ink), 0.08);
+  --note-check-bg: rgba(31, 122, 100, 0.12);
+  --note-submit-bg: var(--note-strong);
+  --note-submit-fg: #f8fbff;
+  --note-menu-bg: #eef5fc;
+  --note-menu-shadow:
+    0 12px 32px rgba(20, 50, 80, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  --note-option-hover: rgba(var(--note-ink), 0.08);
+  --note-scroll-thumb: rgba(var(--note-ink), 0.24);
+  --note-card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 0 0 0 1px rgba(var(--note-ink), 0.08),
+    inset 0 -22px 30px -22px rgba(var(--note-ink), 0.14);
+}
+
+/* glass 深色磨砂：与新骨架共用结构 */
+html.widget-entry[data-note-theme="glass"],
+html.widget-entry[data-note-theme="glass"][data-theme="dark"],
+html.widget-entry[data-note-theme="glass"][data-theme="light"] {
+  --note-bg-start: rgba(20, 28, 40, var(--note-glass-css-alpha, 0.24));
+  --note-bg-mid: rgba(16, 22, 32, var(--note-glass-css-alpha, 0.24));
+  --note-bg-end: rgba(14, 20, 28, var(--note-glass-css-alpha, 0.24));
+  --note-text: #f0f6fc;
+  --note-title: #ffffff;
+  --note-muted: #dce6f0;
+  --note-subtle: #b8c8d8;
+  --note-check: #4cc38a;
+  --note-high: #ff8a80;
+  --note-strong: #58a6ff;
+  --note-ink: 240, 246, 252;
+  --note-sheen: rgba(255, 255, 255, 0.06);
+  --note-texture-1: transparent;
+  --note-texture-2: transparent;
+  --note-track-bg: rgba(0, 0, 0, 0.22);
+  --note-pill-active-bg: rgba(255, 255, 255, 0.16);
+  --note-tab-hover: rgba(255, 255, 255, 0.08);
+  --note-composer-bg: rgba(255, 255, 255, 0.07);
+  --note-composer-focus-bg: rgba(255, 255, 255, 0.11);
+  --note-pill-btn-bg: rgba(255, 255, 255, 0.09);
+  --note-row-hover: rgba(255, 255, 255, 0.06);
+  --note-row-active: rgba(255, 255, 255, 0.11);
+  --note-btn-hover: rgba(255, 255, 255, 0.1);
+  --note-check-bg: rgba(76, 195, 138, 0.18);
+  --note-submit-bg: #58a6ff;
+  --note-submit-fg: #0d1520;
+  --note-menu-bg: rgba(28, 36, 48, 0.97);
+  --note-menu-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --note-option-hover: rgba(255, 255, 255, 0.1);
+  --note-card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+}
+
+/* frost 冰蓝磨砂：原生冰蓝 tint 主承载 + CSS 匀色薄膜 */
+html.widget-entry[data-note-theme="frost"],
+html.widget-entry[data-note-theme="frost"][data-theme="dark"],
+html.widget-entry[data-note-theme="frost"][data-theme="light"] {
+  --note-bg-start: rgba(198, 235, 253, var(--note-glass-css-alpha));
+  --note-bg-mid: rgba(196, 234, 253, var(--note-glass-css-alpha));
+  --note-bg-end: rgba(196, 234, 253, var(--note-glass-css-alpha));
+  --note-text: #22374b;
+  --note-title: #22374b;
+  --note-muted: #2b455a;
+  --note-subtle: #3d5b73;
+  --note-check: #166b5a;
+  --note-high: #861a1a;
+  --note-strong: #134570;
+  --note-ink: 34, 55, 75;
+  --note-texture-1: transparent;
+  --note-texture-2: transparent;
+  --note-sheen: rgba(255, 255, 255, 0.1);
+  --note-track-bg: rgba(var(--note-ink), 0.075);
+  --note-pill-active-bg: rgba(250, 253, 255, 0.92);
+  --note-tab-hover: rgba(255, 255, 255, 0.24);
+  --note-composer-bg: rgba(235, 249, 255, 0.34);
+  --note-composer-focus-bg: rgba(240, 250, 255, 0.48);
+  --note-pill-btn-bg: rgba(var(--note-ink), 0.07);
+  --note-row-hover: rgba(var(--note-ink), 0.055);
+  --note-row-active: rgba(var(--note-ink), 0.09);
+  --note-btn-hover: rgba(var(--note-ink), 0.08);
+  --note-check-bg: rgba(22, 107, 90, 0.14);
+  --note-submit-bg: #134570;
+  --note-submit-fg: #ffffff;
+  --note-menu-bg: #e6f4fd;
+  --note-card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 0 0 1px rgba(232, 248, 255, 0.55),
+    inset 0 -1px 0 rgba(105, 175, 220, 0.18);
+}
+
+html.widget-entry[data-note-theme="frost"] .widget-shell::before {
+  background:
+    linear-gradient(180deg, var(--note-sheen) 0%, rgba(255, 255, 255, 0) 72px),
+    linear-gradient(180deg, var(--note-bg-start) 0%, var(--note-bg-mid) 50%, var(--note-bg-end) 100%);
+}
+
+html.widget-entry[data-note-material="glass"] .widget-stage {
+  background: transparent !important;
+}
+
+html.widget-entry[data-note-material="glass"] .widget-shell::after {
+  display: none;
+}
+
+html.widget-entry[data-note-theme="glass"] .widget-item-title,
+html.widget-entry[data-note-theme="glass"] .widget-title {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+/* === 外层容器与 8 向缩放手柄 === */
+
 .widget-stage {
   position: absolute;
   inset: 0;
@@ -508,40 +192,29 @@ html.widget-entry body {
   overflow: hidden;
   border-radius: var(--note-radius);
   font-family: var(--font-note);
-  /* 便签字体只有 Regular：伪粗会把毛笔边糊成一团，宁可原样输出常规笔画。
-     层级靠字号/颜色表达（见 .widget-title、.is-high）。 */
+  font-synthesis: none;
   font-synthesis-weight: none;
-  /* 整页可拖（"deep"）→ 用 grab 明示"这张纸能拿起来"；
-     条目行、按钮各自有更具体的 cursor 覆盖 */
   cursor: grab;
-  background: linear-gradient(
-    180deg,
-    var(--note-bg-start) 0%,
-    var(--note-bg-end) 100%
-  );
+  background: transparent;
+}
+
+html.widget-entry:not([data-note-material="glass"]) .widget-stage {
+  background: var(--note-bg-end);
 }
 
 .widget-stage.is-locked {
   cursor: default;
 }
 
-/* === 八向拉伸热区 ===
-   透明覆盖层，盖在纸面边缘上。不能改成「窗口比纸大一圈、外圈留给 resize」——
-   见文件顶部约束：纸面必须覆盖窗口每一个像素，透明外边距在 Windows Release
-   下可能被合成成白色。
-   每个热区都带 data-tauri-drag-region="false"（见 WidgetResizeHandles.tsx）：
-   .widget-stage 是 "deep" 拖拽区，不显式排除的话按下热区会拖窗口而不是调大小。
-   z-index 高于 .widget-shell(auto) 与 .widget-pin-top(10)。 */
-
 .widget-resize-handle {
   position: absolute;
   z-index: 20;
   background: transparent;
-  transition: background-color var(--motion-micro) var(--ease-standard);
+  transition: background-color 0.15s ease;
 }
 
 .widget-resize-handle:hover {
-  background: rgba(var(--note-ink), 0.07);
+  background: rgba(var(--note-ink), 0.06);
 }
 
 .widget-resize-n,
@@ -551,14 +224,8 @@ html.widget-entry body {
   height: 6px;
   cursor: ns-resize;
 }
-
-.widget-resize-n {
-  top: 0;
-}
-
-.widget-resize-s {
-  bottom: 0;
-}
+.widget-resize-n { top: 0; }
+.widget-resize-s { bottom: 0; }
 
 .widget-resize-w,
 .widget-resize-e {
@@ -567,16 +234,9 @@ html.widget-entry body {
   width: 6px;
   cursor: ew-resize;
 }
+.widget-resize-w { left: 0; }
+.widget-resize-e { right: 0; }
 
-.widget-resize-w {
-  left: 0;
-}
-
-.widget-resize-e {
-  right: 0;
-}
-
-/* 四角在 DOM 里排在四边之后，天然盖住边热区的端点 */
 .widget-resize-nw,
 .widget-resize-ne,
 .widget-resize-sw,
@@ -584,38 +244,12 @@ html.widget-entry body {
   width: 14px;
   height: 14px;
 }
+.widget-resize-nw { top: 0; left: 0; cursor: nwse-resize; }
+.widget-resize-ne { top: 0; right: 0; cursor: nesw-resize; }
+.widget-resize-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.widget-resize-se { bottom: 0; right: 0; cursor: nwse-resize; }
 
-.widget-resize-nw,
-.widget-resize-se {
-  cursor: nwse-resize;
-}
-
-.widget-resize-ne,
-.widget-resize-sw {
-  cursor: nesw-resize;
-}
-
-.widget-resize-nw {
-  top: 0;
-  left: 0;
-}
-
-.widget-resize-ne {
-  top: 0;
-  right: 0;
-}
-
-.widget-resize-sw {
-  bottom: 0;
-  left: 0;
-}
-
-.widget-resize-se {
-  bottom: 0;
-  right: 0;
-}
-
-/* === 便签纸本体 === */
+/* === 纸/玻璃本体 === */
 
 .widget-shell {
   position: absolute;
@@ -624,12 +258,14 @@ html.widget-entry body {
   flex-direction: column;
   overflow: hidden;
   border-radius: inherit;
-  /* 背景与内阴影迁到 ::before（z-index:-1 由 isolation 困在本元素层叠上下文内，
-     画在自身背景之上、流内正文之下）——个性化透明度只淡出纸面（伪层
-     opacity: var(--note-opacity)），文字/按钮保持不透明。 */
   isolation: isolate;
-  padding: 42px 20px 20px; /* 顶部给图钉针尖留位（针尖到 y=36） */
-  animation: note-drop-in 0.3s ease-out;
+  padding: 0;
+  animation: note-fade-in 0.24s ease-out;
+}
+
+@keyframes note-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .widget-shell::before {
@@ -638,80 +274,47 @@ html.widget-entry body {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  /* 主渐变 + 抬头色带（通铺到纸边，比只给标题行上色更像记事本）
-     + 2 层纸纹理（竖版窄面上白点多了会像脏污） */
   background:
-    radial-gradient(
-      circle at 22% 16%,
-      var(--note-texture-1) 0%,
-      transparent 1.6%
-    ),
-    radial-gradient(
-      circle at 74% 62%,
-      var(--note-texture-2) 0%,
-      transparent 1.4%
-    ),
-    linear-gradient(180deg, var(--note-sheen) 0%, rgba(255, 255, 255, 0) 96px),
-    linear-gradient(
-      180deg,
-      var(--note-bg-start) 0%,
-      var(--note-bg-mid) 50%,
-      var(--note-bg-end) 100%
-    );
-  box-shadow: var(--note-shadow);
+    radial-gradient(circle at 22% 16%, var(--note-texture-1) 0%, transparent 1.6%),
+    radial-gradient(circle at 74% 62%, var(--note-texture-2) 0%, transparent 1.4%),
+    linear-gradient(180deg, var(--note-sheen) 0%, rgba(255, 255, 255, 0) 72px),
+    linear-gradient(180deg, var(--note-bg-start) 0%, var(--note-bg-mid) 52%, var(--note-bg-end) 100%);
+  box-shadow: var(--note-card-shadow);
   opacity: var(--note-opacity, 1);
+  pointer-events: none;
 }
 
-.widget-shell.is-closing {
-  animation: none; /* 关闭时取消 drop-in，避免动画相互打架 */
-}
-
-/* 右下角纸张卷起阴影（替代 v3 的红色小图钉，画在不透明纸内不产生透明像素）；
-   随纸面伪层一起按 --note-opacity 淡出，保持半透明时投影同步变淡 */
 .widget-shell::after {
   content: "";
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-bottom-right-radius: var(--note-radius);
-  background: linear-gradient(
-    315deg,
-    rgba(var(--note-ink), 0.18) 0%,
-    rgba(var(--note-ink), 0.07) 38%,
-    transparent 62%
-  );
-  opacity: var(--note-opacity, 1);
+  background: linear-gradient(315deg, rgba(var(--note-ink), 0.16) 0%, rgba(var(--note-ink), 0.06) 38%, transparent 62%);
   pointer-events: none;
 }
 
-@keyframes note-drop-in {
-  0% {
-    opacity: 0;
-    transform: translateY(-12px) scale(0.99);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* 关闭动效：前端播完后调 Rust close（被拦截为 hide） */
 .widget-stage.is-closing .widget-shell {
   opacity: 0;
-  transform: translateY(-24px) scale(0.96);
-  transition:
-    opacity 0.35s ease-out,
-    transform 0.35s ease-out;
+  transition: opacity 0.32s ease-out;
+  animation: none;
 }
 
-.widget-stage.is-closing .widget-pin-top {
-  opacity: 0;
-  transition: opacity 0.35s ease-out;
+.note-no-texture .widget-shell::before {
+  background: linear-gradient(180deg, var(--note-bg-start) 0%, var(--note-bg-end) 100%);
 }
 
-/* === 顶部橙色图钉（钉头贴近纸顶边，针尖触纸，像"钉"在纸上） === */
+html.widget-entry:not([data-note-material="glass"]) .widget-shell {
+  padding-top: 30px;
+}
+html.widget-entry:not([data-note-material="glass"]) .note-no-pin .widget-shell {
+  padding-top: 0;
+}
+html.widget-entry:not([data-note-material="glass"]) .widget-header {
+  padding-top: 4px;
+}
 
 .widget-pin-top {
   position: absolute;
@@ -723,7 +326,6 @@ html.widget-entry body {
   z-index: 10;
   pointer-events: none;
 }
-
 .widget-pin-top .pin-head {
   position: absolute;
   top: 0;
@@ -731,19 +333,13 @@ html.widget-entry body {
   transform: translateX(-50%);
   width: 24px;
   height: 24px;
-  background: radial-gradient(
-    circle at 30% 30%,
-    var(--note-pin-1) 0%,
-    var(--note-pin-2) 55%,
-    var(--note-pin-3) 100%
-  );
   border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, var(--note-pin-1) 0%, var(--note-pin-2) 55%, var(--note-pin-3) 100%);
   box-shadow:
     inset -2px -3px 4px rgba(0, 0, 0, 0.25),
     inset 2px 2px 3px rgba(255, 200, 150, 0.6),
     0 3px 6px rgba(0, 0, 0, 0.3);
 }
-
 .widget-pin-top .pin-head::before {
   content: "";
   position: absolute;
@@ -753,9 +349,7 @@ html.widget-entry body {
   height: 4px;
   background: rgba(255, 255, 255, 0.55);
   border-radius: 50%;
-  filter: blur(0.5px);
 }
-
 .widget-pin-top .pin-needle {
   position: absolute;
   bottom: 0;
@@ -765,641 +359,394 @@ html.widget-entry body {
   height: 6px;
   background: linear-gradient(180deg, #888 0%, #555 100%);
   border-radius: 1px;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+}
+.note-no-pin .widget-pin-top {
+  display: none;
 }
 
-/* === 抬头（两行：日期大标题 + 星期/进度） === */
+/* === 顶部 Header === */
 
-.widget-titlebar {
-  padding-bottom: 9px;
-  border-bottom: 1px dashed rgba(var(--note-ink), 0.22);
-  margin-bottom: 9px;
+.widget-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 42px;
+  padding: 10px 14px 2px;
+  flex-shrink: 0;
   user-select: none;
 }
 
-.widget-titlebar-row {
+.widget-header-left {
   display: flex;
   align-items: center;
+  gap: 1px;
+  min-width: 0;
+  justify-self: start;
+}
+
+.widget-header-actions {
+  display: flex;
+  align-items: center;
+  justify-self: end;
   gap: 2px;
-  min-height: 24px;
 }
 
 .widget-title {
-  flex: 0 1 auto;
-  min-width: 0;
+  margin: 0;
+  padding: 0 6px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-note-signature, "Torder LXGW WenKai", var(--font-note));
   font-size: var(--note-fs-title);
   font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
   color: var(--note-title);
-  line-height: 1.5;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin: 0;
+  text-align: center;
 }
 
-.widget-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 15px;
-  margin-top: 1px;
-}
-
-.widget-meta {
-  min-width: 0;
-  font-size: var(--note-fs-meta);
-  line-height: 1.27;
+.widget-icon-btn {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  padding: 0;
+  background: transparent;
   color: var(--note-muted);
-  opacity: 0.86;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  cursor: pointer;
+  font-family: var(--font-note);
+  font-size: 18px;
+  line-height: 1;
+  transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.widget-icon-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.widget-icon-btn:hover {
+  background: var(--note-btn-hover);
+  color: var(--note-text);
+}
+
+.widget-icon-btn:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: -2px;
 }
 
 .widget-date-nav {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--note-title);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background-color var(--motion-micro) var(--ease-standard),
-    color var(--motion-micro) var(--ease-standard);
+  font-size: 19px;
+  line-height: 1;
+  padding-bottom: 2px;
 }
 
-.widget-date-nav:hover {
-  background: rgba(var(--note-ink), 0.12);
-}
-
-.widget-date-nav svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 1.75;
-}
-
-.widget-date-today-btn {
-  margin-left: auto;
-  flex-shrink: 0;
-  border: 1px solid rgba(var(--note-ink), 0.32);
-  border-radius: 999px;
-  padding: 0 7px;
-  background: rgba(var(--note-ink), 0.055);
-  color: var(--note-title);
-  font-size: var(--note-fs-chip);
-  line-height: 1.5;
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    border-color var(--motion-micro) var(--ease-standard),
-    background-color var(--motion-micro) var(--ease-standard);
-}
-
-.widget-date-today-btn:hover {
-  border-color: var(--note-title);
-  background: rgba(var(--note-ink), 0.08);
-}
-
-.widget-titlebar-actions {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-/* + 按钮：inline 快速新增入口，便签棕色系 */
-.widget-control {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--note-title);
-  cursor: pointer;
-  transition:
-    background-color var(--motion-micro) var(--ease-standard),
-    color var(--motion-micro) var(--ease-standard);
-}
-
-.widget-control:hover {
-  background: rgba(var(--note-ink), 0.12);
-}
-
-.widget-control svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 1.75;
-}
-
-.widget-control-add.is-active {
-  background: rgba(var(--note-ink), 0.16);
-}
-
-.widget-control-add.is-active:hover {
-  background: rgba(var(--note-ink), 0.22);
-}
-
-.widget-control-lock.is-active {
-  background: rgba(var(--note-ink), 0.16);
+.widget-lock-btn { opacity: 0.72; }
+.widget-lock-btn.is-active {
   opacity: 1;
+  background: var(--note-pill-btn-bg);
+  color: var(--note-text);
+}
+.widget-close-btn { opacity: 0.8; }
+.widget-close-btn:hover { color: var(--note-high); }
+
+/* === 四段分段控件 === */
+
+.widget-tabs-wrap {
+  flex-shrink: 0;
+  padding: 6px 16px 8px;
+  user-select: none;
 }
 
-.widget-control-lock.is-active:hover {
-  background: rgba(var(--note-ink), 0.22);
-}
-
-.widget-control-lock:not(.is-active) {
-  opacity: 0.55;
-}
-
-.widget-control-lock:not(.is-active):hover {
-  opacity: 0.95;
-}
-
-/* 关闭按钮：棕色描边 + hover scale(1.1) */
-.widget-close-btn {
+.widget-tabs {
   display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border: none;
-  border-radius: 6px;
-  background: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  height: 36px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--note-track-bg);
+}
+
+.widget-tab {
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--note-muted);
+  font-family: var(--font-note);
+  font-size: var(--note-fs-tab);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
-  color: var(--note-title);
-  opacity: 0.55;
-  transition:
-    opacity 0.2s,
-    transform 0.2s;
+  transition: background-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
-.widget-close-btn:hover {
-  opacity: 0.95;
-  transform: scale(1.1);
-  background: rgba(var(--note-ink), 0.12);
+.widget-tab:hover:not([aria-selected="true"]) {
+  background: var(--note-tab-hover);
 }
 
-.widget-close-btn svg {
-  width: 15px;
-  height: 15px;
+.widget-tab[aria-selected="true"],
+.widget-tab.is-active {
+  background: var(--note-pill-active-bg);
+  color: var(--note-text);
+  box-shadow:
+    0 1px 3px rgba(30, 70, 110, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45);
 }
 
-/* === TaskList：外层是滚动容器，内层才是内容流（实测口径） === */
+html.widget-entry[data-note-theme="glass"] .widget-tab[aria-selected="true"] {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
 
-.widget-list-frame {
-  display: flex;
-  flex: 1;
+.widget-tab:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: -2px;
+}
+
+/* === 列表主体与按清单分组 === */
+
+.widget-body {
+  flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   position: relative;
 }
 
 .widget-list {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
-  /* 恒定为滚动容器 + 恒定预留滚动条槽位。这不是美化，是防振荡：
-     滚动条一出现就挤窄内容 → 文字多换一行 → 内容更高 → 更需要滚动。
-     `WidgetApp` 的滚动判定是 DOM 实测的（inner.offsetHeight > list.clientHeight），
-     所以内容盒宽度必须在「有无滚动条」两种状态下完全一致，否则测量会来回抖。
-     代价是窄栏永久少一个滚动条槽位的宽度（实测 10px —— scrollbar-width: thin
-     的平台宽度优先于下面 ::-webkit-scrollbar 的 6px）。 */
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(var(--note-ink), 0.25) transparent;
+  scrollbar-color: var(--note-scroll-thumb) transparent;
 }
 
-.widget-list-inner {
-  display: block;
-  /* 日期切换方向感（W1-3）：仅 .is-leaving-* 期间生效的滑出过渡；
-     新条目入场方向由 [data-nav] 选择器换 animation-name（D-3 轮播语义：
-     prev 从左入/旧内容向右出，next 相反）。transform/opacity 不影响
-     高度实测链路（offsetTop/offsetHeight 与 transform 无关）。 */
-  transition:
-    opacity 0.13s ease-in,
-    transform 0.13s ease-in;
-}
-
-.widget-list-inner.is-leaving-prev {
-  opacity: 0;
-  transform: translateX(10px);
-}
-
-.widget-list-inner.is-leaving-next {
-  opacity: 0;
-  transform: translateX(-10px);
-}
-
-/* .is-scrollable 现在只是语义标记：滚动行为已由上面恒定的 overflow-y 提供，
-   这个类的实际职责是让 WidgetApp 挂 data-tauri-drag-region="false"
-   （否则抓 6px 细滚动条会变成拖窗口）。 */
-
-.widget-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.widget-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
+.widget-list::-webkit-scrollbar { width: 5px; }
+.widget-list::-webkit-scrollbar-track { background: transparent; }
 .widget-list::-webkit-scrollbar-thumb {
-  background: rgba(var(--note-ink), 0.25);
+  background: var(--note-scroll-thumb);
   border-radius: 3px;
 }
 
-/* 空态贴着抬头下方，其余留白是"没写字的纸面"（竖版便签不做垂直居中） */
-.widget-empty {
-  display: block;
-  margin: 0 auto;
-  padding: 18px 8px 0;
-  text-align: center;
-  font-size: var(--note-fs-empty);
-  line-height: 1.67;
-  color: var(--note-title);
-  opacity: 0.65;
+.widget-list-inner {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 6px;
+  animation: widget-panel-fade 0.13s ease-out;
 }
 
-.widget-empty-retry {
-  border: none;
+@keyframes widget-panel-fade {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+.widget-group { flex-shrink: 0; }
+.widget-group + .widget-group { margin-top: 16px; }
+
+.widget-group-heading {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+
+.widget-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% - 4px);
+  height: 26px;
+  margin: 0 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
+  color: var(--note-title);
+  font-family: var(--font-note);
+  text-align: left;
   cursor: pointer;
-  text-decoration: underline;
+  user-select: none;
+  transition: background-color 0.14s ease;
 }
 
-.widget-empty-retry:hover {
-  opacity: 0.85;
+.widget-group-toggle:hover { background: var(--note-row-hover); }
+.widget-group-toggle:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: -2px;
 }
 
-/* === TaskItem === */
+.widget-group-chevron {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--note-muted);
+  transition: transform 0.14s ease;
+}
+
+.widget-group-toggle[aria-expanded="false"] .widget-group-chevron {
+  transform: rotate(-90deg);
+}
+
+.widget-group-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.widget-group-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--note-fs-group);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: var(--note-title);
+}
+
+.widget-group-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--note-muted);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.widget-group-count.is-pinned,
+.widget-group-toggle:hover .widget-group-count,
+.widget-group-toggle:focus-visible .widget-group-count {
+  opacity: 1;
+}
+
+.widget-group-items {
+  display: flex;
+  flex-direction: column;
+  padding-top: 2px;
+}
+
+/* === 任务行 === */
 
 .widget-item {
   position: relative;
   display: flex;
-  align-items: flex-start; /* 标题换行时复选框留在首行 */
-  gap: 8px;
-  padding: 7px 0;
-  min-height: var(--note-lh-item);
-  border-radius: 8px;
-  font-size: var(--note-fs);
-  line-height: var(--note-lh-item);
-  color: var(--note-text);
-  font-weight: 400;
-  cursor: pointer;
-  user-select: none;
-  /* hover 色块用圆角贴在格线上（纸面隐喻：铅笔轻轻描了一遍底色），
-     只动 background/opacity，不触发 layout */
-  border-radius: 6px;
-  transition:
-    opacity 0.25s,
-    background-color 0.15s var(--ease-standard);
-  animation: item-fade-in 0.4s ease-out backwards;
-}
-
-.widget-item.is-completing {
-  animation: widget-check-flash 420ms var(--ease-out) both;
-}
-
-/* 清单色条：作为行内第一个弹性元素，位于复选框左侧；标题换行时也不会像
-   旧版行尾圆点那样被误读成句号。 */
-.widget-item::before {
-  content: "";
-  flex-shrink: 0;
-  width: 3px;
-  height: 14px;
-  margin-top: calc((var(--note-lh-item) - 14px) / 2);
-  border-radius: 999px;
-  background: var(--widget-item-list-color, transparent);
-  opacity: 0.75;
-}
-
-.widget-item:not([data-has-list-color])::before {
-  display: none;
-}
-
-.widget-item.is-done::before {
-  opacity: 0.4;
-}
-
-/* 行细格线 = 竖版便签的行距 */
-.widget-item + .widget-item {
-  border-top: 1px solid var(--note-rule);
-}
-
-/* 前 4 项错峰入场 */
-.widget-item:nth-child(1) {
-  animation-delay: 0.12s;
-}
-.widget-item:nth-child(2) {
-  animation-delay: 0.17s;
-}
-.widget-item:nth-child(3) {
-  animation-delay: 0.22s;
-}
-.widget-item:nth-child(4) {
-  animation-delay: 0.27s;
-}
-.widget-item:nth-child(n + 5) {
-  animation-delay: 0s;
-}
-
-/* 入场错峰只服务首次挂载；勾选完成必须立即反馈，不能吃 nth-child 的 delay。 */
-.widget-item.is-completing {
-  animation-delay: 0s;
-}
-
-@keyframes item-fade-in {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-/* 下一天（next）：条目从右入（与默认的 prev 左入成对） */
-@keyframes item-fade-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.widget-list-inner[data-nav="next"] .widget-item {
-  animation-name: item-fade-in-right;
-}
-
-.widget-list-frame .hover-frame {
-  border-color: rgba(var(--note-ink), 0.16);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-  transition:
-    transform 180ms var(--ease-out),
-    width 180ms var(--ease-out),
-    height 180ms var(--ease-out),
-    border-radius 180ms var(--ease-out),
-    opacity 120ms var(--ease-standard) 40ms;
-}
-
-@media (hover: hover) {
-  .widget-list-frame .widget-item:hover {
-    background: transparent;
-  }
-
-  .widget-list-frame .widget-item:not(.is-done):hover {
-    opacity: 1;
-  }
-}
-
-/* 主题 hover 底色选择器带 :root + data-note-theme，特异性高于上面的
-   .widget-list-frame 选择器；这里用同权重覆盖，让首页式外框成为唯一高亮。 */
-:root .widget-list-frame .widget-item:hover {
-  background: transparent;
-}
-
-.widget-item:hover {
-  opacity: 0.85;
-  background: rgba(var(--note-ink), 0.05);
-}
-
-/* 按压反馈：色块加深一档（不用 scale——文字缩放会有一帧模糊，且违背纸面克制） */
-.widget-item:active {
-  background: rgba(var(--note-ink), 0.08);
-}
-
-.widget-item.is-done {
-  opacity: 0.55;
-}
-
-.widget-item.is-done:hover {
-  opacity: 0.75;
-}
-
-/* 方形复选框 */
-.widget-item-checkbox {
-  position: relative;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  /* 与首行（行高随 --note-fs 缩放）视觉居中 */
-  margin-top: calc((var(--note-lh-item) - 18px) / 2);
-  border: 1.5px solid var(--note-title);
-  border-radius: 4px;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  background: transparent;
-  color: var(--note-check);
-  cursor: pointer;
-  transition:
-    background 0.2s,
-    border-color 0.2s,
-    opacity 0.2s,
-    transform 0.15s var(--ease-standard);
-  padding: 0;
+  gap: 9px;
+  width: calc(100% - 14px);
+  min-height: 36px;
+  margin: 0 7px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--note-text);
+  font-family: var(--font-note);
+  font-size: var(--note-fs);
+  font-weight: 400;
+  line-height: var(--note-lh-item);
+  user-select: none;
+  transition: background-color 0.14s ease;
 }
 
-/* hover：微放大 + 描边加深，明示「这一格是可以勾的」 */
-.widget-item-checkbox:hover:not(:disabled) {
-  border-color: var(--note-strong);
-  transform: scale(1.08);
+.widget-item:hover { background: var(--note-row-hover); }
+.widget-item:active:not(.is-editing) { background: var(--note-row-active); }
+.widget-item.is-editing {
+  background: var(--note-row-hover);
+  cursor: text;
+  user-select: text;
 }
-
-.widget-item-checkbox:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
 .widget-item.is-busy .widget-item-checkbox {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: progress;
 }
 
+.widget-item-checkbox {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid rgba(var(--note-ink), 0.34);
+  border-radius: 4.5px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+html.widget-entry[data-note-theme="glass"] .widget-item-checkbox {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.widget-item-checkbox:hover:not(:disabled) {
+  border-color: var(--note-strong);
+  transform: scale(1.06);
+}
+.widget-item-checkbox:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: 2px;
+}
 .widget-item-checkbox.checked {
-  border-color: transparent;
+  background: var(--note-check-bg);
+  border-color: var(--note-check);
 }
-
 .widget-item-checkbox svg {
-  width: 16px;
-  height: 16px;
-  opacity: 0;
-  transform: scale(0.4);
-  transition:
-    opacity 0.15s ease-out,
-    /* 弹性曲线：勾上的一下有「笔尖落下」的回弹（方案书 W1-1） */ transform
-      0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  width: 12px;
+  height: 12px;
   stroke: var(--note-check);
-  stroke-width: 3;
+  stroke-width: 2.8;
 }
-
-.widget-item-checkbox.checked svg {
-  opacity: 1;
-  transform: scale(1);
-}
-
-/* 对勾描边绘制：lucide Check 的 path 长度 ≈22.6，dashoffset 24→0
-   即「一笔画出」。svg 是条件渲染（完成时才插入），用 animation 触发 */
-.widget-item-checkbox svg path {
-  stroke-dasharray: 24;
-  stroke-dashoffset: 0;
-}
-
 .widget-item-checkbox.checked svg path {
+  stroke-dasharray: 24;
   animation: check-draw 0.18s ease-out backwards;
 }
 
-/* 勾选完成：复选框轻微回弹 + 外环扩散 + 极轻的绿色闪光；
-   行本身由 WidgetApp 的 FLIP 负责移动到完成区，这里只补“落笔”的一拍。 */
-.widget-item.is-completing .widget-item-checkbox {
-  opacity: 1;
-  animation: widget-check-pop 420ms var(--ease-out) both;
-}
-
-.widget-item.is-completing .widget-item-checkbox::before {
-  position: absolute;
-  inset: -3px;
-  border: 1px solid var(--note-check);
-  border-radius: 8px;
-  pointer-events: none;
-  content: "";
-  animation: widget-check-ripple 420ms var(--ease-out) 40ms both;
-}
-
-.widget-item.is-completing .widget-item-checkbox::after {
-  position: absolute;
-  inset: -8px;
-  border-radius: 14px;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--note-check) 22%, transparent) 0%,
-    transparent 68%
-  );
-  pointer-events: none;
-  content: "";
-  animation: widget-check-glow 460ms var(--ease-out) 35ms both;
-}
-
-@keyframes widget-check-pop {
-  0% {
-    transform: scale(0.84);
-  }
-  38% {
-    transform: scale(1.16);
-  }
-  68% {
-    transform: scale(0.98);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
-@keyframes widget-check-ripple {
-  0% {
-    opacity: 0;
-    transform: scale(0.82);
-  }
-  30% {
-    opacity: 0.5;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.55);
-  }
-}
-
-@keyframes widget-check-glow {
-  0% {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-  28% {
-    opacity: 0.6;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.3);
-  }
-}
-
-@keyframes widget-check-flash {
-  0%,
-  100% {
-    background-color: transparent;
-  }
-  30% {
-    background-color: color-mix(in srgb, var(--note-check) 7%, transparent);
-  }
-}
-
 @keyframes check-draw {
-  from {
-    stroke-dashoffset: 24;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
 }
 
-/* 标题不拉伸占满：让清单色点紧跟文字，时间钉在行尾；最多 2 行 */
 .widget-item-title {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   overflow: hidden;
-  overflow-wrap: break-word; /* 长 URL 等无空格 token：断字符换行，而不是被裁掉 */
-  text-align: left;
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-family: inherit;
-  font-size: inherit;
-  line-height: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--note-text);
-  font-weight: inherit;
-  cursor: default;
-  transition:
-    text-decoration 0.3s,
-    color 0.3s;
+  font-size: var(--note-fs);
+  font-weight: 400;
 }
 
-/* 优先级不再靠字重（便签字体只有 Regular），改用红笔色；
-   放在 .is-done 之前 → 完成的高优先级任务仍回归灰+删除线。
-   本条选择器比 .widget-item-title:hover 更具体，所以高优先级行的 hover
-   反馈由 .widget-item:hover 的透明度承担，不再变色。 */
-.widget-item.is-high .widget-item-title {
+.widget-item.is-high .widget-item-title,
+.widget-item.is-high .widget-item-edit-input {
   color: var(--note-high);
 }
 
-/* --- 双击就地编辑（2026-09-14）：标题原位变自动增高的 textarea。
- * 纸面隐喻「同一行上擦掉重写」：字体字号行高墨色全部继承展示态，
- * 编辑态的额外视觉只有一条虚线下划线 + 与 hover 同色的行底描边。 --- */
-.widget-item.is-editing {
-  cursor: text;
-  /* 行级 user-select:none 会连带输入框，显式放开才能选中草稿 */
-  user-select: text;
-  background: rgba(var(--note-ink), 0.05);
-  opacity: 1;
-}
-
-/* 编辑中不吃行级 hover/按压反馈：草稿区是稳定的书写面 */
-.widget-item.is-editing:hover,
-.widget-item.is-editing:active {
-  background: rgba(var(--note-ink), 0.05);
-  opacity: 1;
+.widget-item.is-done .widget-item-title {
+  color: var(--note-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--note-muted);
+  text-decoration-thickness: 1.2px;
 }
 
 .widget-item-edit-input {
@@ -1407,228 +754,452 @@ html.widget-entry body {
   min-width: 0;
   display: block;
   resize: none;
-  overflow-y: auto; /* 超过 2 行（展示态的钳制高度）后内部滚动 */
-  max-height: calc(var(--note-lh-item) * 2);
+  overflow-y: auto;
+  max-height: 63px;
+  margin: 0;
+  padding: 0 0 1px;
   border: none;
-  border-bottom: 1.5px dashed rgba(var(--note-ink), 0.38);
+  border-bottom: 1.5px dashed rgba(var(--note-ink), 0.4);
   border-radius: 0;
   background: transparent;
-  padding: 0 0 1px;
-  margin: 0;
   font-family: inherit;
   font-size: inherit;
   font-weight: inherit;
   line-height: var(--note-lh-item);
   color: var(--note-text);
-  caret-color: rgba(var(--note-ink), 0.9);
-  text-align: left;
-  overflow-wrap: break-word;
+  caret-color: var(--note-text);
   outline: none;
 }
 
-.widget-item-edit-input:focus {
-  border-bottom-color: rgba(var(--note-ink), 0.66);
-}
+.widget-item-edit-input:focus { border-bottom-color: var(--note-strong); }
 
-/* 高优先级的红笔色在编辑态延续（与 .widget-item-title 同规则） */
-.widget-item.is-high .widget-item-edit-input {
-  color: var(--note-high);
-}
-
-/* 默认蓝底选区在纸面上刺眼，压成墨色半透明 */
-.widget-item-edit-input::selection {
-  background: rgba(var(--note-ink), 0.22);
-}
-
-.widget-item.is-done .widget-item-title {
-  text-decoration: line-through;
-  text-decoration-color: var(--note-muted);
-  text-decoration-thickness: 1.5px;
-  color: var(--note-muted);
-}
-
-.widget-item-time {
-  margin-left: auto;
-  flex-shrink: 0;
-  line-height: inherit;
-  font-size: var(--note-fs-meta);
-  color: var(--note-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 跨天任务截止标识（「至 MM-DD」）：把「进行中」事项和「今天的事」区分开。
-   恒与时间并排（区间任务必有截止时间），右侧留白由 .widget-item-time 的
-   margin-left: auto 统一负责，这里不再分配自动边距。 */
-.widget-item-until {
-  flex-shrink: 0;
-  line-height: inherit;
-  font-size: var(--note-fs-meta);
-  color: var(--note-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* === QuickAdd：下划线式行内编辑（纸上书写感） ===
-   常挂载 + grid-template-rows 过渡（方案书 D-2）：展开/收起双向动画，
-   不再条件渲染卸载。收起后内容盒归 0（min-height:0 + overflow:hidden），
-   实测高度链路（list.offsetTop 含本区）自动跟随；visibility 延迟切换
-   保证收起动画播完前输入条仍可见，播完后彻底隐藏（含 border，不留残线）。 */
-
-.widget-quick-add {
-  display: grid;
-  grid-template-rows: 0fr;
-  margin-bottom: 0;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    grid-template-rows 0.18s var(--ease-standard),
-    opacity 0.15s var(--ease-standard),
-    margin-bottom 0.18s var(--ease-standard),
-    visibility 0s 0.18s;
-}
-
-.widget-quick-add.is-open {
-  grid-template-rows: 1fr;
-  margin-bottom: 9px;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition:
-    grid-template-rows 0.18s var(--ease-standard),
-    opacity 0.15s var(--ease-standard),
-    margin-bottom 0.18s var(--ease-standard),
-    visibility 0s 0s;
-}
-
-.widget-quick-add-inner {
+.widget-item-trailing {
   display: flex;
   align-items: center;
   gap: 6px;
-  /* grid 0fr 收缩三件套：min-height:0 放行收缩、overflow 裁内容 */
-  min-height: 0;
-  overflow: hidden;
-  padding: 4px 5px 4px 7px;
-  border: 1px solid rgba(var(--note-ink), 0.14);
-  border-radius: 11px;
-  background: rgba(var(--note-ink), 0.045);
-  transition:
-    border-color var(--motion-micro) var(--ease-standard),
-    background-color var(--motion-micro) var(--ease-standard);
-}
-
-.widget-quick-add-inner:focus-within {
-  border-color: rgba(var(--note-ink), 0.34);
-  background: rgba(var(--note-ink), 0.07);
-}
-
-.widget-quick-add-mark {
-  display: grid;
-  width: 22px;
-  height: 22px;
   flex-shrink: 0;
-  place-items: center;
-  border-radius: 7px;
-  background: rgba(var(--note-ink), 0.06);
-  color: var(--note-title);
-  opacity: 0.72;
+  margin-left: auto;
 }
 
-.widget-quick-add-mark svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 1.7;
+.widget-item-time,
+.widget-item-until {
+  flex-shrink: 0;
+  font-size: var(--note-fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--note-muted);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.widget-quick-add-input {
-  flex: 1;
-  min-width: 0;
-  height: calc(var(--note-fs) * 1.7);
-  cursor: text; /* 不吃 stage 的 grab */
-  border: none;
-  background: transparent;
-  color: var(--note-text);
-  padding: 0 2px;
-  font-size: var(--note-fs);
-  line-height: 1.43;
-  outline: none;
-}
-
-.widget-quick-add-input::placeholder {
-  color: var(--note-title);
-  opacity: 0.55;
-}
-
-.widget-quick-add-actions {
-  display: flex;
+.widget-subtask-badge {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-}
-
-.widget-quick-add-confirm,
-.widget-quick-add-cancel {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  place-items: center;
-  border: none;
-  border-radius: 8px;
+  gap: 1px;
+  height: 22px;
+  padding: 0 3px 0 5px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
+  color: var(--note-muted);
+  font-family: var(--font-note);
+  font-size: var(--note-fs-meta);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition:
-    background-color var(--motion-micro) var(--ease-standard),
-    color var(--motion-micro) var(--ease-standard),
-    transform 0.16s var(--ease-spring);
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
-.widget-quick-add-confirm {
-  background: var(--note-title);
-  color: var(--note-bg-start);
-}
-
-.widget-quick-add-confirm:disabled {
-  background: rgba(var(--note-ink), 0.1);
-  color: rgba(var(--note-ink), 0.42);
-  cursor: not-allowed;
-}
-
-.widget-quick-add-confirm:not(:disabled):hover {
-  background: var(--note-strong);
-  color: var(--note-bg-start);
-  transform: scale(1.05);
-}
-
-.widget-quick-add-cancel {
-  color: var(--note-title);
-  opacity: 0.65;
-}
-
-.widget-quick-add-cancel:hover {
-  background: rgba(var(--note-ink), 0.12);
-  opacity: 1;
-}
-
-.widget-quick-add-confirm svg,
-.widget-quick-add-cancel svg {
-  width: 13px;
-  height: 13px;
+.widget-subtask-badge svg {
+  width: 11px;
+  height: 11px;
   stroke-width: 2;
 }
 
-/* === 循环任务提前结束提示（纸面内嵌小卡，参与内容流和自动高度） === */
+.widget-subtask-badge:hover {
+  background: var(--note-btn-hover);
+  color: var(--note-text);
+}
+
+.widget-subtask-badge:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: -1px;
+}
+
+.widget-item-dismiss {
+  display: grid;
+  width: 20px;
+  height: 22px;
+  place-items: center;
+  flex-shrink: 0;
+  margin: 0 -2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--note-muted);
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.widget-item-dismiss svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+
+.widget-item:hover .widget-item-dismiss,
+.widget-item-dismiss:hover,
+.widget-item-dismiss:focus-visible {
+  opacity: 1;
+}
+
+.widget-item-dismiss:focus-visible {
+  outline: 1.5px solid var(--note-strong);
+  outline-offset: -1px;
+}
+
+.widget-item-dismiss:hover {
+  color: var(--note-high);
+  background: rgba(134, 26, 26, 0.08);
+}
+
+html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
+  background: rgba(255, 138, 128, 0.14);
+}
+
+.widget-item-dismiss.is-confirming {
+  opacity: 1;
+  color: var(--note-high);
+  background: rgba(134, 26, 26, 0.12);
+}
+
+/* === 空态与更多 === */
+
+.widget-empty {
+  display: block;
+  margin: 0;
+  padding: 24px 12px 18px;
+  text-align: center;
+  font-size: var(--note-fs-empty);
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--note-muted);
+}
+
+.widget-empty-retry {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--note-strong);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.widget-more-link {
+  display: block;
+  margin: 8px auto 2px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--note-pill-btn-bg);
+  color: var(--note-strong);
+  font-family: var(--font-note);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.widget-more-link:hover { background: var(--note-btn-hover); }
+
+/* === 底部常驻 Composer === */
+
+.widget-composer {
+  position: relative;
+  flex-shrink: 0;
+  padding: 8px 14px 4px;
+  background: transparent;
+  user-select: none;
+}
+
+.widget-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  padding: 5px 6px 5px 12px;
+  border-radius: 14px;
+  background: var(--note-composer-bg);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.36),
+    0 2px 8px rgba(30, 80, 120, 0.04);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.widget-composer-bar:focus-within {
+  background: var(--note-composer-focus-bg);
+  box-shadow: inset 0 0 0 1.5px var(--note-strong);
+}
+
+.widget-composer-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-family: var(--font-note);
+  font-size: var(--note-fs);
+  color: var(--note-text);
+  caret-color: var(--note-strong);
+}
+
+.widget-composer-input::placeholder { color: var(--note-subtle); }
+.widget-composer-input:disabled { opacity: 0.6; }
+
+.widget-list-picker {
+  position: relative;
+  flex-shrink: 0;
+  max-width: 100px;
+}
+
+.widget-list-picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100px;
+  height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--note-pill-btn-bg);
+  color: var(--note-text);
+  font-family: var(--font-note);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.widget-list-picker-trigger:hover,
+.widget-list-picker-trigger.is-open {
+  background: var(--note-btn-hover);
+}
+
+.widget-list-picker-trigger:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: -2px;
+}
+
+.widget-list-picker-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.widget-picker-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-picker-chevron {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  color: var(--note-muted);
+  transition: transform 0.14s ease;
+}
+.widget-list-picker-trigger.is-open .widget-picker-chevron {
+  transform: rotate(180deg);
+}
+
+.widget-picker-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.widget-picker-override-dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--note-strong);
+}
+
+.widget-list-picker-panel {
+  position: fixed;
+  z-index: 45;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--note-menu-bg);
+  box-shadow: var(--note-menu-shadow);
+  font-family: var(--font-note);
+  outline: none;
+  animation: note-menu-in 0.12s ease-out;
+}
+
+.widget-list-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--note-text);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.widget-list-picker-option.is-highlighted,
+.widget-list-picker-option:hover {
+  background: var(--note-option-hover);
+}
+
+.widget-picker-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-picker-check {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--note-strong);
+}
+
+.widget-composer-submit {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--note-submit-bg);
+  color: var(--note-submit-fg);
+  cursor: pointer;
+  transition: background-color 0.14s ease, opacity 0.14s ease, transform 0.14s ease;
+}
+
+.widget-composer-submit svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.2;
+}
+
+.widget-composer-submit:hover:not(:disabled) { transform: scale(1.04); }
+
+.widget-composer-submit:disabled {
+  background: rgba(var(--note-ink), 0.08);
+  color: var(--note-muted);
+  opacity: 0.65;
+  cursor: default;
+}
+
+.widget-composer-submit:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: 2px;
+}
+
+.widget-composer-hint {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 14px;
+  right: 14px;
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--note-menu-bg);
+  box-shadow: var(--note-menu-shadow);
+  color: var(--note-text);
+  font-size: 12px;
+  line-height: 1.4;
+  animation: widget-hint-in 0.14s ease-out;
+}
+
+@keyframes widget-hint-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.widget-composer-hint.is-error { color: var(--note-high); }
+.widget-composer-hint-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.widget-composer-hint-action {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  padding: 2px 7px;
+  background: var(--note-pill-btn-bg);
+  color: var(--note-strong);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.widget-composer-hint-action:hover { background: var(--note-btn-hover); }
+
+/* === 底部短横条（兼作未锁定时的拖拽把手） === */
+
+.widget-grip-wrap {
+  flex-shrink: 0;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.widget-grip-bar {
+  width: 56px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(var(--note-ink), 0.2);
+  pointer-events: none;
+}
+
+html.widget-entry[data-note-theme="frost"] .widget-grip-bar {
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(var(--note-ink), 0.08);
+}
+
+/* === 循环任务结束提示 === */
+
 .widget-series-prompt {
   flex-shrink: 0;
-  padding-top: 8px;
+  margin: 0;
+  padding: 4px 14px 6px;
   cursor: default;
-  animation: widget-series-in 180ms var(--ease-out) both;
+  animation: widget-hint-in 0.16s ease-out;
 }
 
 .widget-series-card {
-  border: 1px solid rgba(var(--note-ink), 0.13);
+  border: 0;
   border-radius: 11px;
-  background: rgba(var(--note-ink), 0.055);
+  background: var(--note-composer-bg);
+  box-shadow: inset 0 0 0 1px rgba(var(--note-ink), 0.1);
   padding: 8px;
 }
-
 .widget-series-offer,
 .widget-series-ended {
   display: flex;
@@ -1636,7 +1207,6 @@ html.widget-entry body {
   align-items: center;
   gap: 6px;
 }
-
 .widget-series-check {
   display: grid;
   width: 20px;
@@ -1644,49 +1214,42 @@ html.widget-entry body {
   flex-shrink: 0;
   place-items: center;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--note-check) 15%, transparent);
+  background: var(--note-check-bg);
   color: var(--note-check);
 }
-
 .widget-series-check svg {
   width: 12px;
   height: 12px;
-  stroke-width: 2.2;
 }
-
 .widget-series-copy,
 .widget-series-ended strong {
   min-width: 0;
   flex: 1;
   overflow: hidden;
   color: var(--note-text);
-  font-size: var(--note-fs-meta);
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .widget-series-confirm {
   display: grid;
   min-width: 0;
   gap: 3px;
 }
-
 .widget-series-confirm strong {
   color: var(--note-high);
-  font-size: var(--note-fs-meta);
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.4;
 }
-
 .widget-series-confirm p {
   margin: 0;
   color: var(--note-muted);
-  font-size: var(--note-fs-chip);
+  font-size: 11px;
   line-height: 1.5;
 }
-
 .widget-series-primary,
 .widget-series-secondary {
   display: inline-flex;
@@ -1698,241 +1261,169 @@ html.widget-entry body {
   border-radius: 8px;
   padding: 3px 7px;
   font-family: inherit;
-  font-size: var(--note-fs-chip);
+  font-size: 11px;
   line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color var(--motion-micro) var(--ease-standard),
-    border-color var(--motion-micro) var(--ease-standard);
 }
-
 .widget-series-primary {
-  background: rgba(var(--note-ink), 0.08);
-  color: var(--note-title);
-}
-
-.widget-series-primary:hover:not(:disabled) {
-  border-color: rgba(var(--note-ink), 0.24);
-  background: rgba(var(--note-ink), 0.14);
-}
-
-.widget-series-primary.is-confirming {
-  border-color: color-mix(in srgb, var(--note-high) 34%, transparent);
-  background: color-mix(in srgb, var(--note-high) 10%, transparent);
-  color: var(--note-high);
-}
-
-.widget-series-primary.is-confirming:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--note-high) 55%, transparent);
-  background: color-mix(in srgb, var(--note-high) 18%, transparent);
-}
-
-.widget-series-secondary {
-  background: transparent;
+  background: var(--note-pill-btn-bg);
   color: var(--note-text);
 }
-
-.widget-series-secondary:hover:not(:disabled) {
-  background: rgba(var(--note-ink), 0.07);
+.widget-series-primary:hover:not(:disabled) { background: var(--note-btn-hover); }
+.widget-series-primary.is-confirming {
+  border-color: var(--note-high);
+  background: rgba(134, 26, 26, 0.1);
+  color: var(--note-high);
 }
-
+.widget-series-secondary {
+  background: transparent;
+  color: var(--note-muted);
+}
+.widget-series-secondary:hover:not(:disabled) {
+  background: var(--note-btn-hover);
+  color: var(--note-text);
+}
 .widget-series-primary:disabled,
 .widget-series-secondary:disabled {
   cursor: default;
   opacity: 0.55;
 }
-
 .widget-series-primary:focus-visible,
 .widget-series-secondary:focus-visible {
   outline: 2px solid var(--note-strong);
   outline-offset: 2px;
 }
-
 .widget-series-actions {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 4px;
 }
-
 .widget-series-error {
   color: var(--note-high);
-  font-size: var(--note-fs-chip);
+  font-size: 11px;
   line-height: 1.4;
 }
 
-@keyframes widget-series-in {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
+/* === 右键菜单（自绘、无 backdrop-filter） === */
 
-/* === 纸面细节开关（Phase 4） ===
-   类挂在 widget 窗口的 <html> 上，由 widgetAppearance.applyWidgetAppearance
-   按 noteTexture/noteRules/notePin/noteDots 驱动；全部是"关掉"的覆盖态。 */
-
-/* 关纸张纹理：背景只剩主渐变（覆盖 ::before 的四层背景） */
-.note-no-texture .widget-shell::before {
-  background: linear-gradient(
-    180deg,
-    var(--note-bg-start) 0%,
-    var(--note-bg-mid) 50%,
-    var(--note-bg-end) 100%
-  );
-}
-
-/* 关行格线 */
-.note-no-rules .widget-item + .widget-item {
-  border-top: none;
-}
-
-/* 关顶部图钉：针尖留位（padding-top 42）一并收紧到常规 20，
-   实测高度链路（list.offsetTop 含 padding-top）自动跟上 */
-.note-no-pin .widget-pin-top {
-  display: none;
-}
-
-.note-no-pin .widget-shell {
-  padding-top: 20px;
-}
-
-/* 关清单色点 */
-.note-no-dots .widget-item-dot {
-  display: none;
-}
-
-/* === 拖拽「拿起」反馈（W3-1，D-6） ===
-   原生拖拽拿不到生命周期，由 WidgetApp 的 onMoved 事件流判定后挂
-   .is-dragging。约束：纸面任何 scale/rotate 都会产生透明角（Windows
-   Release 白合成风险）。磨砂主题保留原色，仅切换光标；海蓝纸面另有
-   底部内阴影和图钉反馈。 */
-
-.widget-stage.is-dragging {
-  cursor: grabbing;
-}
-
-:root:not([data-note-material="glass"])
-  .widget-stage.is-dragging
-  .widget-shell::before {
-  box-shadow:
-    var(--note-shadow),
-    inset 0 -26px 32px -20px rgba(var(--note-ink), 0.2);
-}
-
-.widget-pin-top {
-  transition: transform 0.15s var(--ease-standard);
-}
-
-.widget-stage.is-dragging .widget-pin-top {
-  transform: translateX(-50%) scale(1.12);
-}
-
-/* === 条目右键菜单（2026-09-15）
-   定位不是"把详情搬到便签上"，而是两个跳主窗的导航入口（详见
-   docs/widget-item-context-menu-plan-2026-09-15.md）。
-   自绘而非系统原生：与纸面同源（墨色/纸色/同一支笔），且免开 core:menu ACL。
-
-   坐标：position:fixed + contextmenu 的 clientX/Y（同一坐标系）。
-   .widget-stage 与祖先链上没有任何 transform/filter/will-change/contain，
-   故 fixed 的包含块就是视口，不会被纸面的定位带偏——**给祖先加这些属性会静默
-   破坏菜单位置**（比如给 .widget-stage 加缩放动效时要回来改这里）。
-
-   墨色一律 rgba(var(--note-ink), α)，与纸面同一套 token；字色与字号跟随
-   --note-fs/--font-note，菜单和条目正文是同一支笔。 */
 .widget-menu {
   position: fixed;
-  z-index: 30; /* 高于拉伸热区(20)，低于无——菜单必须盖住一切纸面元素 */
+  z-index: 40;
   display: flex;
   flex-direction: column;
-  min-width: 132px;
+  min-width: 148px;
   padding: 4px;
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: var(--note-menu-bg);
   box-shadow: var(--note-menu-shadow);
   font-family: var(--font-note);
-  /* 菜单是"浮在纸上的另一张纸"：焦点环由下面 .is-active 承担，不要浏览器默认描边 */
   outline: none;
-  /* 出现动画：从落点轻微放大，0.12s 够快不拖沓 */
-  animation: note-menu-in 0.12s var(--ease-out);
+  animation: note-menu-in 0.12s ease-out;
 }
 
 @keyframes note-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .widget-menu-item {
   display: block;
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 9px;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
-  color: rgba(var(--note-ink), 0.88);
-  font-family: inherit;
-  font-size: var(--note-fs);
+  color: var(--note-text);
+  font-family: var(--font-note);
+  font-size: 13px;
   line-height: 1.4;
   text-align: left;
-  /* 不换行：菜单宽度由内容决定，保证 useLayoutEffect 量到的尺寸与最终一致 */
   white-space: nowrap;
-  cursor: default; /* 菜单项不是链接，箭头光标更像桌面软件 */
-  transition: background-color 0.1s var(--ease-standard);
+  cursor: default;
+  transition: background-color 0.1s ease;
 }
 
-.widget-menu-item.is-active {
-  background: rgba(var(--note-ink), 0.1);
+.widget-menu-item.is-active,
+.widget-menu-item:hover {
+  background: var(--note-option-hover);
 }
 
-.widget-menu-item.is-danger {
-  color: var(--note-high);
+.widget-menu-item.is-danger { color: var(--note-high); }
+
+/* === 窄窗响应式（< 300px） === */
+
+@media (max-width: 299px) {
+  .widget-header {
+    padding: 8px 10px 2px;
+    min-height: 38px;
+  }
+  .widget-title {
+    font-size: calc(var(--note-fs) * 1.22);
+    max-width: 140px;
+  }
+  .widget-icon-btn {
+    width: 22px;
+    height: 22px;
+  }
+  .widget-tabs-wrap { padding: 4px 11px 6px; }
+  .widget-tab {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+  .widget-group-toggle { padding: 0 8px; }
+  .widget-group-count:not(.is-pinned) { display: none; }
+  .widget-item {
+    gap: 7px;
+    margin: 0 5px;
+    width: calc(100% - 10px);
+    padding: 4px 6px;
+  }
+  .widget-item-trailing { gap: 3px; }
+  .widget-item-until { display: none; }
+  .widget-composer { padding: 6px 10px 3px; }
+  .widget-composer-bar {
+    padding-left: 9px;
+    gap: 4px;
+  }
+  .widget-list-picker,
+  .widget-list-picker-trigger {
+    max-width: 74px;
+  }
+  .widget-list-picker-trigger {
+    padding: 0 5px;
+    font-size: 11px;
+  }
+  .widget-list-picker-trigger .widget-picker-dot { display: none; }
 }
 
-/* 触屏/无 hover 环境也会因 mouseenter 高亮；按下时给一档更实的反馈 */
-.widget-menu-item:active {
-  background: rgba(var(--note-ink), 0.16);
-}
-
-/* === 动效降级（方案书 D-7）：系统开启「减少动态效果」时全部动画/过渡
-   收敛为瞬时切换。覆盖新增的 FLIP 滑出/QuickAdd 过渡/对勾绘制，
-   以及既有的 drop-in、item-fade-in、关闭动效。FLIP 走 WAAPI
-   （element.animate），在 TS 侧按同一媒体查询短路（WidgetApp.tsx）。 === */
+/* === 减少动态效果 === */
 
 @media (prefers-reduced-motion: reduce) {
   .widget-shell,
   .widget-stage.is-closing .widget-shell,
-  .widget-stage.is-closing .widget-pin-top,
-  .widget-item,
   .widget-list-inner,
-  .widget-quick-add,
-  .widget-quick-add-inner,
-  .widget-quick-add-confirm,
-  .widget-quick-add-cancel,
-  .widget-series-prompt,
-  .widget-series-primary,
-  .widget-series-secondary,
+  .widget-tab,
+  .widget-icon-btn,
+  .widget-group-chevron,
+  .widget-group-count,
+  .widget-group-toggle,
+  .widget-item,
   .widget-item-checkbox,
   .widget-item-checkbox svg,
-  .widget-item-checkbox::before,
-  .widget-item-checkbox::after {
+  .widget-item-checkbox.checked svg path,
+  .widget-subtask-badge,
+  .widget-item-dismiss,
+  .widget-composer-bar,
+  .widget-composer-submit,
+  .widget-composer-hint,
+  .widget-menu,
+  .widget-list-picker-panel,
+  .widget-list-picker-trigger,
+  .widget-picker-chevron,
+  .widget-series-prompt {
     animation: none !important;
     transition: none !important;
-  }
-
-  .widget-list-inner.is-leaving-prev,
-  .widget-list-inner.is-leaving-next {
-    opacity: 0;
-    transform: none;
   }
 }

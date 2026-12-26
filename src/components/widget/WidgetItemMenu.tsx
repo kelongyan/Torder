@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * 便签条目右键菜单（导航入口）。
@@ -22,7 +23,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
  * Esc 与失焦都走 `onClose`，由父组件统一收口，菜单自身不持有可见性状态。
  */
 
-export type WidgetItemMenuAction = "detail" | "recurring" | "endRecurring";
+export type WidgetItemMenuAction =
+  | "detail"
+  | "recurring"
+  | "endRecurring"
+  | "delete";
 
 /** 菜单与窗口边缘的最小间距（留一点纸边，贴边显得像被裁切） */
 const EDGE_MARGIN = 4;
@@ -70,6 +75,7 @@ export function WidgetItemMenu({
           },
         ]
       : []),
+    { action: "delete", label: "移入回收站", danger: true },
   ];
 
   // 量实际尺寸后钳制：右/下越界则向左/上翻转，翻转后仍越界再夹进边距内。
@@ -98,7 +104,7 @@ export function WidgetItemMenu({
   // 菜单取得焦点，键盘可达（Esc/↑↓/Enter）。聚焦容器而非首项：
   // 避免刚打开就出现"选中态"的视觉噪音，键盘按下再高亮。
   useEffect(() => {
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -117,17 +123,37 @@ export function WidgetItemMenu({
   }, [onClose]);
 
   // 便签可滚动时滚走菜单会显得"飘在原地"，滚动即关闭
+  // 便签可滚动时滚走菜单会显得"飘在原地"：
+  // - 鼠标滚轮滚到列表上立即关闭；
+  // - 挂载后 200ms 保护窗内的 scroll（右键 mousedown 焦点定位的延迟程序化滚动）忽略，
+  //   超过保护窗后用户拖滚动条触发的列表 scroll 才关闭菜单。
   useEffect(() => {
-    const close = () => onClose();
+    const mountedAt = performance.now();
+    const isListTarget = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      target.classList.contains("widget-list");
+    const close = (event: Event) => {
+      if (!isListTarget(event.target)) return;
+      if (event.type === "scroll" && performance.now() - mountedAt < 200) {
+        return;
+      }
+      onClose();
+    };
     window.addEventListener("scroll", close, true);
-    return () => window.removeEventListener("scroll", close, true);
+    window.addEventListener("wheel", close, true);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("wheel", close, true);
+    };
   }, [onClose]);
 
   function activate(action: WidgetItemMenuAction) {
     onAction(action);
   }
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       ref={ref}
       className="widget-menu"
@@ -180,6 +206,7 @@ export function WidgetItemMenu({
           {item.label}
         </button>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }

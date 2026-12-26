@@ -14,3 +14,5 @@ pub use database::Database;
 
 #[cfg(test)]
 pub mod task_query_vectors;
+#[cfg(test)]
+pub mod widget_task_vectors;

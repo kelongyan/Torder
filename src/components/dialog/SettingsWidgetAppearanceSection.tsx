@@ -8,11 +8,14 @@ import {
   isGlassNoteTheme,
   MIN_NOTE_GLASS_OPACITY,
   noteThemeOptions,
+  previewWidgetGlass,
   type NoteThemeId,
   type WidgetAppearance,
 } from "../../services/widgetAppearance";
 import { FontPicker } from "../common/FontPicker";
+import { Select } from "../common/Select";
 import { embeddedFontOptions } from "../../utils/embeddedFonts";
+import type { WidgetTabId } from "../../utils/widgetView";
 import type { ToastKind } from "../../types/ui";
 import { isMobile } from "../../utils/platform";
 import { Check, RotateCcw } from "lucide-react";
@@ -20,11 +23,13 @@ import { Check, RotateCcw } from "lucide-react";
 const NOTE_THEME_TITLES: Record<NoteThemeId, string> = {
   sky: "海蓝纸面",
   glass: "深色磨砂",
-  frost: "浅色磨砂",
+  frost: "冰蓝磨砂",
 };
 
 /** 滑杆拖动期间只更新本地状态，停顿 300ms 才落库——避免每像素一次 IPC */
 const SLIDER_FLUSH_MS = 300;
+/** 滑杆实时预览推送的最小间隔（节流，避免每像素重建原生背板） */
+const SLIDER_PREVIEW_INTERVAL_MS = 90;
 
 type SliderField = "noteGlassOpacity";
 
@@ -51,10 +56,15 @@ export function SettingsWidgetAppearanceSection({
   onToast: (message: string, type: ToastKind) => void;
 }) {
   const [appearance, setAppearance] = useState<WidgetAppearance | null>(null);
+  const [signatureDraft, setSignatureDraft] = useState("");
+  const signatureFocusedRef = useRef(false);
   const [busy, setBusy] = useState(false);
   /** 最近一次成功落库的外观；写失败时按字段回滚到它 */
   const persistedRef = useRef<WidgetAppearance | null>(null);
   const sliderTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPreviewAtRef = useRef(0);
+  const pendingPreviewRef = useRef<WidgetAppearance | null>(null);
   /** 防抖窗口内待落库的滑杆字段（按字段合并）；卸载 flush 时读取 */
   const pendingSliderRef = useRef<Partial<
     Pick<WidgetAppearance, SliderField>
@@ -67,12 +77,20 @@ export function SettingsWidgetAppearanceSection({
       const settings = await getWidgetSettings();
       if (cancelled) return;
       setAppearance(settings);
+      setSignatureDraft(settings.noteSignature);
       persistedRef.current = settings;
     })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(
+    () => () => {
+      if (previewTimer.current) clearTimeout(previewTimer.current);
+    },
+    [],
+  );
 
   // 卸载时 flush 滑杆防抖尾值：拖完立刻点「完成」也不能静默丢最后一档。
   // patch 是字段级原子写，晚到的写入不会造成半写状态；此刻失败无从回滚
@@ -104,10 +122,16 @@ export function SettingsWidgetAppearanceSection({
   ) {
     try {
       persistedRef.current = await patchWidgetSettings(patch);
+      if (!signatureFocusedRef.current) {
+        setSignatureDraft(persistedRef.current.noteSignature);
+      }
     } catch (error) {
       setAppearance((current) =>
         current ? { ...current, ...fallback } : current,
       );
+      if (!signatureFocusedRef.current && persistedRef.current) {
+        setSignatureDraft(persistedRef.current.noteSignature);
+      }
       onToast(`便签外观设置失败: ${String(error)}`, "error");
     }
   }
@@ -162,11 +186,14 @@ export function SettingsWidgetAppearanceSection({
   function handleResetDefaults() {
     if (!appearance || busy) return;
     const previous = appearance;
-    setAppearance({ ...appearance, ...defaultWidgetAppearance });
+    const next = { ...appearance, ...defaultWidgetAppearance };
+    setAppearance(next);
+    setSignatureDraft(next.noteSignature);
     setBusy(true);
-    void persistPatch(defaultWidgetAppearance, previous).finally(() =>
-      setBusy(false),
-    );
+    void persistPatch(defaultWidgetAppearance, previous).finally(() => {
+      if (!signatureFocusedRef.current) setSignatureDraft(next.noteSignature);
+      setBusy(false);
+    });
   }
 
   /** 磨砂透明度滑杆：本地即时预览（swatch 内联变量 + 广播实时生效），防抖落库 */
@@ -174,8 +201,32 @@ export function SettingsWidgetAppearanceSection({
     if (!appearance) return;
     const value = percent / 100;
     if (value === appearance.noteGlassOpacity) return;
-    setAppearance({ ...appearance, noteGlassOpacity: value });
+    const next = { ...appearance, noteGlassOpacity: value };
+    setAppearance(next);
     scheduleSliderPersist({ noteGlassOpacity: value });
+
+    // 实时预览（节流 90ms，仅预览不写启动缓存）：拖滑杆时便签窗立即跟随变化。
+    pendingPreviewRef.current = next;
+    const now = Date.now();
+    const elapsed = now - lastPreviewAtRef.current;
+    if (elapsed >= SLIDER_PREVIEW_INTERVAL_MS) {
+      if (previewTimer.current) {
+        clearTimeout(previewTimer.current);
+        previewTimer.current = null;
+      }
+      lastPreviewAtRef.current = now;
+      previewWidgetGlass(next);
+      pendingPreviewRef.current = null;
+    } else if (!previewTimer.current) {
+      previewTimer.current = setTimeout(() => {
+        previewTimer.current = null;
+        lastPreviewAtRef.current = Date.now();
+        if (pendingPreviewRef.current) {
+          previewWidgetGlass(pendingPreviewRef.current);
+          pendingPreviewRef.current = null;
+        }
+      }, SLIDER_PREVIEW_INTERVAL_MS - elapsed);
+    }
   }
 
   const glassOpacityPercent = Math.round(appearance.noteGlassOpacity * 100);
@@ -263,6 +314,78 @@ export function SettingsWidgetAppearanceSection({
         disabled={busy}
         onChange={handleFontChange}
       />
+
+      <div className="settings-row">
+        <span className="settings-row-label">便签签名标题</span>
+        <div className="settings-row-control">
+          <input
+            type="text"
+            className="settings-text-input"
+            maxLength={24}
+            value={signatureDraft}
+            placeholder="今序"
+            aria-label="便签签名标题"
+            disabled={busy}
+            onChange={(event) => setSignatureDraft(event.target.value)}
+            onFocus={() => {
+              signatureFocusedRef.current = true;
+            }}
+            onBlur={() => {
+              signatureFocusedRef.current = false;
+              const next = signatureDraft.trim();
+              if (next !== appearance.noteSignature) {
+                setAppearance({ ...appearance, noteSignature: next });
+                setSignatureDraft(next);
+                void persistPatch(
+                  { noteSignature: next },
+                  { noteSignature: appearance.noteSignature },
+                ).then(() => {
+                  if (!signatureFocusedRef.current && persistedRef.current) {
+                    setSignatureDraft(persistedRef.current.noteSignature);
+                  }
+                });
+              } else {
+                setSignatureDraft(appearance.noteSignature);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.blur();
+              } else if (event.key === "Escape") {
+                setSignatureDraft(appearance.noteSignature);
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="settings-row">
+        <span className="settings-row-label">启动默认视图</span>
+        <div className="settings-row-control">
+          <Select
+            className="settings-widget-tab-select"
+            value={appearance.noteDefaultTab}
+            options={[
+              { value: "todo", label: "待办（按清单分组）" },
+              { value: "today", label: "今日（按日期查看）" },
+              { value: "done", label: "已完成（最近 30 天）" },
+              { value: "important", label: "重要（高优先级）" },
+            ]}
+            disabled={busy}
+            ariaLabel="便签启动默认视图"
+            onChange={(value) => {
+              const nextTab = value as WidgetTabId;
+              setAppearance({ ...appearance, noteDefaultTab: nextTab });
+              void persistPatch(
+                { noteDefaultTab: nextTab },
+                { noteDefaultTab: appearance.noteDefaultTab },
+              );
+            }}
+          />
+        </div>
+      </div>
 
       <div className="settings-row">
         <span className="settings-row-label">恢复默认外观</span>

@@ -266,6 +266,13 @@ pub struct TaskQueryInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct WidgetTaskBatch {
+    pub tasks: Vec<Task>,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct TaskList {
     pub id: String,
     pub name: String,

@@ -5,6 +5,7 @@ import {
   embeddedFontStack,
 } from "../utils/embeddedFonts";
 import {
+  computeFrostGlassParams,
   glassRequestKey,
   isGlassNoteTheme,
   MIN_NOTE_GLASS_OPACITY,
@@ -24,6 +25,7 @@ describe("便签内嵌字体", () => {
     for (const noteFont of ["sans", "system"]) {
       expect(normalizeAppearance({ noteFont }).noteFont).toBe("gen-shin-gothic");
     }
+    expect(defaultNoteFont).toBe("gen-shin-gothic");
     expect(embeddedFontStack("gen-shin-gothic")).toBe(
       '"Torder Gen Shin Gothic", "Torder Gothic SC Supplement", var(--font-ui-fallback)',
     );
@@ -56,7 +58,9 @@ describe("noteTheme：glass / frost", () => {
 
   it("glass 仍保持原值，未知主题回退 sky", () => {
     expect(normalizeAppearance({ noteTheme: "glass" }).noteTheme).toBe("glass");
-    expect(normalizeAppearance({ noteTheme: "sakura" }).noteTheme).toBe("sky");
+    expect(normalizeAppearance({ noteTheme: "sakura" }).noteTheme).toBe("frost");
+    expect(normalizeAppearance(undefined).noteTheme).toBe("frost");
+    expect(normalizeAppearance({ noteTheme: "sky" }).noteTheme).toBe("sky");
   });
 
   it("isGlassNoteTheme 只认两种磨砂", () => {
@@ -79,11 +83,118 @@ describe("noteTheme：glass / frost", () => {
   });
 
   it("原生玻璃请求只在开关/浓度/明暗真实变化时重发", () => {
-    expect(glassRequestKey(false, 0.5, false)).toBe("off");
-    expect(glassRequestKey(false, 1, true)).toBe("off");
-    expect(glassRequestKey(true, 0.5, false)).toBe("on:0.5:false");
-    expect(glassRequestKey(true, 0.5, true)).not.toBe(
-      glassRequestKey(true, 0.5, false),
+    expect(glassRequestKey(false, "glass", 0.5)).toBe("off");
+    expect(glassRequestKey(false, "frost", 1)).toBe("off");
+    expect(glassRequestKey(true, "glass", 0.5)).toBe("glass:0.5000");
+    expect(glassRequestKey(true, "frost", 0.5)).not.toBe(
+      glassRequestKey(true, "glass", 0.5),
     );
+    expect(glassRequestKey(true, "frost", 0.6)).not.toBe(
+      glassRequestKey(true, "frost", 0.5),
+    );
+  });
+});
+
+describe("frost 冰蓝双层标定与对比度", () => {
+  function hexToRgb(hex: string): [number, number, number] {
+    const n = Number.parseInt(hex.replace("#", ""), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function over(
+    fg: [number, number, number],
+    bg: [number, number, number],
+    alpha: number,
+  ): [number, number, number] {
+    return fg.map((v, i) => v * alpha + bg[i] * (1 - alpha)) as [
+      number,
+      number,
+      number,
+    ];
+  }
+  function relLum(c: [number, number, number]): number {
+    const f = (v: number) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+  }
+  function contrast(
+    a: [number, number, number],
+    b: [number, number, number],
+  ): number {
+    const l1 = relLum(a);
+    const l2 = relLum(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  it("全滑杆区间壁纸透过率单调递减，且参数始终在合法开区间", () => {
+    let prevW = Number.POSITIVE_INFINITY;
+    for (let s = 0.15; s <= 1.0001; s += 0.05) {
+      const p = computeFrostGlassParams(s);
+      expect(p.wallpaperTransmission).toBeLessThan(prevW);
+      prevW = p.wallpaperTransmission;
+      expect(p.alphaNative).toBeGreaterThan(0);
+      expect(p.alphaNative).toBeLessThan(1);
+      expect(p.alphaCss).toBeGreaterThan(0);
+      expect(p.alphaCss).toBeLessThan(1);
+    }
+  });
+
+  it("边界输入（0 / NaN / 2 / Infinity）归一后仍输出有限合法参数", () => {
+    for (const bad of [0, -1, Number.NaN, 2, Number.POSITIVE_INFINITY]) {
+      const p = computeFrostGlassParams(bad);
+      expect(Number.isFinite(p.alphaNative)).toBe(true);
+      expect(Number.isFinite(p.alphaCss)).toBe(true);
+      expect(p.alphaNative).toBeGreaterThan(0);
+      expect(p.alphaCss).toBeGreaterThan(0);
+    }
+  });
+
+  it("默认 50% 档的原生 alpha 与 CSS alpha 符合标定曲线", () => {
+    const p = computeFrostGlassParams(0.5);
+    expect(p.alphaNative).toBeCloseTo(0.652, 3);
+    expect(p.alphaCss).toBeCloseTo(0.6486, 3);
+    expect(p.wallpaperTransmission).toBeCloseTo(0.122, 3);
+  });
+
+  it("在 6 种黑白蓝深浅壁纸下，正文/次级/高优红/强调蓝全滑杆区间对比度 ≥ 4.5", () => {
+    const walls = [
+      "#000000",
+      "#141A24",
+      "#202838",
+      "#1E78D8",
+      "#E8F2FA",
+      "#FFFFFF",
+    ];
+    const inks = ["#22374B", "#2B455A", "#861A1A", "#134570"];
+    const tint = hexToRgb("#A8DDFC");
+    const cssBg = hexToRgb("#C4EAFD");
+    for (let s = 0.15; s <= 1.0001; s += 0.05) {
+      const p = computeFrostGlassParams(s);
+      for (const wall of walls) {
+        const bg = over(cssBg, over(tint, hexToRgb(wall), p.alphaNative), p.alphaCss);
+        for (const ink of inks) {
+          expect(contrast(bg, hexToRgb(ink))).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+});
+
+describe("便签签名与启动默认视图守卫", () => {
+  it("noteSignature 去首尾空白、限 24 字、非法类型回空串", () => {
+    expect(normalizeAppearance({ noteSignature: "  龙哥的清单  " }).noteSignature).toBe("龙哥的清单");
+    expect(normalizeAppearance({ noteSignature: "a".repeat(30) }).noteSignature).toHaveLength(24);
+    expect(normalizeAppearance({ noteSignature: 123 }).noteSignature).toBe("");
+    expect(normalizeAppearance(undefined).noteSignature).toBe("");
+  });
+
+  it("noteDefaultTab 只接受四个便签 Tab，非法值回 todo", () => {
+    for (const tab of ["todo", "today", "done", "important"]) {
+      expect(normalizeAppearance({ noteDefaultTab: tab }).noteDefaultTab).toBe(tab);
+    }
+    for (const bad of ["archived", "cancelled", "", 1, null]) {
+      expect(normalizeAppearance({ noteDefaultTab: bad }).noteDefaultTab).toBe("todo");
+    }
   });
 });

@@ -62,22 +62,17 @@ pub fn hide_widget_window(app: AppHandle) -> Result<(), String> {
 }
 
 /// 便签磨砂玻璃（Acrylic）。enabled=true 在 widget 窗口后面开启 SWCA Acrylic
-/// 模糊；`light=true`（frost 浅色磨砂）用浅色 tint，否则用深色磨砂暗调。
-/// alpha 即透明度旋钮 0–1，深色折算 0–120、浅色额外抬高 20–150，两边各自
-/// 标定以保证 15% 下限仍有足够底色；false 清除材质恢复不透明纸面。走自实现
-/// SWCA（`crate::acrylic`）而非 window-vibrancy：后者在 Win11 22H2+ 走
-/// SYSTEMBACKDROP 路线忽略 tint color，导致旋钮失灵且背板不渲染
-/// （2026-09-09 真机实锤后替换）。仅 Windows 10 v1809+ 生效，其它平台与
-/// widget 窗口不存在时均为 no-op（前端按 isGlassNoteTheme 决定 enabled，
-/// frost 传 light=true）。
-/// 固定态不需要守卫：2026-09-29 起「固定」只改 owner（不再把窗口挂成
-/// Progman 子窗口），便签始终是顶层窗口，SWCA 照常可用。
-/// 原生移动期间由窗口消息切换到 BlurBehind，前端单独处理自动高度动画。
+/// 模糊；`light=true`（frost 冰蓝磨砂）用冰蓝 tint (168, 221, 252)，否则用深色
+/// 磨砂暗调 (18, 22, 28)。`native_alpha` 由前端 `computeFrostGlassParams` 等纯函数
+/// 预先按双层透过率曲线算好传入，这里只做 0..1 夹取与字节换算，避免前后端双公式漂移；
+/// false 清除材质恢复纸面。走自实现 SWCA（`crate::acrylic`）而非 window-vibrancy：
+/// 后者在 Win11 22H2+ 走 SYSTEMBACKDROP 路线忽略 tint color（2026-09-09 实锤）。
+/// 原生移动/缩放期间由窗口消息切到同色 tint 的轻量态，不变成实色纸面。
 #[tauri::command]
 pub fn set_widget_glass(
     app: AppHandle,
     enabled: bool,
-    alpha: f64,
+    native_alpha: f64,
     light: bool,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -87,17 +82,11 @@ pub fn set_widget_glass(
         };
         let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
         if enabled {
-            // SWCA Acrylic 的 tint_alpha 控制系统底板遮罩权重：全额 255 会糊成死黑实心板；
-            // 深色折算到 0–120（默认 0.5 对应 60 遮罩），保留充足通透感同时激发 DWM 磨砂模糊。
-            // 浅色从 20 起步、上限 150：浅色磨砂若过透，深色文字压在深色壁纸上会失去对比度。
-            let alpha = alpha.clamp(0.0, 1.0);
-            let tint_alpha = if light {
-                (20.0 + alpha * 130.0).round() as u8
-            } else {
-                (alpha * 120.0).round() as u8
-            };
+            let n = native_alpha.clamp(0.0, 1.0);
+            // SWCA 不接受 alpha=0（系统抬为 1），统一保底 1。
+            let tint_alpha = ((n * 255.0).round() as u8).max(1);
             let tint = if light {
-                (244, 248, 252, tint_alpha)
+                (168, 221, 252, tint_alpha)
             } else {
                 (18, 22, 28, tint_alpha)
             };
@@ -108,7 +97,7 @@ pub fn set_widget_glass(
     }
 
     #[cfg(not(target_os = "windows"))]
-    let _ = (app, enabled, alpha, light);
+    let _ = (app, enabled, native_alpha, light);
 
     Ok(())
 }

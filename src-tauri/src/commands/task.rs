@@ -3,7 +3,9 @@ use tauri::State;
 use crate::db::recurring_repository::RecurringRuleRepository;
 use crate::db::task_repository::TaskRepository;
 use crate::db::Database;
-use crate::models::{BulkTaskResult, CreateTaskInput, Task, TaskQueryInput, UpdateTaskInput};
+use crate::models::{
+    BulkTaskResult, CreateTaskInput, Task, TaskQueryInput, UpdateTaskInput, WidgetTaskBatch,
+};
 
 #[tauri::command]
 pub fn create_task(database: State<'_, Database>, input: CreateTaskInput) -> Result<Task, String> {
@@ -38,6 +40,19 @@ pub fn query_tasks_for_date(
 ) -> Result<Vec<Task>, String> {
     TaskRepository::new(&database)
         .query_for_widget(&date_key, include_completed.unwrap_or(true))
+        .map_err(|error| error.to_string())
+}
+
+/// 桌面便签四段（todo/today/done/important）查询：双模式与 queryWidgetTasks 对应。
+#[tauri::command]
+pub fn query_widget_tasks(
+    database: State<'_, Database>,
+    tab: String,
+    date_key: String,
+    limit: Option<i64>,
+) -> Result<WidgetTaskBatch, String> {
+    TaskRepository::new(&database)
+        .query_for_widget_tab(&tab, &date_key, limit)
         .map_err(|error| error.to_string())
 }
 

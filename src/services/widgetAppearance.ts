@@ -7,6 +7,18 @@ import {
   type EmbeddedFontId,
 } from "../utils/embeddedFonts";
 
+/** 便签四个分段 Tab 的合法取值（就地声明，避免底层 appearance 模块反向依赖 widgetView 产生 ESM 环）。 */
+export type WidgetTabPreference = "todo" | "today" | "done" | "important";
+
+function isWidgetTabPreference(value: unknown): value is WidgetTabPreference {
+  return (
+    value === "todo" ||
+    value === "today" ||
+    value === "done" ||
+    value === "important"
+  );
+}
+
 /**
  * 便签外观（个性化）领域：类型、归一化守卫、DOM 应用、启动缓存与跨窗口广播。
  *
@@ -44,7 +56,7 @@ export const noteThemeOptions: ReadonlyArray<{
 }> = [
   { id: "sky", name: "海蓝" },
   { id: "glass", name: "深色磨砂" },
-  { id: "frost", name: "浅色磨砂" },
+  { id: "frost", name: "冰蓝磨砂" },
 ];
 
 /** 磨砂透明度区间（UI 用百分数 15–100 展示）。
@@ -81,6 +93,10 @@ export interface WidgetAppearance {
   noteHideDone: boolean;
   /** 双击条目就地编辑标题（行为字段：交互开关，防误触可在设置关闭） */
   noteDblEdit: boolean;
+  /** 签名/顶部居中标题自定义文案（空串 = 默认「今序」/日期标题），最多 24 字 */
+  noteSignature: string;
+  /** 启动时打开的默认分段 Tab（设备私有、不同步、仅启动读取一次） */
+  noteDefaultTab: WidgetTabPreference;
 }
 
 /** 默认外观（= 经典黄）。经 normalizeAppearance 生成，与守卫共用同一份默认值来源。 */
@@ -122,7 +138,8 @@ export function normalizeAppearance(parsed: unknown): WidgetAppearance {
     typeof parsed === "object" && parsed !== null ? parsed : {}
   ) as Partial<WidgetAppearance>;
   return {
-    noteTheme: isNoteThemeId(raw.noteTheme) ? raw.noteTheme : "sky",
+    // 默认回退冰蓝磨砂（frost）；已显式存档 noteTheme 的用户（含 "sky"）原值保留。
+    noteTheme: isNoteThemeId(raw.noteTheme) ? raw.noteTheme : "frost",
     noteOpacity: 1,
     noteGlassOpacity: clampNumber(
       raw.noteGlassOpacity,
@@ -139,6 +156,13 @@ export function normalizeAppearance(parsed: unknown): WidgetAppearance {
     noteHideDone:
       typeof raw.noteHideDone === "boolean" ? raw.noteHideDone : false,
     noteDblEdit: typeof raw.noteDblEdit === "boolean" ? raw.noteDblEdit : true,
+    noteSignature:
+      typeof raw.noteSignature === "string"
+        ? Array.from(raw.noteSignature.trim()).slice(0, 24).join("")
+        : "",
+    noteDefaultTab: isWidgetTabPreference(raw.noteDefaultTab)
+      ? raw.noteDefaultTab
+      : "todo",
   };
 }
 
@@ -169,57 +193,116 @@ function parseNoteFont(value: unknown): EmbeddedFontId {
  * Acrylic 照常可用——此前那套「挂成 Progman 子窗口」的实现会让玻璃黑死，
  * 现已移除，`locked` 参数随之删除。
  */
-let latestAppearance: WidgetAppearance | null = null;
-let glassSuspended = false;
 let lastGlassRequest: string | null = null;
 
-/** 原生玻璃请求的去重键：关闭态不关心 alpha/light，开启态三者任一变化都要重发。 */
-export function glassRequestKey(
-  enabled: boolean,
-  alpha: number,
-  light: boolean,
-): string {
-  return enabled ? `on:${alpha}:${light}` : "off";
+export interface FrostGlassParams {
+  /** 原生 Acrylic tint alpha（0..1），传给 set_widget_glass 的 nativeAlpha */
+  alphaNative: number;
+  /** CSS 薄膜 --note-glass-css-alpha（0..1） */
+  alphaCss: number;
+  /** 对壁纸的有效透过率 w = (1-alphaNative)(1-alphaCss) */
+  wallpaperTransmission: number;
 }
 
 /**
- * 原生 Acrylic 只在真实变化时调用。
- *
- * 便签自己的几何落盘（拖动/缩放后 300ms 防抖）也会广播完整外观；如果每次
- * 广播都重设 SWCA，窗口在拖动期间会额外反复重建模糊层，和逐帧拖拽叠加后
- * 就是用户看到的掉帧。这里按 enabled/alpha/light 去重，保证一次稳定外观
- * 只对应一次原生调用。
+ * frost 冰蓝双层标定纯函数（与方案 02 §4.3 一致）：
+ * s ∈ [0.15, 1] → t ∈ [0, 1]，w = 0.18 - 0.14t，alphaNative = 0.52 + 0.32t，
+ * alphaCss = 1 - w/(1 - alphaNative)（约 0.625 → 0.750）。
+ * 冰蓝 tint #A8DDFC (168,221,252) + 薄膜 #C4EAFD (196,234,253) 合成浅天青蓝（50% 档约 #A9D9F8），
+ * 比纯白 frost 更接近参考图的天青色调，且在纯黑壁纸下各级文字对比度仍 ≥ 4.8。
+ * 原生层只接收最终 nativeAlpha 换算字节并套 tint RGB，不在 Rust 重复曲线公式。
  */
-function applyNativeGlass(appearance: WidgetAppearance): void {
+export function computeFrostGlassParams(
+  noteGlassOpacity: number,
+): FrostGlassParams {
+  const s = clampNumber(
+    noteGlassOpacity,
+    MIN_NOTE_GLASS_OPACITY,
+    1,
+    DEFAULT_NOTE_GLASS_OPACITY,
+  );
+  const t = (s - MIN_NOTE_GLASS_OPACITY) / (1 - MIN_NOTE_GLASS_OPACITY);
+  const wallpaperTransmission = 0.18 - 0.14 * t;
+  const alphaNative = 0.52 + 0.32 * t;
+  const alphaCss = 1 - wallpaperTransmission / (1 - alphaNative);
+  return { alphaNative, alphaCss, wallpaperTransmission };
+}
+
+interface GlassPlan {
+  enabled: boolean;
+  nativeAlpha: number;
+  cssAlpha: number;
+  light: boolean;
+}
+
+function resolveGlassPlan(appearance: WidgetAppearance): GlassPlan {
+  if (appearance.noteTheme === "frost") {
+    const { alphaNative, alphaCss } = computeFrostGlassParams(
+      appearance.noteGlassOpacity,
+    );
+    return {
+      enabled: true,
+      nativeAlpha: alphaNative,
+      cssAlpha: alphaCss,
+      light: true,
+    };
+  }
+  if (appearance.noteTheme === "glass") {
+    const s = clampNumber(
+      appearance.noteGlassOpacity,
+      MIN_NOTE_GLASS_OPACITY,
+      1,
+      DEFAULT_NOTE_GLASS_OPACITY,
+    );
+    return {
+      enabled: true,
+      nativeAlpha: s * 0.45,
+      cssAlpha: 0.24,
+      light: false,
+    };
+  }
+  return { enabled: false, nativeAlpha: 0, cssAlpha: 1, light: false };
+}
+
+/** 原生玻璃请求的去重键：关闭态恒为 "off"，开启态按主题与 nativeAlpha 去重。 */
+export function glassRequestKey(
+  enabled: boolean,
+  theme: NoteThemeId,
+  nativeAlpha: number,
+): string {
+  return enabled ? `${theme}:${nativeAlpha.toFixed(4)}` : "off";
+}
+
+/**
+ * 原生 Acrylic 与 CSS 薄膜 alpha 应用。原生调用按 glassRequestKey 去重，
+ * 便签几何落盘触发的广播重放不会反复重建模糊层。
+ */
+function applyGlassPlan(appearance: WidgetAppearance): void {
+  const plan = resolveGlassPlan(appearance);
+  document.documentElement.style.setProperty(
+    "--note-glass-css-alpha",
+    String(plan.cssAlpha),
+  );
   if (!isTauri()) return;
-  const enabled = !glassSuspended && isGlassNoteTheme(appearance.noteTheme);
-  const light = appearance.noteTheme === "frost";
-  const alpha = appearance.noteGlassOpacity;
-  const key = glassRequestKey(enabled, alpha, light);
+  const key = glassRequestKey(
+    plan.enabled,
+    appearance.noteTheme,
+    plan.nativeAlpha,
+  );
   if (key === lastGlassRequest) return;
   lastGlassRequest = key;
-  void invoke("set_widget_glass", { enabled, alpha, light }).catch(() => {
-    // 调用失败（窗口未就绪等）时清掉键，下次外观广播允许重试。
+  void invoke("set_widget_glass", {
+    enabled: plan.enabled,
+    nativeAlpha: plan.nativeAlpha,
+    light: plan.light,
+  }).catch(() => {
     if (lastGlassRequest === key) lastGlassRequest = null;
   });
 }
 
-/**
- * 自动高度动画期间暂停原生 Acrylic。
- *
- * Win10 v1903+/Win11 的 SWCA Acrylic 在窗口移动/改变大小时会逐帧重算
- * 模糊，这是已知的未公开 API 性能缺陷；此时改用 `note-glass-suspended`
- * 的实色纸面，动画结束再恢复玻璃。
- */
-export function setWidgetGlassSuppressed(suppressed: boolean): void {
-  if (glassSuspended === suppressed) return;
-  glassSuspended = suppressed;
-  document.documentElement.classList.toggle("note-glass-suspended", suppressed);
-  if (latestAppearance) applyNativeGlass(latestAppearance);
-}
+export const WIDGET_GLASS_PREVIEW_EVENT = "widget-glass-preview";
 
 export function applyWidgetAppearance(appearance: WidgetAppearance): void {
-  latestAppearance = appearance;
   const root = document.documentElement;
   const glass = isGlassNoteTheme(appearance.noteTheme);
   root.dataset.noteTheme = appearance.noteTheme;
@@ -239,8 +322,54 @@ export function applyWidgetAppearance(appearance: WidgetAppearance): void {
   root.classList.toggle("note-no-rules", !appearance.noteRules);
   root.classList.toggle("note-no-pin", !appearance.notePin);
   root.classList.toggle("note-no-dots", !appearance.noteDots);
-  root.classList.toggle("note-glass-suspended", glassSuspended && glass);
-  applyNativeGlass(appearance);
+  applyGlassPlan(appearance);
+}
+
+/**
+ * 磨砂滑杆拖动中的实时预览：只应用当前窗口 CSS 变量与原生玻璃（不写启动缓存），
+ * 同时广播给其他窗口；权威落库仍由防抖 patchWidgetSettings 完成。
+ */
+export function previewWidgetGlass(appearance: WidgetAppearance): void {
+  applyGlassPlan(appearance);
+  if (isTauri()) {
+    void emit(WIDGET_GLASS_PREVIEW_EVENT, appearance).catch(() => undefined);
+    return;
+  }
+  if (typeof BroadcastChannel === "undefined") return;
+  const channel = new BroadcastChannel(WIDGET_GLASS_PREVIEW_EVENT);
+  channel.postMessage(appearance);
+  channel.close();
+}
+
+/** 订阅滑杆实时预览（仅更新 CSS 变量与原生玻璃参数，不写缓存、不落库）。 */
+export function listenWidgetGlassPreview(
+  handler: (appearance: WidgetAppearance) => void,
+): () => void {
+  const onPreview = (raw: unknown) => {
+    const normalized = normalizeAppearance(raw);
+    handler(normalized);
+    applyGlassPlan(normalized);
+  };
+  if (isTauri()) {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen<WidgetAppearance>(WIDGET_GLASS_PREVIEW_EVENT, (event) => {
+      onPreview(event.payload);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }
+  if (typeof BroadcastChannel === "undefined") return () => undefined;
+  const channel = new BroadcastChannel(WIDGET_GLASS_PREVIEW_EVENT);
+  channel.onmessage = (event) => onPreview(event.data);
+  return () => channel.close();
 }
 
 const APPEARANCE_CACHE_KEY = "torder.widget-appearance";

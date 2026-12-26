@@ -1,0 +1,107 @@
+{
+  "_comment": "便签四段查询（todo/today/done/important）共享语义向量。由 taskService 浏览器 mock 测试与 Rust task_repository 测试共同消费，两端须同日运行。占位约定同 task-query-vectors.json：scheduledDate 支持 $today/$yesterday/$tomorrow/$dayBeforeYesterday；dueAt 支持 $todayNoon/$yesterdayNoon/$tomorrowNoon；completedAtOffsetDays / updatedAtOffsetDays / createdAtOffsetMinutes 为相对运行时刻的偏移。",
+  "cases": [
+    {
+      "name": "todo 含跨日期与无日期，排除 done/archived/deletedAt",
+      "tab": "todo",
+      "tasks": [
+        { "id": "t-today", "title": "今日待办", "scheduledDate": "$today", "priority": 1 },
+        { "id": "t-tomorrow", "title": "明日待办", "scheduledDate": "$tomorrow", "priority": 0 },
+        { "id": "t-nodate", "title": "无日期常驻", "priority": 1 },
+        { "id": "t-yesterday", "title": "昨日遗留", "scheduledDate": "$yesterday", "priority": 1 },
+        { "id": "t-high-nodate", "title": "高优无日期", "priority": 2 },
+        { "id": "t-done", "title": "已完成", "status": "done", "completedAtOffsetDays": -1 },
+        { "id": "t-archived", "title": "已归档", "status": "archived", "scheduledDate": "$today" },
+        { "id": "t-deleted", "title": "已进回收站", "deletedAt": "$yesterdayNoon", "scheduledDate": "$today" }
+      ],
+      "expectIds": ["t-high-nodate", "t-yesterday", "t-today", "t-nodate", "t-tomorrow"],
+      "expectHasMore": false
+    },
+    {
+      "name": "today 命中计划日/截止日/跨天区间，只含 todo 不含 done",
+      "tab": "today",
+      "tasks": [
+        { "id": "td-sched", "title": "今日计划", "scheduledDate": "$today", "priority": 1 },
+        { "id": "td-due", "title": "今日截止", "dueAt": "$todayNoon", "priority": 2 },
+        {
+          "id": "td-span",
+          "title": "跨天区间覆盖今天",
+          "scheduledDate": "$yesterday",
+          "dueAt": "$tomorrowNoon",
+          "priority": 0
+        },
+        { "id": "td-tomorrow", "title": "明日任务", "scheduledDate": "$tomorrow" },
+        { "id": "td-nodate", "title": "无日期不出现", "priority": 2 },
+        { "id": "td-done-today", "title": "今天已完成", "status": "done", "scheduledDate": "$today", "completedAtOffsetDays": 0 },
+        { "id": "td-archived", "title": "今日已归档", "status": "archived", "scheduledDate": "$today" }
+      ],
+      "expectIds": ["td-due", "td-sched", "td-span"],
+      "expectHasMore": false
+    },
+    {
+      "name": "today 跨天终点已过则不命中",
+      "tab": "today",
+      "tasks": [
+        {
+          "id": "td-expired-span",
+          "title": "区间已结束未完成",
+          "scheduledDate": "$dayBeforeYesterday",
+          "dueAt": "$yesterdayNoon"
+        },
+        { "id": "td-current", "title": "今日正常项", "scheduledDate": "$today", "priority": 0 }
+      ],
+      "expectIds": ["td-current"],
+      "expectHasMore": false
+    },
+    {
+      "name": "done 近 30 天完成倒序，排除 40 天前与未完成/归档",
+      "tab": "done",
+      "tasks": [
+        { "id": "d-old40", "title": "40天前完成", "status": "done", "completedAtOffsetDays": -40 },
+        { "id": "d-5ago", "title": "5天前完成", "status": "done", "completedAtOffsetDays": -5 },
+        { "id": "d-2ago", "title": "2天前完成", "status": "done", "completedAtOffsetDays": -2 },
+        { "id": "d-fallback", "title": "completedAt缺失用updatedAt兜底", "status": "done", "completedAt": null, "updatedAtOffsetDays": -1 },
+        { "id": "d-todo", "title": "未完成", "status": "todo" },
+        { "id": "d-arch", "title": "归档的已完成", "status": "archived", "completedAtOffsetDays": -1 }
+      ],
+      "expectIds": ["d-fallback", "d-2ago", "d-5ago"],
+      "expectHasMore": false
+    },
+    {
+      "name": "important 只含 priority=2 的 todo（含无日期）",
+      "tab": "important",
+      "tasks": [
+        { "id": "i-nodate", "title": "高优无日期", "priority": 2 },
+        { "id": "i-today", "title": "高优今日", "priority": 2, "scheduledDate": "$today" },
+        { "id": "i-low", "title": "中优先级", "priority": 1, "scheduledDate": "$today" },
+        { "id": "i-done", "title": "已完成高优", "priority": 2, "status": "done", "completedAtOffsetDays": 0 },
+        { "id": "i-arch", "title": "归档高优", "priority": 2, "status": "archived" }
+      ],
+      "expectIds": ["i-today", "i-nodate"],
+      "expectHasMore": false
+    },
+    {
+      "name": "limit 截断：超过上限时 hasMore=true 且只返回前 limit 条",
+      "tab": "important",
+      "limit": 2,
+      "tasks": [
+        { "id": "l-1", "title": "高优A", "priority": 2, "scheduledDate": "$today" },
+        { "id": "l-2", "title": "高优B", "priority": 2, "scheduledDate": "$tomorrow" },
+        { "id": "l-3", "title": "高优C", "priority": 2 }
+      ],
+      "expectIds": ["l-1", "l-2"],
+      "expectHasMore": true
+    },
+    {
+      "name": "limit 恰好等于结果数时 hasMore=false",
+      "tab": "important",
+      "limit": 2,
+      "tasks": [
+        { "id": "e-1", "title": "高优1", "priority": 2, "scheduledDate": "$today" },
+        { "id": "e-2", "title": "高优2", "priority": 2, "scheduledDate": "$today" }
+      ],
+      "expectIds": ["e-1", "e-2"],
+      "expectHasMore": false
+    }
+  ]
+}

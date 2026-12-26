@@ -35,6 +35,9 @@ if (isMiniEntry) {
   document.documentElement.classList.add("mini-entry");
   followMainWindowAppearance();
 }
+if (isWidgetEntry) {
+  document.documentElement.classList.add("widget-entry");
+}
 
 // 首帧前同步应用外观缓存：权威设置要等 IPC 异步返回，期间会闪一帧默认纸色；
 // 缓存由 patchWidgetSettings 写通（两窗口共享 localStorage），只作启动提示不作数据源。

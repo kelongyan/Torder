@@ -2,7 +2,7 @@
  * 桌面小窗尺寸常量。
  * 与 `src-tauri/src/widget.rs` 的 WIDGET_* 保持一致，改这里后同步改 Rust 端。
  *
- * 竖版便签：宽 240–480（默认 280）、高 320–560（默认 360）。
+ * 竖版便签：宽 240–560（默认 360）、高 320–560（默认 480）。
  * 尺寸有两种模式（`WidgetSizeMode`，**不单独持久化**，从 `widget` 设置键里
  * 有没有 `h` 派生出来）：
  * - "auto"：从未手动拉伸过。高度由前端实测内容自然高度决定（见 `WidgetApp` 的
@@ -25,12 +25,12 @@
 /** 尺寸模式：auto = 高度跟随内容；manual = 用户拖过热区，尺寸由 w/h 决定 */
 export type WidgetSizeMode = "auto" | "manual";
 
-export const WIDGET_DEFAULT_WIDTH = 280;
 export const WIDGET_MIN_WIDTH = 240;
-export const WIDGET_MAX_WIDTH = 480;
+export const WIDGET_MAX_WIDTH = 560;
 export const WIDGET_MIN_HEIGHT = 320;
 export const WIDGET_MAX_HEIGHT = 560;
-export const WIDGET_DEFAULT_HEIGHT = 360;
+export const WIDGET_DEFAULT_WIDTH = 360;
+export const WIDGET_DEFAULT_HEIGHT = 480;
 
 /** 内容自然高度 → 窗口高度（竖版下限 + 上限封顶）。 */
 export function clampWidgetHeight(naturalHeight: number): number {
@@ -43,3 +43,6 @@ export function clampWidgetHeight(naturalHeight: number): number {
 export function clampWidgetWidth(width: number): number {
   return Math.min(Math.max(width, WIDGET_MIN_WIDTH), WIDGET_MAX_WIDTH);
 }
+
+/** auto 高度是否使用 rAF 逐帧插值；false = 一次性 setSize（只触发一次 Acrylic 重算）。 */
+export const ENABLE_AUTO_HEIGHT_RAF = false;

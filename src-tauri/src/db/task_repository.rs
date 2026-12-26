@@ -1,19 +1,29 @@
 #![allow(clippy::items_after_test_module)]
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::types::{Type, Value};
 use rusqlite::{params, params_from_iter, Row};
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::error::{RepositoryError, RepositoryResult};
-use crate::models::{BulkTaskResult, CreateTaskInput, Task, TaskQueryInput, TaskSubtask, UpdateTaskInput};
+use crate::models::{
+    BulkTaskResult, CreateTaskInput, Task, TaskQueryInput, TaskSubtask, UpdateTaskInput, WidgetTaskBatch,
+};
 
 use super::{sync_repository, Database};
 
 pub struct TaskRepository<'database> {
     database: &'database Database,
 }
+
+const WIDGET_TAB_ORDER_BY: &str = "\
+    t.priority DESC, \
+    CASE WHEN COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) IS NULL THEN 1 ELSE 0 END ASC, \
+    COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) ASC, \
+    CASE WHEN t.due_at IS NULL THEN 1 ELSE 0 END ASC, \
+    julianday(t.due_at) ASC, \
+    t.created_at DESC";
 
 impl<'database> TaskRepository<'database> {
     pub fn new(database: &'database Database) -> Self {
@@ -296,6 +306,99 @@ impl<'database> TaskRepository<'database> {
             .query_map(params![date_key, date_key, date_key], map_task)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(tasks)
+    }
+
+    /// 桌面便签四段查询（与前端 `queryWidgetTasks` / `widgetView` 同口径，共享向量锁定）：
+    /// - todo：全部未完成（含无日期、未来、逾期），排除归档与回收站；
+    /// - today：计划日/截止日命中 `date_key` 或跨天未完成区间覆盖 `date_key` 的 `todo`；
+    /// - done：近 30 天内完成（`completed_at` 空则回落 `updated_at`）的 `done`，按完成时刻倒序；
+    /// - important：`priority = 2` 的 `todo`。
+    /// `limit` 默认 200、夹在 1..=500；多取一行判断 `has_more` 后截断返回。
+    pub fn query_for_widget_tab(
+        &self,
+        tab: &str,
+        date_key: &str,
+        limit: Option<i64>,
+    ) -> RepositoryResult<WidgetTaskBatch> {
+        let now_iso = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        self.query_for_widget_tab_at(tab, date_key, limit, &now_iso)
+    }
+
+    pub fn query_for_widget_tab_at(
+        &self,
+        tab: &str,
+        date_key: &str,
+        limit: Option<i64>,
+        now_rfc3339: &str,
+    ) -> RepositoryResult<WidgetTaskBatch> {
+        let date_key = date_key.trim();
+        if date_key.is_empty() {
+            return Err(RepositoryError::Validation("date_key cannot be empty"));
+        }
+        let limit = limit.unwrap_or(200).clamp(1, 500);
+        let mut clauses = vec![
+            "t.deleted_at IS NULL".to_owned(),
+            "t.purged_at IS NULL".to_owned(),
+        ];
+        let mut bind_values = Vec::<Value>::new();
+        let order_by = match tab {
+            "todo" => {
+                clauses.push("t.status = 'todo'".to_owned());
+                WIDGET_TAB_ORDER_BY
+            }
+            "today" => {
+                clauses.push(
+                    "t.status = 'todo' AND (
+                        COALESCE(t.scheduled_date, date(t.due_at, 'localtime')) = ?
+                        OR (
+                            t.scheduled_date IS NOT NULL
+                            AND t.due_at IS NOT NULL
+                            AND t.scheduled_date <= ?
+                            AND date(t.due_at, 'localtime') >= ?
+                        )
+                    )"
+                    .to_owned(),
+                );
+                for _ in 0..3 {
+                    bind_values.push(Value::Text(date_key.to_owned()));
+                }
+                WIDGET_TAB_ORDER_BY
+            }
+            "done" => {
+                let now_dt = DateTime::parse_from_rfc3339(now_rfc3339)?.with_timezone(&Utc);
+                let cutoff = (now_dt - chrono::Duration::days(30))
+                    .to_rfc3339_opts(SecondsFormat::Secs, true);
+                clauses.push("t.status = 'done'".to_owned());
+                clauses.push(
+                    "julianday(COALESCE(t.completed_at, t.updated_at)) >= julianday(?)".to_owned(),
+                );
+                bind_values.push(Value::Text(cutoff));
+                "julianday(COALESCE(t.completed_at, t.updated_at)) DESC, t.created_at DESC"
+            }
+            "important" => {
+                clauses.push("t.status = 'todo' AND t.priority = 2".to_owned());
+                WIDGET_TAB_ORDER_BY
+            }
+            _ => return Err(RepositoryError::Validation("invalid widget tab")),
+        };
+
+        let sql = format!(
+            "{} WHERE {} ORDER BY {} LIMIT ?",
+            select_tasks_aliased(),
+            clauses.join(" AND "),
+            order_by,
+        );
+        bind_values.push(Value::Integer(limit + 1));
+        let connection = self.database.connect()?;
+        let mut statement = connection.prepare(&sql)?;
+        let mut tasks = statement
+            .query_map(params_from_iter(bind_values.iter()), map_task)?
+            .collect::<Result<Vec<_>, _>>()?;
+        let has_more = tasks.len() as i64 > limit;
+        if has_more {
+            tasks.truncate(limit as usize);
+        }
+        Ok(WidgetTaskBatch { tasks, has_more })
     }
 
     pub fn update(&self, input: UpdateTaskInput) -> RepositoryResult<Task> {

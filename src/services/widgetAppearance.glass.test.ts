@@ -7,15 +7,20 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
-  emit: vi.fn(),
-  listen: vi.fn(),
+  emit: vi.fn().mockResolvedValue(undefined),
+  listen: vi.fn().mockResolvedValue(() => undefined),
 }));
 
 function fakeRoot() {
   const classes = new Set<string>();
+  const vars = new Map<string, string>();
   return {
     dataset: {} as Record<string, string>,
-    style: { setProperty: vi.fn() },
+    style: {
+      setProperty: (name: string, value: string) => {
+        vars.set(name, value);
+      },
+    },
     classList: {
       toggle: (name: string, force?: boolean) => {
         const enabled = force ?? !classes.has(name);
@@ -26,10 +31,11 @@ function fakeRoot() {
     },
     removeAttribute: vi.fn(),
     hasAttribute: vi.fn(),
+    vars,
   };
 }
 
-describe("便签原生玻璃调用去重", () => {
+describe("便签原生冰蓝玻璃调用去重与材质保持", () => {
   let root: ReturnType<typeof fakeRoot>;
 
   beforeEach(() => {
@@ -43,48 +49,44 @@ describe("便签原生玻璃调用去重", () => {
     vi.unstubAllGlobals();
   });
 
-  it("外观不变不重发，交互期只关闭一次，结束后只恢复一次", async () => {
-    const {
-      applyWidgetAppearance,
-      setWidgetGlassSuppressed,
-      normalizeAppearance,
-    } = await import("./widgetAppearance");
+  it("frost 按冰蓝 tint 开启 Acrylic，几何广播重放不重设，绝不自动切实色", async () => {
+    const { applyWidgetAppearance, normalizeAppearance } = await import(
+      "./widgetAppearance"
+    );
     const appearance = normalizeAppearance({
-      noteTheme: "glass",
+      noteTheme: "frost",
       noteGlassOpacity: 0.5,
     });
 
     applyWidgetAppearance(appearance);
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenLastCalledWith("set_widget_glass", {
-      enabled: true,
-      alpha: 0.5,
-      light: false,
-    });
+    const firstArgs = vi.mocked(invoke).mock.calls[0][1] as {
+      enabled: boolean;
+      nativeAlpha: number;
+      light: boolean;
+    };
+    expect(firstArgs.enabled).toBe(true);
+    expect(firstArgs.light).toBe(true);
+    expect(firstArgs.nativeAlpha).toBeCloseTo(0.652, 3);
+    expect(Number(root.vars.get("--note-glass-css-alpha"))).toBeCloseTo(0.6486, 3);
+    expect(root.classList.contains("note-glass-suspended")).toBe(false);
 
     // 几何落盘等广播重放同一外观：不应再次重建 Acrylic 模糊层。
     applyWidgetAppearance(appearance);
     expect(invoke).toHaveBeenCalledTimes(1);
 
-    setWidgetGlassSuppressed(true);
-    expect(root.classList.contains("note-glass-suspended")).toBe(true);
+    // 浓度变化只重设 tint，不关闭玻璃、不切纸面类。
+    applyWidgetAppearance(
+      normalizeAppearance({ noteTheme: "frost", noteGlassOpacity: 0.8 }),
+    );
     expect(invoke).toHaveBeenCalledTimes(2);
+    expect(root.classList.contains("note-glass-suspended")).toBe(false);
+
+    // 切回纸面 sky 才关闭 Acrylic。
+    applyWidgetAppearance(normalizeAppearance({ noteTheme: "sky" }));
     expect(invoke).toHaveBeenLastCalledWith("set_widget_glass", {
       enabled: false,
-      alpha: 0.5,
-      light: false,
-    });
-
-    // 交互期间的外观广播同样不能把玻璃提前打开。
-    applyWidgetAppearance(appearance);
-    expect(invoke).toHaveBeenCalledTimes(2);
-
-    setWidgetGlassSuppressed(false);
-    expect(root.classList.contains("note-glass-suspended")).toBe(false);
-    expect(invoke).toHaveBeenCalledTimes(3);
-    expect(invoke).toHaveBeenLastCalledWith("set_widget_glass", {
-      enabled: true,
-      alpha: 0.5,
+      nativeAlpha: 0,
       light: false,
     });
   });

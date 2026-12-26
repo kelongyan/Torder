@@ -255,6 +255,7 @@ pub fn run() {
             commands::task::get_task,
             commands::task::query_tasks,
             commands::task::query_tasks_for_date,
+            commands::task::query_widget_tasks,
             commands::task::update_task,
             commands::task::snooze_task_reminder,
             commands::task::delete_task,
