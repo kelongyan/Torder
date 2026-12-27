@@ -949,7 +949,12 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
   gap: 5px;
   width: 100%;
   min-height: 34px;
-  margin: 0;
+  /* margin-left:auto 常驻（收起/展开两态同声明，值不跳变）：右缘始终贴住
+     加号位置。收起态 width:34px 时 auto 边距吃掉剩余空间把胶囊推到右侧，
+     展开态 width:100% 时 auto 归零——过渡只发生在可插值的 width 上，auto
+     边距每帧连续重算，于是展开即「从加号处从右至左生长」。若只在收起态设
+     auto，展开时 auto→0 离散跳变会先左对齐再向右长，方向恰好反了。 */
+  margin: 0 0 0 auto;
   padding: 4px 4px 4px 11px;
   border-radius: 999px;
   overflow: hidden;
@@ -964,11 +969,10 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
     box-shadow 0.15s ease;
 }
 
-/* 收起态：整条胶囊收缩为右侧一个小圆钮（只剩加号），
-   展开时左缘从右至左生长回满宽。 */
+/* 收起态：整条胶囊收缩为右侧一个小圆钮（只剩加号）。右缘由基规则的
+   margin-left:auto 锚定，展开时左缘从右至左生长回满宽。 */
 .widget-composer-bar.is-collapsed {
   width: 34px;
-  margin-left: auto;
   padding: 4px;
   gap: 0;
 }
