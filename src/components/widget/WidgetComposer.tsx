@@ -49,6 +49,8 @@ export function WidgetComposer({
   const [busy, setBusy] = useState(false);
   // 速记条收起/展开：默认收起只显示加号，点击加号展开输入区（从右至左动画）。
   const [expanded, setExpanded] = useState(false);
+  // 右下角热区悬浮：仅悬浮此处才唤起隐身的加号胶囊（悬浮便签其他部位不触发）。
+  const [hotspotHover, setHotspotHover] = useState(false);
   const [selectedListId, setSelectedListId] = useState<string>(() => {
     return readWidgetLocalPref(WIDGET_QUICK_ADD_LIST_STORAGE_KEY) ?? "";
   });
@@ -162,7 +164,18 @@ export function WidgetComposer({
   }
 
   return (
-    <div className="widget-composer" data-tauri-drag-region="false">
+    <div
+      className={`widget-composer${hotspotHover && !expanded ? " is-hot" : ""}`.trim()}
+      data-tauri-drag-region="false"
+    >
+      {!expanded && (
+        <div
+          className="widget-composer-hotspot"
+          aria-hidden="true"
+          onMouseEnter={() => setHotspotHover(true)}
+          onMouseLeave={() => setHotspotHover(false)}
+        />
+      )}
       {hint && (
         <div
           className={`widget-composer-hint ${hint.isError ? "is-error" : ""}`.trim()}
@@ -189,6 +202,8 @@ export function WidgetComposer({
       <form
         ref={barRef}
         className={`widget-composer-bar${expanded ? "" : " is-collapsed"}`}
+        onMouseEnter={() => setHotspotHover(true)}
+        onMouseLeave={() => setHotspotHover(false)}
         onSubmit={(event) => {
           event.preventDefault();
           if (!expanded) {

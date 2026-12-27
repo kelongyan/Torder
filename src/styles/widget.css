@@ -930,6 +930,19 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
   user-select: none;
 }
 
+/* 右下角热区：只在悬浮这块区域时唤起收起态加号（悬浮便签其他部位不触发）。
+   平铺在 composer 右下、本体完全透明；展开态禁用（JS 控制 display）。 */
+.widget-composer-hotspot {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  width: 64px;
+  height: 40px;
+  border-radius: 10px;
+  background: transparent;
+  pointer-events: auto;
+}
+
 .widget-composer-bar {
   display: flex;
   align-items: center;
@@ -960,34 +973,45 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
   gap: 0;
 }
 
-/* 收起态默认整颗隐身（含胶囊玻璃底，只留纯净纸面），悬浮便签任意处
-   或键盘聚焦时与加号一起浮现：60ms 延迟 + 回弹缩放（防扫过闪烁），
-   移出立即淡出。 */
+/* 收起态默认整颗隐身：胶囊玻璃底、描边（含 glass 主题专属描边——其
+   (0,3,1) 特异性高于本规则，必须用 :not(.is-collapsed) 排除收起态，
+   否则右下角永远残留一圈圆形轮廓）与加号全部归零，visibility 兜底
+   断掉一切残留绘制。浮现由 JS 热区驱动（.is-hot，右下角悬浮才亮），
+   键盘聚焦保持可达；60ms 延迟 + 回弹缩放防扫过闪烁，移出立即淡出。 */
 .widget-composer-bar.is-collapsed {
   background: transparent;
   box-shadow: none;
+  visibility: hidden;
   transition:
     width 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
     padding 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
     background-color 0.18s ease,
-    box-shadow 0.18s ease;
+    box-shadow 0.18s ease,
+    visibility 0s linear 0.18s;
 }
 
-.widget-stage:hover .widget-composer-bar.is-collapsed,
+/* glass 主题专属描边只作用于展开态：排除收起态，避免特异性压过隐身规则 */
+html.widget-entry[data-note-theme="glass"] .widget-composer-bar:not(.is-collapsed) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.widget-composer.is-hot .widget-composer-bar.is-collapsed,
 .widget-composer-bar.is-collapsed:focus-within {
   background: var(--note-composer-bg);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.36),
     0 2px 8px rgba(30, 80, 120, 0.04);
+  visibility: visible;
   transition:
     width 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
     padding 0.24s cubic-bezier(0.22, 0.8, 0.36, 1),
     background-color 0.2s ease 0.06s,
-    box-shadow 0.2s ease 0.06s;
+    box-shadow 0.2s ease 0.06s,
+    visibility 0s;
 }
 
-/* 收起态加号默认隐身（命中区域一并关闭），悬浮便签任意处或键盘聚焦时
-   浮现：出现带 60ms 延迟 + 回弹缩放（防扫过闪烁），移出立即淡出。 */
+/* 收起态加号默认隐身，热区悬浮或键盘聚焦时浮现：出现带 60ms 延迟 +
+   回弹缩放（防扫过闪烁），移出立即淡出。 */
 .widget-composer-bar.is-collapsed .widget-composer-submit {
   background: transparent;
   color: var(--note-muted);
@@ -1001,7 +1025,7 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
     transform 0.18s ease;
 }
 
-.widget-stage:hover .widget-composer-bar.is-collapsed .widget-composer-submit,
+.widget-composer.is-hot .widget-composer-bar.is-collapsed .widget-composer-submit,
 .widget-composer-bar.is-collapsed .widget-composer-submit:focus-visible {
   opacity: 1;
   transform: scale(1);
@@ -1014,17 +1038,13 @@ html.widget-entry[data-note-theme="glass"] .widget-item-dismiss:hover {
 }
 
 /* 悬浮加号本身的微放大（reveal 规则特异性更高，需单独抬回）。 */
-.widget-stage:hover .widget-composer-bar.is-collapsed .widget-composer-submit:hover:not(:disabled) {
+.widget-composer.is-hot .widget-composer-bar.is-collapsed .widget-composer-submit:hover:not(:disabled) {
   transform: scale(1.06);
 }
 
 .widget-composer-bar.is-collapsed .widget-composer-submit:hover {
   background: var(--note-btn-hover);
   color: var(--note-text);
-}
-
-html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .widget-composer-bar:focus-within {
@@ -1486,6 +1506,7 @@ html.widget-entry[data-note-theme="glass"] .widget-composer-bar {
   .widget-item-trailing { gap: 3px; }
   .widget-item-until { display: none; }
   .widget-composer { padding: 6px 10px 10px; }
+  .widget-composer-hotspot { right: 0; bottom: 0; }
   .widget-composer-bar {
     padding-left: 9px;
     gap: 4px;
