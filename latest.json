@@ -1,14 +1,14 @@
 {
-  "version": "2.8.32",
-  "notes": "Windows v2.8.32：新增任务归档、手动排序（可拖到今天/明天改期）、右侧抽屉式任务编辑、清单拖拽排序；速记支持「20号」「下下周三」等日期写法；搜索弹窗记录最近搜索；图片附件应用内预览；便签新增尺寸管理、时钟新增整点报时、迷你窗显示今日进度；每日自动备份与回收站清理、挂机期间自动同步、批量操作提速、统计新增专注（最近 7 天）、设置新增附件维护与孤儿清理。本次包含一次自动数据库迁移。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.32/Torder_2.8.32_x64-setup.exe",
-  "sha256": "1db92c057008edcc936cf529f609dbfea8b1b02bc76af4aa73316c91215799bc",
+  "version": "2.8.33",
+  "notes": "Windows v2.8.33：桌面便签整体焕新——冰蓝磨砂渐变玻璃质感、整窗圆角 20px、高分屏边缘更锐利；底部速记条改为右下角加号，平时隐身、悬浮右下角轻盈浮现并从右至左展开；顶部签名标题改用手写连笔字体（默认 Cherish Now，可自定义）；移除底部多余横条。本次无数据结构变更，旧数据直接兼容。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.33/Torder_2.8.33_x64-setup.exe",
+  "sha256": "8a8e344194c2ce63ed92870cd249826364fb344a633ab4dc2cc1c281fadb97f0",
   "platforms": {
     "windows": {
-      "version": "2.8.32",
-      "notes": "Windows v2.8.32：新增任务归档、手动排序（可拖到今天/明天改期）、右侧抽屉式任务编辑、清单拖拽排序；速记支持「20号」「下下周三」等日期写法；搜索弹窗记录最近搜索；图片附件应用内预览；便签新增尺寸管理、时钟新增整点报时、迷你窗显示今日进度；每日自动备份与回收站清理、挂机期间自动同步、批量操作提速、统计新增专注（最近 7 天）、设置新增附件维护与孤儿清理。本次包含一次自动数据库迁移。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.32/Torder_2.8.32_x64-setup.exe",
-      "sha256": "1db92c057008edcc936cf529f609dbfea8b1b02bc76af4aa73316c91215799bc"
+      "version": "2.8.33",
+      "notes": "Windows v2.8.33：桌面便签整体焕新——冰蓝磨砂渐变玻璃质感、整窗圆角 20px、高分屏边缘更锐利；底部速记条改为右下角加号，平时隐身、悬浮右下角轻盈浮现并从右至左展开；顶部签名标题改用手写连笔字体（默认 Cherish Now，可自定义）；移除底部多余横条。本次无数据结构变更，旧数据直接兼容。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.33/Torder_2.8.33_x64-setup.exe",
+      "sha256": "8a8e344194c2ce63ed92870cd249826364fb344a633ab4dc2cc1c281fadb97f0"
     },
     "android": {
       "version": "2.8.20",
