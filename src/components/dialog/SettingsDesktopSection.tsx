@@ -46,6 +46,7 @@ export function SettingsDesktopSection({
   const [launchAtStartup, setLaunchAtStartup] = useState(false);
   const [widgetEnabled, setWidgetEnabled] = useState(false);
   const [widgetDblEdit, setWidgetDblEdit] = useState(true);
+  const [widgetTitleWrap, setWidgetTitleWrap] = useState(false);
   const [widgetW, setWidgetW] = useState<number | null>(null);
   const [widgetH, setWidgetH] = useState<number | null>(null);
   const [clockEnabled, setClockEnabled] = useState(false);
@@ -77,6 +78,7 @@ export function SettingsDesktopSection({
       setLaunchAtStartup(startupSetting?.value === "true");
       setWidgetEnabled(widgetSettings.enabled);
       setWidgetDblEdit(widgetSettings.noteDblEdit);
+      setWidgetTitleWrap(widgetSettings.noteWrapTitle);
       setWidgetW(widgetSettings.w);
       setWidgetH(widgetSettings.h);
       setClockEnabled(clockSettings.enabled);
@@ -133,6 +135,21 @@ export function SettingsDesktopSection({
       await patchWidgetSettings({ noteDblEdit: enabled });
     } catch (error) {
       setWidgetDblEdit(!enabled);
+      onToast(`便签设置失败: ${String(error)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 便签标题换行开关：patch 成功即广播 widget-settings-changed，便签窗口即时生效 */
+  async function handleWidgetTitleWrapToggle(enabled: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setWidgetTitleWrap(enabled);
+    try {
+      await patchWidgetSettings({ noteWrapTitle: enabled });
+    } catch (error) {
+      setWidgetTitleWrap(!enabled);
       onToast(`便签设置失败: ${String(error)}`, "error");
     } finally {
       setBusy(false);
@@ -329,6 +346,17 @@ export function SettingsDesktopSection({
             label="便签双击编辑"
             disabled={busy}
             onChange={(next) => void handleWidgetDblEditToggle(next)}
+          />
+        </div>
+      </div>
+      <div className="settings-row">
+        <span className="settings-row-label">便签标题自动换行</span>
+        <div className="settings-row-control">
+          <ToggleSwitch
+            checked={widgetTitleWrap}
+            label="便签标题自动换行"
+            disabled={busy}
+            onChange={(next) => void handleWidgetTitleWrapToggle(next)}
           />
         </div>
       </div>

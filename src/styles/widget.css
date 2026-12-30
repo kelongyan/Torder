@@ -752,6 +752,28 @@ html.widget-entry[data-note-theme="glass"] .widget-item-checkbox {
   color: var(--note-high);
 }
 
+/* 标题自动换行（设置 → 桌面与启动 → 便签标题自动换行）：
+   关闭时保持单行省略；开启后标题多行折行撑高行，复选框与行尾信息对齐首行。 */
+html.note-wrap-title .widget-item {
+  align-items: flex-start;
+}
+
+html.note-wrap-title .widget-item-title {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+html.note-wrap-title .widget-item-checkbox {
+  margin-top: calc((var(--note-lh-item) - 18px) / 2);
+}
+
+html.note-wrap-title .widget-item-trailing {
+  margin-top: calc((var(--note-lh-item) - 22px) / 2);
+}
+
 .widget-item.is-done .widget-item-title {
   color: var(--note-muted);
   text-decoration: line-through;

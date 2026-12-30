@@ -197,4 +197,13 @@ describe("便签签名与启动默认视图守卫", () => {
       expect(normalizeAppearance({ noteDefaultTab: bad }).noteDefaultTab).toBe("todo");
     }
   });
+
+  it("noteWrapTitle 默认关闭，布尔值保留，非法值回退 false", () => {
+    expect(normalizeAppearance(undefined).noteWrapTitle).toBe(false);
+    expect(normalizeAppearance({ noteWrapTitle: true }).noteWrapTitle).toBe(true);
+    expect(normalizeAppearance({ noteWrapTitle: false }).noteWrapTitle).toBe(false);
+    for (const bad of ["true", 1, null, {}]) {
+      expect(normalizeAppearance({ noteWrapTitle: bad }).noteWrapTitle).toBe(false);
+    }
+  });
 });

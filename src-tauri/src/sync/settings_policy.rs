@@ -66,6 +66,7 @@ pub const SYNCED_OBJECT_FIELDS: &[(&str, &[&str])] = &[
             "noteDots",
             "noteHideDone",
             "noteDblEdit",
+            "noteWrapTitle",
             "noteSignature",
         ],
     ),
@@ -180,6 +181,7 @@ mod tests {
             "noteTheme": "glass",
             "noteFont": "微软雅黑",
             "noteDots": false,
+            "noteWrapTitle": true,
             "noteDefaultTab": "done",
         });
         let projected = project_for_sync("widget", &local).unwrap();
@@ -188,6 +190,7 @@ mod tests {
         assert_eq!(object.get("noteTheme").unwrap(), &json!("glass"));
         assert_eq!(object.get("noteFont").unwrap(), &json!("微软雅黑"));
         assert_eq!(object.get("noteDots").unwrap(), &json!(false));
+        assert_eq!(object.get("noteWrapTitle").unwrap(), &json!(true));
         // 几何与开关都不在——同步过去会在另一台机器上乱飞
         for excluded in ["x", "y", "w", "h", "enabled", "locked", "anchorDate"] {
             assert!(

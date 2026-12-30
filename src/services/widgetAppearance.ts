@@ -93,6 +93,8 @@ export interface WidgetAppearance {
   noteHideDone: boolean;
   /** 双击条目就地编辑标题（行为字段：交互开关，防误触可在设置关闭） */
   noteDblEdit: boolean;
+  /** 便签标题自动换行（行为字段：关闭时单行省略，开启后长标题多行显示） */
+  noteWrapTitle: boolean;
   /** 签名/顶部居中标题自定义文案（空串 = 默认「Cherish Now」/日期标题），最多 24 字 */
   noteSignature: string;
   /** 启动时打开的默认分段 Tab（设备私有、不同步、仅启动读取一次） */
@@ -156,6 +158,8 @@ export function normalizeAppearance(parsed: unknown): WidgetAppearance {
     noteHideDone:
       typeof raw.noteHideDone === "boolean" ? raw.noteHideDone : false,
     noteDblEdit: typeof raw.noteDblEdit === "boolean" ? raw.noteDblEdit : true,
+    noteWrapTitle:
+      typeof raw.noteWrapTitle === "boolean" ? raw.noteWrapTitle : false,
     noteSignature:
       typeof raw.noteSignature === "string"
         ? Array.from(raw.noteSignature.trim()).slice(0, 24).join("")
@@ -324,6 +328,7 @@ export function applyWidgetAppearance(appearance: WidgetAppearance): void {
   root.classList.toggle("note-no-rules", !appearance.noteRules);
   root.classList.toggle("note-no-pin", !appearance.notePin);
   root.classList.toggle("note-no-dots", !appearance.noteDots);
+  root.classList.toggle("note-wrap-title", appearance.noteWrapTitle);
   applyGlassPlan(appearance);
 }
 
