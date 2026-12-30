@@ -1,14 +1,14 @@
 {
-  "version": "2.8.33",
-  "notes": "Windows v2.8.33：桌面便签整体焕新——冰蓝磨砂渐变玻璃质感、整窗圆角 20px、高分屏边缘更锐利；底部速记条改为右下角加号，平时隐身、悬浮右下角轻盈浮现并从右至左展开；顶部签名标题改用手写连笔字体（默认 Cherish Now，可自定义）；移除底部多余横条。本次无数据结构变更，旧数据直接兼容。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.33/Torder_2.8.33_x64-setup.exe",
-  "sha256": "8a8e344194c2ce63ed92870cd249826364fb344a633ab4dc2cc1c281fadb97f0",
+  "version": "2.8.34",
+  "notes": "Windows v2.8.34：桌面便签新增「便签标题自动换行」开关（设置 → 桌面与启动 → 便签标题自动换行）。默认关闭，保持单行省略；开启后超长待办标题自动折行完整显示，复选框与行尾信息对齐首行，自适应高度便签随内容自动增高，手动尺寸下可滚动查看，切换即时生效并随同步保持一致。本次无数据结构变更，旧数据直接兼容。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.34/Torder_2.8.34_x64-setup.exe",
+  "sha256": "ffadbec6b3dc07679701a5d14439e1df8a178753d3f0e4cd60a0223f4a528282",
   "platforms": {
     "windows": {
-      "version": "2.8.33",
-      "notes": "Windows v2.8.33：桌面便签整体焕新——冰蓝磨砂渐变玻璃质感、整窗圆角 20px、高分屏边缘更锐利；底部速记条改为右下角加号，平时隐身、悬浮右下角轻盈浮现并从右至左展开；顶部签名标题改用手写连笔字体（默认 Cherish Now，可自定义）；移除底部多余横条。本次无数据结构变更，旧数据直接兼容。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.33/Torder_2.8.33_x64-setup.exe",
-      "sha256": "8a8e344194c2ce63ed92870cd249826364fb344a633ab4dc2cc1c281fadb97f0"
+      "version": "2.8.34",
+      "notes": "Windows v2.8.34：桌面便签新增「便签标题自动换行」开关（设置 → 桌面与启动 → 便签标题自动换行）。默认关闭，保持单行省略；开启后超长待办标题自动折行完整显示，复选框与行尾信息对齐首行，自适应高度便签随内容自动增高，手动尺寸下可滚动查看，切换即时生效并随同步保持一致。本次无数据结构变更，旧数据直接兼容。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.34/Torder_2.8.34_x64-setup.exe",
+      "sha256": "ffadbec6b3dc07679701a5d14439e1df8a178753d3f0e4cd60a0223f4a528282"
     },
     "android": {
       "version": "2.8.20",
