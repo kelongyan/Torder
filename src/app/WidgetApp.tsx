@@ -72,6 +72,7 @@ import {
   widgetEmptyText,
   writeWidgetLocalPref,
   formatDateHeadline,
+  formatDateCaption,
   formatWeekdayLabel,
 } from "../utils/widgetView";
 import { applyThemePreference } from "../utils/theme";
@@ -1161,11 +1162,16 @@ export function WidgetApp() {
     ? (tasks.find((task) => task.id === itemMenu.taskId) ?? null)
     : null;
   const showDateNav = activeTab === "today";
+  const hasSignature = signature.trim().length > 0;
   const titleText =
     signature.trim() ||
     (activeTab === "today"
       ? formatDateHeadline(displayedDateKey, todayKey)
       : "Cherish Now");
+  const dateCaption =
+    activeTab === "today"
+      ? formatDateCaption(displayedDateKey, todayKey, hasSignature)
+      : undefined;
   const titleHint =
     activeTab === "today"
       ? `${formatWeekdayLabel(displayedDateKey)} · ${displayedDateKey}`
@@ -1206,6 +1212,7 @@ export function WidgetApp() {
         <WidgetHeader
           title={titleText}
           titleHint={titleHint}
+          dateCaption={dateCaption}
           showDateNav={showDateNav}
           isAnchored={anchorDate !== null}
           locked={locked}

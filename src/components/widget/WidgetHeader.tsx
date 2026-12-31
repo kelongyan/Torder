@@ -3,6 +3,7 @@ import { Lock, RotateCcw, Unlock, X } from "lucide-react";
 export function WidgetHeader({
   title,
   titleHint,
+  dateCaption,
   showDateNav,
   isAnchored,
   locked,
@@ -14,6 +15,7 @@ export function WidgetHeader({
 }: {
   title: string;
   titleHint?: string;
+  dateCaption?: string;
   showDateNav: boolean;
   isAnchored: boolean;
   locked: boolean;
@@ -63,9 +65,16 @@ export function WidgetHeader({
           </>
         )}
       </div>
-      <h1 className="widget-title" title={titleHint ?? title}>
-        {title}
-      </h1>
+      <div className="widget-header-center">
+        <h1 className="widget-title" title={titleHint ?? title}>
+          {title}
+        </h1>
+        {dateCaption && (
+          <span className="widget-date-caption" title={titleHint}>
+            {dateCaption}
+          </span>
+        )}
+      </div>
       <div className="widget-header-actions">
         <button
           type="button"

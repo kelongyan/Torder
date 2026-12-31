@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Task, TaskList } from "../types/database";
 import {
+  formatDateCaption,
   groupWidgetTasksByList,
   isTaskInWidgetTab,
   normalizeCollapsedListIds,
@@ -192,5 +193,26 @@ describe("resolveWidgetQuickAdd 速记参数优先级", () => {
     const explicit = resolveWidgetQuickAdd({ ...base, tab: "important", text: "普通事 !低" });
     expect(explicit.input.priority).toBe(0);
     expect(explicit.visibleInCurrentTab).toBe(false);
+  });
+});
+
+describe("formatDateCaption 日期副标题", () => {
+  const baseDay = "2026-12-31"; // 周四
+
+  it("今天 / 明天带相对日前缀，其余只显示月日与周几", () => {
+    expect(formatDateCaption("2026-12-31", baseDay)).toBe("今天 · 12月31日 周四");
+    expect(formatDateCaption("2027-01-01", baseDay)).toBe("明天 · 1月1日 周五");
+    expect(formatDateCaption("2027-01-02", baseDay)).toBe("1月2日 周六");
+    expect(formatDateCaption("2026-12-30", baseDay)).toBe("12月30日 周三");
+  });
+
+  it("无签名时关闭相对日前缀，避免与标题重复", () => {
+    expect(formatDateCaption("2026-12-31", baseDay, false)).toBe("12月31日 周四");
+    expect(formatDateCaption("2027-01-01", baseDay, false)).toBe("1月1日 周五");
+  });
+
+  it("跨年跨月与非法日期安全处理", () => {
+    expect(formatDateCaption("2026-12-31", "2027-01-01")).toBe("12月31日 周四");
+    expect(formatDateCaption("not-a-date", baseDay)).toBe("");
   });
 });

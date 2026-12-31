@@ -30,6 +30,27 @@ export function formatWeekdayLabel(dateKey: string): string {
   return `周${WEEKDAY_NAMES[parseDateKeyStrict(dateKey).getDay()]}`;
 }
 
+/**
+ * 便签头部日期副标题（今日 Tab 常驻显示）：
+ * 有签名时带相对日前缀（今天 · 12月31日 周四 / 明天 · 1月1日 周五），
+ * 无签名时标题已是日期，副标题只补「几月几日 周几」避免重复。
+ */
+export function formatDateCaption(
+  dateKey: string,
+  todayKey: string,
+  includeRelative = true,
+): string {
+  const date = parseDateKeyStrict(dateKey);
+  if (Number.isNaN(date.getTime())) return "";
+  const dateLabel = `${date.getMonth() + 1}月${date.getDate()}日 ${formatWeekdayLabel(dateKey)}`;
+  if (!includeRelative) return dateLabel;
+  const tomorrow = parseDateKeyStrict(todayKey);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (dateKey === todayKey) return `今天 · ${dateLabel}`;
+  if (date.getTime() === tomorrow.getTime()) return `明天 · ${dateLabel}`;
+  return dateLabel;
+}
+
 export type WidgetTabId = "todo" | "today" | "done" | "important";
 
 export const WIDGET_TAB_IDS: readonly WidgetTabId[] = [
