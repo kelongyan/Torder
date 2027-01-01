@@ -298,7 +298,8 @@ export function glassRequestKey(
 
 /**
  * 原生 Acrylic 与 CSS 薄膜 alpha 应用。原生调用按 glassRequestKey 去重，
- * 便签几何落盘触发的广播重放不会反复重建模糊层。
+ * 便签几何落盘触发的广播重放不会反复重建模糊层；SetWindowCompositionAttribute
+ * 是同步窗口操作，防抖 120ms 合并连续请求（磨砂浓度滑杆拖动丝滑的前提）。
  */
 function applyGlassPlan(appearance: WidgetAppearance): void {
   const plan = resolveGlassPlan(appearance);
@@ -312,25 +313,37 @@ function applyGlassPlan(appearance: WidgetAppearance): void {
     appearance.noteTheme,
     plan.nativeAlpha,
   );
-  if (key === lastGlassRequest) return;
-  lastGlassRequest = key;
-  void invoke("set_widget_glass", {
-    enabled: plan.enabled,
-    nativeAlpha: plan.nativeAlpha,
-    light: plan.light,
-  }).catch(() => {
-    if (lastGlassRequest === key) lastGlassRequest = null;
-  });
+  if (glassNativeTimer) clearTimeout(glassNativeTimer);
+  glassNativeTimer = setTimeout(() => {
+    glassNativeTimer = null;
+    if (key === lastGlassRequest) return;
+    lastGlassRequest = key;
+    void invoke("set_widget_glass", {
+      enabled: plan.enabled,
+      nativeAlpha: plan.nativeAlpha,
+      light: plan.light,
+    }).catch(() => {
+      if (lastGlassRequest === key) lastGlassRequest = null;
+    });
+  }, NATIVE_APPLY_DEBOUNCE_MS);
 }
 
 export const WIDGET_GLASS_PREVIEW_EVENT = "widget-glass-preview";
 
 /** 原生圆角请求的去重值：广播幂等重放（几何落盘等）不反复 SetWindowRgn。 */
 let lastRadiusRequest: number | null = null;
+/** 拖动中的原生重裁防抖：滑杆每 tick 只动 CSS（零 IPC），停顿才推原生。 */
+let radiusNativeTimer: ReturnType<typeof setTimeout> | null = null;
+/** 拖动中的玻璃请求防抖：SetWindowRgn/SetWindowCompositionAttribute 都是
+ *  同步窗口操作，每 tick 一次必然掉帧，拖动丝滑的前提是压频。 */
+let glassNativeTimer: ReturnType<typeof setTimeout> | null = null;
+const NATIVE_APPLY_DEBOUNCE_MS = 120;
 
 /**
- * CSS 圆角变量 + 原生 SetWindowRgn 裁切。两者都从 noteRadius 派生（双端同源），
- * 原生调用按值去重——与 applyGlassPlan 同一范式；radius=0 时 Rust 清除裁切区域。
+ * CSS 圆角变量 + 原生 SetWindowRgn 裁切。两者都从 noteRadius 派生（双端同源）；
+ * radius=0 时 Rust 清除裁切区域。CSS 部分每调用即时生效（零 IPC，拖动丝滑）；
+ * 原生 SetWindowRgn 是同步窗口操作（会发窗口消息+重裁 GDI），防抖 120ms 合并——
+ * 拖动中每 tick 一次会掉帧（2027-01 用户反馈「拉动滑杆不丝滑」）。
  */
 function applyRadiusPlan(appearance: WidgetAppearance): void {
   document.documentElement.style.setProperty(
@@ -338,13 +351,17 @@ function applyRadiusPlan(appearance: WidgetAppearance): void {
     `${appearance.noteRadius}px`,
   );
   if (!isTauri()) return;
-  if (lastRadiusRequest === appearance.noteRadius) return;
-  lastRadiusRequest = appearance.noteRadius;
-  void invoke("set_widget_corner_radius", {
-    radius: appearance.noteRadius,
-  }).catch(() => {
-    if (lastRadiusRequest === appearance.noteRadius) lastRadiusRequest = null;
-  });
+  if (radiusNativeTimer) clearTimeout(radiusNativeTimer);
+  radiusNativeTimer = setTimeout(() => {
+    radiusNativeTimer = null;
+    if (lastRadiusRequest === appearance.noteRadius) return;
+    lastRadiusRequest = appearance.noteRadius;
+    void invoke("set_widget_corner_radius", {
+      radius: appearance.noteRadius,
+    }).catch(() => {
+      if (lastRadiusRequest === appearance.noteRadius) lastRadiusRequest = null;
+    });
+  }, NATIVE_APPLY_DEBOUNCE_MS);
 }
 
 export function applyWidgetAppearance(appearance: WidgetAppearance): void {

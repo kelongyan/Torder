@@ -301,9 +301,9 @@ export function SettingsWidgetAppearanceSection({
         </div>
       </div>
 
-      {/* 磨砂浓度：选中任一磨砂主题时，作为分组内的一条通栏行展开 */}
+      {/* 磨砂浓度：选中任一磨砂主题时显示，label 与滑杆同行（省纵向空间） */}
       {isGlassNoteTheme(appearance.noteTheme) && (
-        <div className="settings-row is-stacked">
+        <div className="settings-row">
           <span className="settings-row-label">磨砂浓度</span>
           <div className="settings-row-control">
             <input
@@ -328,8 +328,9 @@ export function SettingsWidgetAppearanceSection({
         </div>
       )}
 
-      {/* 便签圆角：0–28 逻辑像素（0=直角），CSS 与 Rust 裁切双端同源实时生效 */}
-      <div className="settings-row is-stacked">
+      {/* 便签圆角：0–28 逻辑像素（0=直角），CSS 与 Rust 裁切双端同源实时生效；
+          与磨砂浓度同为单行横排（label 左滑杆右），不再各占两行 */}
+      <div className="settings-row">
         <span className="settings-row-label">便签圆角</span>
         <div className="settings-row-control">
           <input

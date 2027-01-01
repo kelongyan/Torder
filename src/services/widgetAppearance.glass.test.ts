@@ -43,9 +43,12 @@ describe("便签原生冰蓝玻璃调用去重与材质保持", () => {
     vi.mocked(invoke).mockClear();
     root = fakeRoot();
     vi.stubGlobal("document", { documentElement: root });
+    // 原生玻璃/圆角调用经 120ms 防抖（滑杆拖动丝滑化），用假时钟推进。
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -65,6 +68,7 @@ describe("便签原生冰蓝玻璃调用去重与材质保持", () => {
     });
 
     applyWidgetAppearance(appearance);
+    vi.advanceTimersByTime(150);
     expect(glassCalls()).toHaveLength(1);
     const firstArgs = glassCalls()[0][1] as {
       enabled: boolean;
@@ -79,17 +83,20 @@ describe("便签原生冰蓝玻璃调用去重与材质保持", () => {
 
     // 几何落盘等广播重放同一外观：不应再次重建 Acrylic 模糊层。
     applyWidgetAppearance(appearance);
+    vi.advanceTimersByTime(150);
     expect(glassCalls()).toHaveLength(1);
 
     // 浓度变化只重设 tint，不关闭玻璃、不切纸面类。
     applyWidgetAppearance(
       normalizeAppearance({ noteTheme: "frost", noteGlassOpacity: 0.8 }),
     );
+    vi.advanceTimersByTime(150);
     expect(glassCalls()).toHaveLength(2);
     expect(root.classList.contains("note-glass-suspended")).toBe(false);
 
     // 切回纸面 sky 才关闭 Acrylic。
     applyWidgetAppearance(normalizeAppearance({ noteTheme: "sky" }));
+    vi.advanceTimersByTime(150);
     expect(invoke).toHaveBeenLastCalledWith("set_widget_glass", {
       enabled: false,
       nativeAlpha: 0,
