@@ -1,14 +1,14 @@
 {
-  "version": "2.8.35",
-  "notes": "Windows v2.8.35：桌面便签「今日」视图头部新增常驻日期副标题，显示当前查看日期的「几月几日 + 周几」（如 今天 · 12月31日 周四 / 明天 · 1月1日 周五），左右切换日期实时更新，无签名时自动省略相对日前缀避免重复。本次无数据结构变更，旧数据直接兼容。",
-  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.35/Torder_2.8.35_x64-setup.exe",
-  "sha256": "1a4b9c3fd5a244d56edebc36768e4482f5be74f1b2b51a622753b5867a42b4e7",
+  "version": "2.8.36",
+  "notes": "Windows v2.8.36：桌面便签整窗圆角开放用户调整——设置 → 外观 → 桌面便签新增「便签圆角」滑杆（0–28px，0 为直角，默认 20），拖动即时预览，设置跨设备同步；「磨砂浓度」「便签圆角」两条滑杆改为单行横排更紧凑；滑杆拖动更跟手（视觉即时响应，窗口重绘停手后收尾）。本次无数据结构变更，旧数据直接兼容。",
+  "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.36/Torder_2.8.36_x64-setup.exe",
+  "sha256": "f8ac7b08928795659cf0d3ff868b16f9958019566e1ba98c0d06175adde143aa",
   "platforms": {
     "windows": {
-      "version": "2.8.35",
-      "notes": "Windows v2.8.35：桌面便签「今日」视图头部新增常驻日期副标题，显示当前查看日期的「几月几日 + 周几」（如 今天 · 12月31日 周四 / 明天 · 1月1日 周五），左右切换日期实时更新，无签名时自动省略相对日前缀避免重复。本次无数据结构变更，旧数据直接兼容。",
-      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.35/Torder_2.8.35_x64-setup.exe",
-      "sha256": "1a4b9c3fd5a244d56edebc36768e4482f5be74f1b2b51a622753b5867a42b4e7"
+      "version": "2.8.36",
+      "notes": "Windows v2.8.36：桌面便签整窗圆角开放用户调整——设置 → 外观 → 桌面便签新增「便签圆角」滑杆（0–28px，0 为直角，默认 20），拖动即时预览，设置跨设备同步；「磨砂浓度」「便签圆角」两条滑杆改为单行横排更紧凑；滑杆拖动更跟手（视觉即时响应，窗口重绘停手后收尾）。本次无数据结构变更，旧数据直接兼容。",
+      "downloadUrl": "https://gitee.com/yankelong/Torder/releases/download/v2.8.36/Torder_2.8.36_x64-setup.exe",
+      "sha256": "f8ac7b08928795659cf0d3ff868b16f9958019566e1ba98c0d06175adde143aa"
     },
     "android": {
       "version": "2.8.20",
