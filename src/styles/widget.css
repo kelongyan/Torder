@@ -6,7 +6,8 @@
  *    严禁在 .widget-stage 再画一层底色（双层半透明叠加会吃掉通透感）。
  * 2. 禁用 backdrop-filter：透明 WebView 在 hide/show 与重绘时会丢帧或渲染空白。
  * 3. 纸面铺满窗口：不留透明外边距画外阴影（Release 白合成 + 缩放手柄内缩坑）；
- *    圆角靠 --note-radius 与 widget.rs 的 WIDGET_CORNER_RADIUS（20px）+ SetWindowRgn 同步裁切。
+ *    圆角由设置项 noteRadius（0–28，默认 20）驱动：JS 写 --note-radius 覆盖下方兜底值，
+ *    与 widget.rs SetWindowRgn 裁切同源（set_widget_corner_radius），严禁双端各写死。
  * 4. 高度实测：.widget-list-inner 只随内容自然高度，不写 min-height:100% / flex:1 撑满；
  *    用 flex column 防止子项 margin 折叠漏算组间距。
  * 5. position:fixed 浮层祖先不得常驻 transform/filter/will-change。

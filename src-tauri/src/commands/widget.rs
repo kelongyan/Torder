@@ -112,6 +112,15 @@ pub fn set_widget_locked(app: AppHandle, locked: bool) -> Result<(), String> {
     widget::set_widget_locked(&app, locked)
 }
 
+/// 便签整窗圆角（逻辑像素 0–28，0=直角）。前端 `applyWidgetAppearance` 按值去重
+/// 后调用：CSS `--note-radius` 与这里的 SetWindowRgn 裁切同源，避免 GDI 硬切线
+/// 与纸面圆角错位。只重裁不写库（落库唯一入口是 patch_widget_settings）。
+/// 窗口不存在 / 非 Windows 均 no-op。详见 `widget::set_widget_corner_radius`。
+#[tauri::command]
+pub fn set_widget_corner_radius(app: AppHandle, radius: f64) -> Result<(), String> {
+    widget::set_widget_corner_radius(&app, radius)
+}
+
 /// 原子 patch `widget` 设置键：读-改-写在 Rust 侧单条 IMMEDIATE 事务内完成，
 /// 修复跨窗口（主窗设置开关 ↔ widget 窗几何防抖写）各自 get→merge→upsert
 /// 互相吞字段的竞态；Rust `WidgetSettings` 未声明的前端字段（`anchorDate`）

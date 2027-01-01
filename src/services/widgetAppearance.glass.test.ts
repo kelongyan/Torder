@@ -53,14 +53,20 @@ describe("便签原生冰蓝玻璃调用去重与材质保持", () => {
     const { applyWidgetAppearance, normalizeAppearance } = await import(
       "./widgetAppearance"
     );
+    // applyWidgetAppearance 还会按值去重调用 set_widget_corner_radius（圆角），
+    // 本测试只关心玻璃命令，按命令名过滤。
+    const glassCalls = () =>
+      vi
+        .mocked(invoke)
+        .mock.calls.filter((call) => call[0] === "set_widget_glass");
     const appearance = normalizeAppearance({
       noteTheme: "frost",
       noteGlassOpacity: 0.5,
     });
 
     applyWidgetAppearance(appearance);
-    expect(invoke).toHaveBeenCalledTimes(1);
-    const firstArgs = vi.mocked(invoke).mock.calls[0][1] as {
+    expect(glassCalls()).toHaveLength(1);
+    const firstArgs = glassCalls()[0][1] as {
       enabled: boolean;
       nativeAlpha: number;
       light: boolean;
@@ -73,13 +79,13 @@ describe("便签原生冰蓝玻璃调用去重与材质保持", () => {
 
     // 几何落盘等广播重放同一外观：不应再次重建 Acrylic 模糊层。
     applyWidgetAppearance(appearance);
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(glassCalls()).toHaveLength(1);
 
     // 浓度变化只重设 tint，不关闭玻璃、不切纸面类。
     applyWidgetAppearance(
       normalizeAppearance({ noteTheme: "frost", noteGlassOpacity: 0.8 }),
     );
-    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(glassCalls()).toHaveLength(2);
     expect(root.classList.contains("note-glass-suspended")).toBe(false);
 
     // 切回纸面 sky 才关闭 Acrylic。

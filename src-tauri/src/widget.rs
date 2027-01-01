@@ -29,9 +29,12 @@ const WIDGET_MAX_WIDTH: f64 = 560.0;
 const WIDGET_DEFAULT_HEIGHT: f64 = 480.0;
 const WIDGET_MIN_HEIGHT: f64 = 320.0;
 const WIDGET_MAX_HEIGHT: f64 = 560.0;
-// 与 widget.css 的 --note-radius 保持一致（逻辑像素）。
-#[cfg(target_os = "windows")]
-const WIDGET_CORNER_RADIUS: f64 = 20.0;
+// 整窗圆角（逻辑像素）：默认 20，用户可在设置调整 noteRadius 到 0–28（0=直角）。
+// 与 widget.css 的 --note-radius 兜底值保持一致——CSS 侧同样由该设置驱动
+// （前端 applyWidgetAppearance 写 CSS 变量并调用 set_widget_corner_radius，双端同源）。
+const WIDGET_DEFAULT_CORNER_RADIUS: f64 = 20.0;
+const WIDGET_MIN_CORNER_RADIUS: f64 = 0.0;
+const WIDGET_MAX_CORNER_RADIUS: f64 = 28.0;
 const EDGE_MARGIN: f64 = 24.0;
 const TASKBAR_MARGIN: f64 = 64.0;
 
@@ -51,6 +54,10 @@ pub struct WidgetSettings {
     pub y: Option<f64>,
     pub w: Option<f64>,
     pub h: Option<f64>,
+    /// 整窗圆角（逻辑像素 0–28，前端字段名 `noteRadius`）。与其余 note* 不同，
+    /// 这个字段 Rust 也消费：建窗时定初始裁切，运行期由
+    /// `set_widget_corner_radius` 命令重裁（GDI region 必须与 CSS 圆角同步）。
+    pub note_radius: Option<f64>,
 }
 
 pub fn read_widget_settings(app: &AppHandle) -> WidgetSettings {
@@ -61,6 +68,17 @@ pub fn read_widget_settings(app: &AppHandle) -> WidgetSettings {
         .flatten()
         .and_then(|setting| serde_json::from_str(&setting.value).ok())
         .unwrap_or_default()
+}
+
+/// 圆角解析：缺失/非法 → 默认 20；越界 → 夹到 0–28（0=直角）。
+/// 与前端 `normalizeAppearance` 的 noteRadius 夹取口径一致。
+pub fn resolve_corner_radius(raw: Option<f64>) -> f64 {
+    match raw {
+        Some(value) if value.is_finite() => {
+            value.clamp(WIDGET_MIN_CORNER_RADIUS, WIDGET_MAX_CORNER_RADIUS)
+        }
+        _ => WIDGET_DEFAULT_CORNER_RADIUS,
+    }
 }
 
 /// `widget` 设置键的读-改-写单点：在一条 IMMEDIATE 事务内完成
@@ -225,10 +243,13 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "windows")]
     force_webview_bounds_resync(&window);
 
+    // 初始圆角来自设置（noteRadius，缺省 20）；运行期变更由前端
+    // applyWidgetAppearance → set_widget_corner_radius 广播驱动重裁。
     #[cfg(target_os = "windows")]
-    let applied_region = Cell::new(None);
-    #[cfg(target_os = "windows")]
-    apply_widget_region(&window, &applied_region);
+    {
+        ACTIVE_CORNER_RADIUS.with(|cell| cell.set(resolve_corner_radius(settings.note_radius)));
+        reapply_widget_region(&window);
+    }
 
     let widget = window.clone();
     window.on_window_event(move |event| match event {
@@ -238,7 +259,7 @@ pub fn create_widget_window(app: &AppHandle) -> tauri::Result<()> {
         }
         #[cfg(target_os = "windows")]
         WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-            apply_widget_region(&widget, &applied_region);
+            reapply_widget_region(&widget);
         }
         _ => {}
     });
@@ -439,9 +460,33 @@ pub fn set_widget_locked(app: &AppHandle, locked: bool) -> Result<(), String> {
     }
 }
 
-/// 便签的 Acrylic 背板独立于 WebView。裁切整扇窗口才能让背板和纸面共用圆角。
 #[cfg(target_os = "windows")]
-fn apply_widget_region(window: &WebviewWindow, applied: &Cell<Option<(i32, i32, i32)>>) {
+thread_local! {
+    // 最近一次裁切的几何 (w, h, diameter)；diameter=0 为直角哨兵。
+    // 同步命令与窗口消息都在 WebView 的 UI 线程执行（同 acrylic.rs 的前提），
+    // thread_local 安全；建窗、Resized/ScaleFactorChanged 与圆角命令共用。
+    static APPLIED_REGION: Cell<Option<(i32, i32, i32)>> = const { Cell::new(None) };
+    /// 当前生效的圆角（逻辑像素）：建窗/命令写入，窗口事件按其重裁。
+    static ACTIVE_CORNER_RADIUS: Cell<f64> =
+        const { Cell::new(WIDGET_DEFAULT_CORNER_RADIUS) };
+}
+
+/// 按当前激活圆角重裁窗口区域（UI 线程调用）。
+#[cfg(target_os = "windows")]
+fn reapply_widget_region(window: &WebviewWindow) {
+    let radius = ACTIVE_CORNER_RADIUS.with(Cell::get);
+    APPLIED_REGION.with(|cache| apply_widget_region(window, cache, radius));
+}
+
+/// 便签的 Acrylic 背板独立于 WebView。裁切整扇窗口才能让背板和纸面共用圆角。
+/// `radius` 为逻辑像素；0 表示直角——显式清除窗口区域（直径 clamp 至少留
+/// 1px 圆度，表达不了真直角）。
+#[cfg(target_os = "windows")]
+fn apply_widget_region(
+    window: &WebviewWindow,
+    applied: &Cell<Option<(i32, i32, i32)>>,
+    radius: f64,
+) {
     let (Ok(hwnd), Ok(size), Ok(scale)) =
         (window.hwnd(), window.outer_size(), window.scale_factor())
     else {
@@ -451,8 +496,11 @@ fn apply_widget_region(window: &WebviewWindow, applied: &Cell<Option<(i32, i32, 
     if width < 2 || height < 2 {
         return;
     }
-    let diameter =
-        ((2.0 * WIDGET_CORNER_RADIUS * scale).round() as i32).clamp(1, width.min(height));
+    let diameter = if radius <= 0.0 {
+        0
+    } else {
+        ((2.0 * radius * scale).round() as i32).clamp(1, width.min(height))
+    };
     let geometry = (width, height, diameter);
     if applied.get() == Some(geometry) {
         return;
@@ -461,28 +509,55 @@ fn apply_widget_region(window: &WebviewWindow, applied: &Cell<Option<(i32, i32, 
     use widget_lock_ffi::*;
     let hwnd = hwnd.0 as isize;
     unsafe {
-        // 裁切弧相对纸面 CSS 圆弧同心外扩 1 物理像素（矩形四边各 ±1、直径 +2，
-        // 圆心不变）：GDI region 无抗锯齿，硬切线必须落在纸面 AA 渐变边缘
-        // 外侧的全透明区，否则会逐像素切进半透明弧线，四角留下锯齿并露出
-        // 原生背板。外扩后纸面抗锯齿边完整保留、与 Acrylic 背板自然衔接，
-        // 硬切线穿过 alpha=0 像素不可见。宽高两端各多留 1 幻影列/行，与旧
-        // 「+1 保留末行末列」口径一致（窗外区域无像素，无副作用）。
-        let region = CreateRoundRectRgn(-1, -1, width + 2, height + 2, diameter + 2, diameter + 2);
-        if region == 0 {
-            eprintln!("widget: CreateRoundRectRgn failed");
-        } else {
-            // SetWindowRgn 会同步发送窗口消息，先记下尺寸，避免重入时重复裁切。
+        if diameter == 0 {
+            // 直角：SetWindowRgn 传 NULL 整体移除裁切区域。
             applied.set(Some(geometry));
-            if SetWindowRgn(hwnd, region, 1) == 0 {
-                // 成功时，区域的所有权由 Windows 接管。
-                DeleteObject(region);
+            if SetWindowRgn(hwnd, 0, 1) == 0 {
                 applied.set(None);
-                eprintln!("widget: SetWindowRgn failed");
+                eprintln!("widget: SetWindowRgn(NULL) failed");
+            }
+        } else {
+            // 裁切弧相对纸面 CSS 圆弧同心外扩 1 物理像素（矩形四边各 ±1、直径 +2，
+            // 圆心不变）：GDI region 无抗锯齿，硬切线必须落在纸面 AA 渐变边缘
+            // 外侧的全透明区，否则会逐像素切进半透明弧线，四角留下锯齿并露出
+            // 原生背板。外扩后纸面抗锯齿边完整保留、与 Acrylic 背板自然衔接，
+            // 硬切线穿过 alpha=0 像素不可见。宽高两端各多留 1 幻影列/行，与旧
+            // 「+1 保留末行末列」口径一致（窗外区域无像素，无副作用）。
+            let region =
+                CreateRoundRectRgn(-1, -1, width + 2, height + 2, diameter + 2, diameter + 2);
+            if region == 0 {
+                eprintln!("widget: CreateRoundRectRgn failed");
+            } else {
+                // SetWindowRgn 会同步发送窗口消息，先记下尺寸，避免重入时重复裁切。
+                applied.set(Some(geometry));
+                if SetWindowRgn(hwnd, region, 1) == 0 {
+                    // 成功时，区域的所有权由 Windows 接管。
+                    DeleteObject(region);
+                    applied.set(None);
+                    eprintln!("widget: SetWindowRgn failed");
+                }
             }
         }
         // SetWindowRgn 会重置 DWM 边框颜色，裁切后重新隐藏描边。
         crate::clock::remove_dwm_border(hwnd);
     }
+}
+
+/// 运行期调整整窗圆角（逻辑像素 0–28，0=直角）：只重裁窗口区域，不写库——
+/// 落库唯一入口仍是前端 `patchWidgetSettings`（与 `set_widget_glass` 同款
+/// 「只应用、不持久」范式；前端 applyWidgetAppearance 按值去重后调用）。
+pub fn set_widget_corner_radius(app: &AppHandle, radius: f64) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let Some(window) = app.get_webview_window(WIDGET_LABEL) else {
+            return Ok(());
+        };
+        ACTIVE_CORNER_RADIUS.with(|cell| cell.set(resolve_corner_radius(Some(radius))));
+        reapply_widget_region(&window);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, radius);
+    Ok(())
 }
 
 /// 强制 wry 重算 webview bounds（纸面必须覆盖每一个像素）。
@@ -894,6 +969,11 @@ mod tests {
         )
         .expect("patch opacity");
         assert_eq!(settings_change_count(&db), 2);
+
+        // 圆角是外观偏好（同步白名单内）：改动同样记录同步变更。
+        patch_widget_settings_on_connection(&mut conn, &json!({ "noteRadius": 12 }))
+            .expect("patch radius");
+        assert_eq!(settings_change_count(&db), 3);
         drop(conn);
         cleanup(&path);
     }
@@ -906,6 +986,17 @@ mod tests {
         let clamped = resolve_size(Some(9999.0), Some(9999.0));
         assert_eq!(clamped.width, WIDGET_MAX_WIDTH);
         assert_eq!(clamped.height, WIDGET_MAX_HEIGHT);
-        assert_eq!(WIDGET_CORNER_RADIUS, 20.0);
+        assert_eq!(WIDGET_DEFAULT_CORNER_RADIUS, 20.0);
+    }
+
+    #[test]
+    fn corner_radius_defaults_and_clamps() {
+        // 缺失/非法 → 默认 20；越界夹到 0–28；0 是合法的直角值。
+        assert_eq!(resolve_corner_radius(None), 20.0);
+        assert_eq!(resolve_corner_radius(Some(f64::NAN)), 20.0);
+        assert_eq!(resolve_corner_radius(Some(0.0)), 0.0);
+        assert_eq!(resolve_corner_radius(Some(-5.0)), 0.0);
+        assert_eq!(resolve_corner_radius(Some(28.0)), 28.0);
+        assert_eq!(resolve_corner_radius(Some(40.0)), 28.0);
     }
 }

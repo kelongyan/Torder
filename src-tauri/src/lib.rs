@@ -323,6 +323,8 @@ pub fn run() {
             #[cfg(desktop)]
             commands::widget::set_widget_locked,
             #[cfg(desktop)]
+            commands::widget::set_widget_corner_radius,
+            #[cfg(desktop)]
             commands::widget::patch_widget_settings,
             #[cfg(desktop)]
             commands::mini::toggle_mini,

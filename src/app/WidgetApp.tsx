@@ -523,6 +523,7 @@ export function WidgetApp() {
       applyWidgetAppearance({
         ...(appearanceRef.current ?? preview),
         noteGlassOpacity: preview.noteGlassOpacity,
+        noteRadius: preview.noteRadius,
       });
     });
     return () => {

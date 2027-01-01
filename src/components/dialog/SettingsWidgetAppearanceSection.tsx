@@ -6,7 +6,9 @@ import {
 import {
   defaultWidgetAppearance,
   isGlassNoteTheme,
+  MAX_NOTE_RADIUS,
   MIN_NOTE_GLASS_OPACITY,
+  MIN_NOTE_RADIUS,
   noteThemeOptions,
   previewWidgetGlass,
   type NoteThemeId,
@@ -31,7 +33,7 @@ const SLIDER_FLUSH_MS = 300;
 /** 滑杆实时预览推送的最小间隔（节流，避免每像素重建原生背板） */
 const SLIDER_PREVIEW_INTERVAL_MS = 90;
 
-type SliderField = "noteGlassOpacity";
+type SliderField = "noteGlassOpacity" | "noteRadius";
 
 /**
  * 设置 → 外观 → 桌面便签：材质色样与内嵌字体。
@@ -196,16 +198,9 @@ export function SettingsWidgetAppearanceSection({
     });
   }
 
-  /** 磨砂透明度滑杆：本地即时预览（swatch 内联变量 + 广播实时生效），防抖落库 */
-  function handleGlassOpacityChange(percent: number) {
-    if (!appearance) return;
-    const value = percent / 100;
-    if (value === appearance.noteGlassOpacity) return;
-    const next = { ...appearance, noteGlassOpacity: value };
-    setAppearance(next);
-    scheduleSliderPersist({ noteGlassOpacity: value });
-
-    // 实时预览（节流 90ms，仅预览不写启动缓存）：拖滑杆时便签窗立即跟随变化。
+  /** 滑杆实时预览（节流 90ms，仅预览不写启动缓存）：磨砂浓度与圆角共用
+   *  同一广播通道（previewWidgetGlass 携带完整外观对象）。 */
+  function schedulePreview(next: WidgetAppearance) {
     pendingPreviewRef.current = next;
     const now = Date.now();
     const elapsed = now - lastPreviewAtRef.current;
@@ -229,11 +224,37 @@ export function SettingsWidgetAppearanceSection({
     }
   }
 
+  /** 磨砂透明度滑杆：本地即时预览（swatch 内联变量 + 广播实时生效），防抖落库 */
+  function handleGlassOpacityChange(percent: number) {
+    if (!appearance) return;
+    const value = percent / 100;
+    if (value === appearance.noteGlassOpacity) return;
+    const next = { ...appearance, noteGlassOpacity: value };
+    setAppearance(next);
+    scheduleSliderPersist({ noteGlassOpacity: value });
+    schedulePreview(next);
+  }
+
+  /** 便签圆角滑杆（0–28 逻辑像素，0=直角）：CSS 变量与 Rust 裁切经广播实时跟随 */
+  function handleRadiusChange(px: number) {
+    if (!appearance) return;
+    if (px === appearance.noteRadius) return;
+    const next = { ...appearance, noteRadius: px };
+    setAppearance(next);
+    scheduleSliderPersist({ noteRadius: px });
+    schedulePreview(next);
+  }
+
   const glassOpacityPercent = Math.round(appearance.noteGlassOpacity * 100);
   // 渐变已选段比例按滑杆刻度折算（min 15 起步），与拇指位置逐像素一致
   const glassFillPercent = Math.round(
     ((glassOpacityPercent - MIN_NOTE_GLASS_OPACITY * 100) /
       (100 - MIN_NOTE_GLASS_OPACITY * 100)) *
+      100,
+  );
+  const radiusFillPercent = Math.round(
+    ((appearance.noteRadius - MIN_NOTE_RADIUS) /
+      (MAX_NOTE_RADIUS - MIN_NOTE_RADIUS)) *
       100,
   );
 
@@ -306,6 +327,29 @@ export function SettingsWidgetAppearanceSection({
           </div>
         </div>
       )}
+
+      {/* 便签圆角：0–28 逻辑像素（0=直角），CSS 与 Rust 裁切双端同源实时生效 */}
+      <div className="settings-row is-stacked">
+        <span className="settings-row-label">便签圆角</span>
+        <div className="settings-row-control">
+          <input
+            className="settings-range"
+            type="range"
+            min={MIN_NOTE_RADIUS}
+            max={MAX_NOTE_RADIUS}
+            step={1}
+            value={appearance.noteRadius}
+            aria-label="便签圆角"
+            style={
+              {
+                "--glass-fill": `${radiusFillPercent}%`,
+              } as CSSProperties
+            }
+            onChange={(event) => handleRadiusChange(Number(event.target.value))}
+          />
+          <span className="settings-range-value">{appearance.noteRadius}px</span>
+        </div>
+      </div>
 
       <FontPicker
         label="便签字体"

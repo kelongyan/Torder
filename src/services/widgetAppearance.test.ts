@@ -6,6 +6,7 @@ import {
 } from "../utils/embeddedFonts";
 import {
   computeFrostGlassParams,
+  DEFAULT_NOTE_RADIUS,
   glassRequestKey,
   isGlassNoteTheme,
   MIN_NOTE_GLASS_OPACITY,
@@ -80,6 +81,16 @@ describe("noteTheme：glass / frost", () => {
     expect(
       normalizeAppearance({ noteGlassOpacity: 1.5 }).noteGlassOpacity,
     ).toBe(1);
+  });
+
+  it("noteRadius 默认 20，区间 0–28（0=直角，28=旧版值）", () => {
+    expect(DEFAULT_NOTE_RADIUS).toBe(20);
+    expect(normalizeAppearance(undefined).noteRadius).toBe(20);
+    expect(normalizeAppearance({ noteRadius: 0 }).noteRadius).toBe(0);
+    expect(normalizeAppearance({ noteRadius: 28 }).noteRadius).toBe(28);
+    expect(normalizeAppearance({ noteRadius: 40 }).noteRadius).toBe(28);
+    expect(normalizeAppearance({ noteRadius: -5 }).noteRadius).toBe(0);
+    expect(normalizeAppearance({ noteRadius: "x" }).noteRadius).toBe(20);
   });
 
   it("原生玻璃请求只在开关/浓度/明暗真实变化时重发", () => {

@@ -69,6 +69,13 @@ export const MIN_NOTE_GLASS_OPACITY = 0.15;
  *  平衡点；0.65 时实际近乎实色（88%），是首版「看不出变化」的诱因之一。 */
 export const DEFAULT_NOTE_GLASS_OPACITY = 0.5;
 
+/** 便签整窗圆角半径（逻辑像素）。0 = 直角（Rust 侧显式清除 SetWindowRgn 裁切区），
+ *  28 = 2.8.32 精修前的旧值。CSS `--note-radius` 与 Rust region 都从本设置派生，
+ *  单一来源避免双端错位（2027-01 开放用户调整）。 */
+export const MIN_NOTE_RADIUS = 0;
+export const MAX_NOTE_RADIUS = 28;
+export const DEFAULT_NOTE_RADIUS = 20;
+
 /** 便签外观字段的扁平集合；`widget` 设置键在此基础上再带几何/锚点字段。 */
 export interface WidgetAppearance {
   noteTheme: NoteThemeId;
@@ -79,6 +86,10 @@ export interface WidgetAppearance {
    *  驱动 Rust set_widget_glass 的 Acrylic tint alpha 与 CSS --note-glass-alpha
    *  （纸面渐变 alpha 化）。 */
   noteGlassOpacity: number;
+  /** 整窗圆角半径（逻辑像素 0–28，默认 20）。同时驱动 CSS --note-radius
+   *  （纸面/折角视觉）与 Rust SetWindowRgn 物理裁切（set_widget_corner_radius），
+   *  双端同源；0 为直角。跨设备同步（settings_policy widget 白名单）。 */
+  noteRadius: number;
   noteFont: EmbeddedFontId;
   noteFontSize: number;
   /** 纸面白点纹理 */
@@ -148,6 +159,12 @@ export function normalizeAppearance(parsed: unknown): WidgetAppearance {
       MIN_NOTE_GLASS_OPACITY,
       1,
       DEFAULT_NOTE_GLASS_OPACITY,
+    ),
+    noteRadius: clampNumber(
+      raw.noteRadius,
+      MIN_NOTE_RADIUS,
+      MAX_NOTE_RADIUS,
+      DEFAULT_NOTE_RADIUS,
     ),
     noteFont: parseNoteFont(raw.noteFont),
     noteFontSize: 14,
@@ -308,6 +325,28 @@ function applyGlassPlan(appearance: WidgetAppearance): void {
 
 export const WIDGET_GLASS_PREVIEW_EVENT = "widget-glass-preview";
 
+/** 原生圆角请求的去重值：广播幂等重放（几何落盘等）不反复 SetWindowRgn。 */
+let lastRadiusRequest: number | null = null;
+
+/**
+ * CSS 圆角变量 + 原生 SetWindowRgn 裁切。两者都从 noteRadius 派生（双端同源），
+ * 原生调用按值去重——与 applyGlassPlan 同一范式；radius=0 时 Rust 清除裁切区域。
+ */
+function applyRadiusPlan(appearance: WidgetAppearance): void {
+  document.documentElement.style.setProperty(
+    "--note-radius",
+    `${appearance.noteRadius}px`,
+  );
+  if (!isTauri()) return;
+  if (lastRadiusRequest === appearance.noteRadius) return;
+  lastRadiusRequest = appearance.noteRadius;
+  void invoke("set_widget_corner_radius", {
+    radius: appearance.noteRadius,
+  }).catch(() => {
+    if (lastRadiusRequest === appearance.noteRadius) lastRadiusRequest = null;
+  });
+}
+
 export function applyWidgetAppearance(appearance: WidgetAppearance): void {
   const root = document.documentElement;
   const glass = isGlassNoteTheme(appearance.noteTheme);
@@ -329,6 +368,7 @@ export function applyWidgetAppearance(appearance: WidgetAppearance): void {
   root.classList.toggle("note-no-pin", !appearance.notePin);
   root.classList.toggle("note-no-dots", !appearance.noteDots);
   root.classList.toggle("note-wrap-title", appearance.noteWrapTitle);
+  applyRadiusPlan(appearance);
   applyGlassPlan(appearance);
 }
 

@@ -58,6 +58,7 @@ pub const SYNCED_OBJECT_FIELDS: &[(&str, &[&str])] = &[
         &[
             "noteTheme",
             "noteGlassOpacity",
+            "noteRadius",
             "noteFont",
             "noteFontSize",
             "noteTexture",
@@ -179,6 +180,7 @@ mod tests {
             "locked": false,
             "anchorDate": null,
             "noteTheme": "glass",
+            "noteRadius": 12,
             "noteFont": "微软雅黑",
             "noteDots": false,
             "noteWrapTitle": true,
@@ -188,6 +190,7 @@ mod tests {
         let object = projected.as_object().unwrap();
         // 外观字段在
         assert_eq!(object.get("noteTheme").unwrap(), &json!("glass"));
+        assert_eq!(object.get("noteRadius").unwrap(), &json!(12));
         assert_eq!(object.get("noteFont").unwrap(), &json!("微软雅黑"));
         assert_eq!(object.get("noteDots").unwrap(), &json!(false));
         assert_eq!(object.get("noteWrapTitle").unwrap(), &json!(true));
